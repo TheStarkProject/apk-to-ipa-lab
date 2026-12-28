@@ -15,6 +15,9 @@
 #include <unistd.h>
 #include <dlfcn.h>
 #include <pthread.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#endif
 
 struct lx_lib { const char *name; long ninits; void (**inits)(int, char **, char **); long nexps; void *exps; char *text; char *data; };
 extern struct { long n; struct lx_lib *lib[]; } __lx_libs __asm__("___lx_libs");
@@ -123,6 +126,19 @@ static void fault(int sig, siginfo_t *si, void *ucv) {
       told++;
       char b[200]; snprintf(b, sizeof b, "lx: signal %d outside translated code, address %p, with translated code below it on the stack\n", sig, si ? si->si_addr : NULL); say(b);
       where("at", pc); where("called from", lr);
+#ifdef __APPLE__
+      {   // what the faulting address is now (unmapped, or mapped without the access), and the first registers: an object
+          // the VM still uses whose memory went away reads differently from a pointer gone wrong (React Native, Dec 28)
+        const unsigned long long *x = (const unsigned long long *)uc->uc_mcontext->__ss.__x; char r[400];
+        vm_address_t at = (vm_address_t)(si ? si->si_addr : 0); vm_size_t size = 0; vm_region_basic_info_data_64_t info; mach_msg_type_number_t c = VM_REGION_BASIC_INFO_COUNT_64; mach_port_t obj = MACH_PORT_NULL;
+        uintptr_t want = (uintptr_t)at;
+        if (vm_region_64(mach_task_self(), &at, &size, VM_REGION_BASIC_INFO_64, (vm_region_info_t)&info, &c, &obj) == KERN_SUCCESS)
+          snprintf(r, sizeof r, "lx:   the address %s: region %p-%p, protection %d (max %d)\n", at > want ? "is unmapped; next" : "is mapped", (void *)at, (void *)(at + size), info.protection, info.max_protection);
+        else snprintf(r, sizeof r, "lx:   the address is unmapped (no region after it)\n");
+        say(r);
+        snprintf(r, sizeof r, "lx:   x0 %llx x1 %llx x2 %llx x3 %llx x8 %llx x9 %llx x19 %llx x20 %llx x21 %llx\n", x[0], x[1], x[2], x[3], x[8], x[9], x[19], x[20], x[21]); say(r);
+      }
+#endif
       for (int i = 0; i < 24 && fp && !(fp & 7); i++) {
         uintptr_t next = ((uintptr_t *)fp)[0], ret = ((uintptr_t *)fp)[1];
         if (ret) where("from", ret);
