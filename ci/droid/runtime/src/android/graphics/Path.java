@@ -34,6 +34,14 @@ public class Path {
         lx = x2; ly = y2;
     }
     public void rQuadTo(float dx1, float dy1, float dx2, float dy2) { quadTo(lx + dx1, ly + dy1, lx + dx2, ly + dy2); }
+    // Android 15's conic (a weighted quadratic: w = 1 is quadTo, w < 1 an ellipse arc); Flutter's engine draws with it
+    public void conicTo(float x1, float y1, float x2, float y2, float w) {
+        Sub s = cur(); float x0 = lx, y0 = ly;
+        for (int i = 1; i <= 16; i++) { float t = i / 16f, u = 1 - t, a = u * u, b = 2 * w * u * t, c = t * t, d = a + b + c;
+            s.add((a * x0 + b * x1 + c * x2) / d, (a * y0 + b * y1 + c * y2) / d); }
+        lx = x2; ly = y2;
+    }
+    public void rConicTo(float dx1, float dy1, float dx2, float dy2, float w) { conicTo(lx + dx1, ly + dy1, lx + dx2, ly + dy2, w); }
     public void cubicTo(float x1, float y1, float x2, float y2, float x3, float y3) {
         Sub s = cur(); float x0 = lx, y0 = ly;
         for (int i = 1; i <= 24; i++) { float t = i / 24f, u = 1 - t; s.add(u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3, u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3); }

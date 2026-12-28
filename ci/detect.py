@@ -58,7 +58,7 @@ ROUTES = {  # engine id -> (route kind, skill step, what to do); kinds follow th
     "godot": ("re-export", "E", "GDRE Tools recovers the project; export with the same Godot for iOS"),
     "renpy": ("run unchanged", "E", "game/ files on Ren'Py's iOS build (renios)"),
     "love": ("run unchanged", "E", "game.love on LOVE's iOS build"),
-    "rn": ("run unchanged", "D", "the app's own Java and React Native's native libraries (Hermes or JSC), translated, on the Android-lite runtime (Linux bench yes; the iPhone build still closes at launch)"),
+    "rn": ("run unchanged", "D", "the app's own Java and React Native's native libraries (Hermes or JSC), translated, on the Android-lite runtime"),
     "flutter": ("run unchanged", "D", "the app's own compiled Dart and Flutter's engine, translated, on the Android-lite runtime"),
     "xamarin": ("re-export", "E", "recover the C# (ILSpy); shared screens rebuild for iOS, Android-only screens are the spec for step R"),
     "cocos2dx": ("run unchanged", "E", "readable scripts on the engine's iOS build; compiled-in C++ games are rewritten"),
