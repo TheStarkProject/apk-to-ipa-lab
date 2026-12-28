@@ -26,6 +26,8 @@ public class PackageManager {
             FEATURE_SENSOR_GYROSCOPE = "android.hardware.sensor.gyroscope", FEATURE_LEANBACK = "android.software.leanback", FEATURE_FINGERPRINT = "android.hardware.fingerprint",
             FEATURE_WATCH = "android.hardware.type.watch", FEATURE_AUTOMOTIVE = "android.hardware.type.automotive", FEATURE_PC = "android.hardware.type.pc";
     public static class NameNotFoundException extends Exception { public NameNotFoundException() {} public NameNotFoundException(String n) { super(n); } }
+    /** a permission's protection level (normal, or dangerous for Android's runtime permissions): see PermissionInfo */
+    public PermissionInfo getPermissionInfo(String perm, int flags) throws NameNotFoundException { if (perm == null) throw new NameNotFoundException("null"); return PermissionInfo.of(perm); }
     private static PackageManager sInstance;
     public static PackageManager lab$get() { if (sInstance == null) sInstance = new PackageManager(); return sInstance; }
 

@@ -1,0 +1,17 @@
+# Godot 4 Hexagon Shooter (portrait, arcade defender). Dec 24 on the bench: title screen with PLAY about 76% down in the
+# middle (THEME, LEADERBOARD and TUTORIAL under it). PLAY starts a round; taps around the ring shoot.
+area app
+wait 25
+shot 0-menu
+tap 50% 75.8%
+wait 5
+shot 1-after-play
+tap 50% 30%
+wait 1
+tap 75% 50%
+wait 1
+tap 25% 62%
+wait 3
+shot 2-tapped
+wait 8
+shot 3-later

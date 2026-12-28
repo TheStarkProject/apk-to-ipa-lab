@@ -1,0 +1,17 @@
+# Godot 4 Bounce Echo (landscape, platformer, Vulkan renderer). Dec 28 on the bench: title with Play at 50% across,
+# 71% down (Settings under it). Play opens Choose a World: Fernwood Hollow's level 1 at 27% across, 58% down.
+landscape
+area app
+wait 30
+shot 0-menu
+tap 50% 71%
+wait 6
+shot 1-after-play
+tap 27% 58%
+wait 6
+shot 2-level-1
+hold 85% 80% 1.5
+wait 1
+hold 15% 80% 1.0
+wait 2
+shot 3-moved

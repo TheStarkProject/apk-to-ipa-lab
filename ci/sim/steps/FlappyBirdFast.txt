@@ -1,0 +1,24 @@
+# Flappy Bird flapping as fast as the bench can tap (each bench tap takes about 0.46 s): the earlier steps flapped only
+# every 0.86 s, which may simply be too slow to keep the bird up.
+area app
+wait 30
+shot 0-start
+tap 27% 79%
+wait 2
+shot 1-started
+tap 80% 30%
+tap 80% 30%
+tap 80% 30%
+tap 80% 30%
+tap 80% 30%
+tap 80% 30%
+shot 2-flapping
+tap 80% 30%
+tap 80% 30%
+tap 80% 30%
+tap 80% 30%
+tap 80% 30%
+tap 80% 30%
+shot 3-flapping-more
+wait 6
+shot 4-later

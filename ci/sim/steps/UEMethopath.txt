@@ -1,0 +1,14 @@
+# Unreal 5 Methopath (landscape, 3D village walk). Dec 28 on the bench: after about 45 s the village draws, with
+# "Left thumb to walk, right thumb to look" and Fly / Menu at the top right.
+landscape
+area app
+wait 60
+shot 0-start
+hold 15% 75% 3
+wait 2
+shot 1-walked
+hold 85% 60% 2
+wait 2
+shot 2-looked
+#bench two 15% 75% 85% 60% 3000
+#bench shot 3-walk-and-look
