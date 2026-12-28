@@ -76,7 +76,7 @@ static void drop_global(uint32_t h) {
 }
 
 // IDs: host pointer <-> small number; methods keep their signature for the variable-argument calls
-struct idrec { void *id; char *sig; uint32_t key; struct idrec *next; char *name; };
+struct idrec { void *id; char *sig; uint32_t key; struct idrec *next; char *name; int traced; };
 static struct idrec *idhash[8192]; static struct idrec **idlist; static uint32_t nids, capids;
 static pthread_mutex_t idmu = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t id_h(void *id, const char *sig, uint32_t tag) {
@@ -100,12 +100,14 @@ static struct idrec *ID(uint32_t h) {
     return r;
 }
 static void *IDP(uint32_t h) { struct idrec *r = ID(h); return r ? r->id : NULL; }
-// A32_TRACE_JNI=1 (a game's "| A32_TRACE_JNI=1" setting): the first 3000 method calls and field reads by the 32-bit
+// A32_TRACE_JNI=1 (a game's "| A32_TRACE_JNI=1" setting): the first 6000 method calls (60 of each) and field reads by the 32-bit
 // code, with their names and what they gave back (Flappy Bird, Dec 28: what Unity reads of each touch)
 static int jtr(void) { static int t = -1; if (t < 0) t = getenv("A32_TRACE_JNI") != NULL; return t; }
 static void jtr_name(uint32_t h, const char *n) { struct idrec *r; if (!jtr() || !n || !(r = ID(h)) || r->name) return; r->name = strdup(n); }
 static void jtr_call(const char *what, uint32_t h, uint64_t x) {
-    static int k; struct idrec *r; if (!jtr() || k++ >= 3000) return; r = ID(h);
+    static int k; struct idrec *r; if (!jtr() || k >= 6000) return; r = ID(h);
+    if (r && r->traced++ >= 60) return;   // each method or field at most 60 times (Choreographer's frame calls would fill it)
+    k++;
     fprintf(stderr, "a32 jni trace: %s %s%s -> %lld\n", what, r && r->name ? r->name : "?", r && r->sig ? r->sig : "", (long long)x);
 }
 
