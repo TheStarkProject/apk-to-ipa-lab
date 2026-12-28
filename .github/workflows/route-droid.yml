@@ -207,7 +207,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "droid-${{ matrix.part }}", path: part, retention-days: 3, compression-level: 0 }
+        with: { name: "${{ matrix.part == 'sim' && format('sim-{0}', env.NAME) || 'droid-ipa' }}", path: part, retention-days: 3, compression-level: 0 }
       - name: Release the unsigned IPA (the Simulator check follows on a Mac)
         if: matrix.part == 'ipa'
         run: |
@@ -262,7 +262,7 @@ jobs:
     # A push to main runs the Linux checks only: GitHub gives this account 5 Macs at once for every thread's runs,
     # and a Mac build on each push kept them queued (lab, Dec 14: median 20 min, 1 in 10 over 95 min). Send it by hand for a Mac.
     # (sim=later: a run of its own does this, from_run; an app with iPhone extensions waits here for the Mac, which adds them)
-    if: ${{ !cancelled() && (needs.linux.result == 'success' || inputs.from_run) && needs.build.result != 'cancelled' && github.event_name != 'push' && (inputs.ios || 'true') == 'true' && (inputs.sim != 'later' || inputs.build != 'linux' || needs.linux.outputs.appex != '') }}
+    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.build.result != 'cancelled' && github.event_name != 'push' && (inputs.ios || 'true') == 'true' && (inputs.sim != 'later' || inputs.build != 'linux' || needs.linux.outputs.appex != '') }}
     # Apple-chip Macs: macos-26, as GitHub has been cancelling macos-15 Apple-chip jobs after 15 min queued for want of
     # capacity (Dec 14, from about 22:05Z) while macos-26 jobs start in seconds
     runs-on: ${{ inputs.runner || ((inputs.mac == 'arm' || inputs.build == 'linux') && 'macos-26' || 'macos-15-intel') }}
@@ -278,30 +278,18 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: actions/download-artifact@v4
-        if: env.FROM_RUN == ''
         with: { name: droid-work, path: out }
-      - uses: actions/download-artifact@v4
-        if: env.FROM_RUN != ''
-        with: { name: droid-work, path: out, run-id: "${{ inputs.from_run }}", github-token: "${{ github.token }}" }
       # MobiVM compiles every Java library class it uses to machine code (8 to 19 min a build). Its own Java library
       # (robovm-rt, objc, cocoatouch) never changes, so those compiled classes are kept between runs. A class is reused
       # only while its .o is newer than the class (MobiVM's own check), so a changed class is always compiled afresh.
       - uses: actions/download-artifact@v4
-        if: env.BUILD == 'linux' && env.FROM_RUN == ''
+        if: env.BUILD == 'linux'
         continue-on-error: true
-        with: { name: droid-sim, path: /tmp/psim }
+        with: { name: "sim-${{ env.NAME }}", path: /tmp/psim }
       - uses: actions/download-artifact@v4
-        if: env.BUILD == 'linux' && env.FROM_RUN == ''
+        if: env.BUILD == 'linux'
         continue-on-error: true
         with: { name: droid-ipa, path: /tmp/pipa }
-      - uses: actions/download-artifact@v4
-        if: env.BUILD == 'linux' && env.FROM_RUN != ''
-        continue-on-error: true
-        with: { name: droid-sim, path: /tmp/psim, run-id: "${{ inputs.from_run }}", github-token: "${{ github.token }}" }
-      - uses: actions/download-artifact@v4
-        if: env.BUILD == 'linux' && env.FROM_RUN != ''
-        continue-on-error: true
-        with: { name: droid-ipa, path: /tmp/pipa, run-id: "${{ inputs.from_run }}", github-token: "${{ github.token }}" }
       - name: The Simulator app and the IPA, built on Linux
         if: env.BUILD == 'linux'
         run: |
@@ -402,3 +390,35 @@ jobs:
           git config user.name lab-bot && git config user.email lab-bot@users.noreply.github.com
           git checkout --orphan r-droid-$NAME-ios && git rm -rfq . && rm -rf ci in out
           cp -r /tmp/r/. . && git add -A && git commit -qm "droid ios $NAME ${{ github.run_number }}" && git push -f origin r-droid-$NAME-ios
+
+  # from_run (sim=later's second run): Macs are hailed the way natives-batch does (ci/mac/boss.sh asks on several kinds
+  # of Mac and asks again when GitHub drops a request); the first to come runs the app (ci/mac/crew.sh, branch
+  # r-droid-NAME-ios); then the release's report gets the Simulator's findings
+  simcheck:
+    if: ${{ inputs.from_run }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 250
+    permissions: { actions: write, contents: write }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Get a Mac and check the app in the Simulator
+        env: { GITHUB_REF_NAME: "${{ github.ref_name }}" }
+        run: |
+          a=$(gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.from_run }}/artifacts?name=sim-$NAME" --jq .total_count 2>/dev/null || echo 0)
+          [ "$a" != 0 ] || { echo "no Simulator app came out of run ${{ inputs.from_run }}: nothing to check" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
+          ci/mac/boss.sh "${{ inputs.from_run }}" "$NAME" "${{ inputs.wait || 30 }}" 2
+      - uses: actions/download-artifact@v4
+        if: always()
+        continue-on-error: true
+        with: { name: droid-work, path: out, run-id: "${{ inputs.from_run }}", github-token: "${{ github.token }}" }
+      - name: The report, with the Simulator's results, on the release
+        if: always()
+        run: |
+          git fetch -q --depth 1 origin "r-droid-$NAME-ios" && mkdir -p /tmp/ios && git --work-tree=/tmp/ios checkout FETCH_HEAD -- . && git reset -q
+          cp -R /tmp/ios/sim out/ 2>/dev/null || true; cp /tmp/ios/robovm-sim.log out/ 2>/dev/null || true
+          gh run download "${{ inputs.from_run }}" -n droid-ipa -D /tmp/pipa -R "${{ github.repository }}" 2>/dev/null || true
+          cp /tmp/pipa/robovm-ipa.log out/ 2>/dev/null || true; [ -d /tmp/pipa/ipa ] && mkdir -p out/ipa && cp /tmp/pipa/ipa/*.ipa out/ipa/ || true
+          ci/droid/build.sh "" "$NAME" out gaps-ios > /dev/null 2>&1 || true
+          head -3 out/sim/sim.md 2>/dev/null >> "$GITHUB_STEP_SUMMARY" || true
+          TAG="${{ inputs.tag }}"
+          if [ -n "$TAG" ] && [ -f out/gaps.md ]; then cp out/gaps.md "out/$NAME-missing-parts.md"; gh release upload "$TAG" "out/$NAME-missing-parts.md" --clobber -R "${{ github.repository }}"; fi
