@@ -443,7 +443,7 @@ jobs:
         run: |
           a=$(gh api "repos/${{ github.repository }}/actions/runs/${{ inputs.from_run }}/artifacts?name=sim-$NAME" --jq .total_count 2>/dev/null || echo 0)
           [ "$a" != 0 ] || { echo "no Simulator app came out of run ${{ inputs.from_run }}: nothing to check" | tee -a "$GITHUB_STEP_SUMMARY"; exit 1; }
-          ci/mac/boss.sh "${{ inputs.from_run }}" "$NAME" "${{ inputs.wait || 30 }}" 2
+          ci/mac/boss.sh "${{ inputs.from_run }}" "$NAME" "${{ inputs.wait || 30 }}" 1   # one Mac at a time: Jordan keeps one of the account's Mac slots free (Dec 28)
       - uses: actions/download-artifact@v4
         if: always()
         continue-on-error: true
