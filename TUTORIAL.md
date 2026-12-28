@@ -8,12 +8,15 @@ AltStore, LiveContainer, TrollStore and so on).
 
 What converts today:
 
-- **Native Android apps** (Java or Kotlin with normal Android screens) run their own code on the lab's
-  Android-lite runtime. Simple apps work best; the run's report says which Android parts an app uses that the
-  runtime doesn't have yet.
+- **Native Android apps** (Java or Kotlin, with normal Android screens or Jetpack Compose) run their own code on the
+  lab's Android-lite runtime. The run's report says which Android parts an app uses that the runtime doesn't have yet.
 - **Web apps** (Cordova, Capacitor, HTML5) are put in an iPhone web-view shell.
-- **Anything else** (Unity, Godot, GameMaker and so on) is detected, and the run tells you which of the lab's
-  other routes handles it.
+- **Godot, GameMaker and LÖVE games** are converted in the same run.
+- **Anything else** (Unity, Unreal and so on) is detected, and the run tells you which of the lab's other routes
+  handles it. Unity and Unreal are still being tested and aren't in the one-tap converter yet.
+
+Some apps can't work on iPhone at all: ones with copy protection (DRM), ones that need Google's Play Integrity check,
+and games with anti-cheat. The [README](README.md#what-cant-work) has the full list.
 
 Package types: APK, XAPK, APKM, APKS and AAB all work, and so does a file with the wrong ending.
 
@@ -247,8 +250,8 @@ file to the inbox (Option B). For `fdroid:`, check the package name on the app's
 **"the files inside are encrypted"**: an old APKMirror `.apkm` only opens in APKMirror's own installer. Get the
 APK or XAPK, or a newer APKM.
 
-**"No IPA for … yet"**: the app is built with an engine the one-tap converter doesn't build yet (the run says
-which). The lab has separate routes for many of them.
+**"No IPA for … yet"**: the app is built with an engine the one-tap converter doesn't build yet, such as Unity or
+Unreal (the run says which). The lab has separate routes for many of them.
 
 **"droid / ios" failed**: the app uses Android parts the Android-lite runtime doesn't have yet. The run links its
 reports (`r-droid-<App>` and `r-droid-<App>-ios` branches); the coverage list there shows what's missing.
