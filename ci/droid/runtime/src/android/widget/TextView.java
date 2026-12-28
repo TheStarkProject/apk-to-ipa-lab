@@ -227,7 +227,9 @@ public class TextView extends View {
         }
         return mLinkColors;
     }
-    public void setHighlightColor(int c) {}
+    private int lab$highlight = 0x6633B5E5;
+    public void setHighlightColor(int c) { lab$highlight = c; }
+    public int getHighlightColor() { return lab$highlight; }
     public void setTypeface(Typeface tf) { if (tf == mTypeface) return; mTypeface = tf; mPaint.setTypeface(tf); lab$pushStyle(); requestLayout(); }
     public void setTypeface(Typeface tf, int style) { setTypeface(style > 0 ? Typeface.create(tf, style) : tf != null ? tf : Typeface.DEFAULT); }
     /** the font every text call carries */
@@ -305,6 +307,18 @@ public class TextView extends View {
     public android.graphics.drawable.Drawable getTextCursorDrawable() { if (lab$cursor == null) lab$cursor = new android.graphics.drawable.ColorDrawable(getCurrentTextColor()); return lab$cursor; }
     public void setTextCursorDrawable(android.graphics.drawable.Drawable d) { lab$cursor = d; }
     public void setTextCursorDrawable(int res) { lab$cursor = res == 0 ? null : getContext().getDrawable(res); }
+    // the selection handles are the iPhone's own too; React Native tints these (selectionHandleColor: LessPass, SilverDict)
+    private android.graphics.drawable.Drawable lab$handle, lab$handleL, lab$handleR;
+    private android.graphics.drawable.Drawable lab$handleOf(android.graphics.drawable.Drawable d) { return d != null ? d : new android.graphics.drawable.ColorDrawable(getHighlightColor()); }
+    public android.graphics.drawable.Drawable getTextSelectHandle() { return lab$handle = lab$handleOf(lab$handle); }
+    public android.graphics.drawable.Drawable getTextSelectHandleLeft() { return lab$handleL = lab$handleOf(lab$handleL); }
+    public android.graphics.drawable.Drawable getTextSelectHandleRight() { return lab$handleR = lab$handleOf(lab$handleR); }
+    public void setTextSelectHandle(android.graphics.drawable.Drawable d) { lab$handle = d; }
+    public void setTextSelectHandleLeft(android.graphics.drawable.Drawable d) { lab$handleL = d; }
+    public void setTextSelectHandleRight(android.graphics.drawable.Drawable d) { lab$handleR = d; }
+    public void setTextSelectHandle(int res) { lab$handle = res == 0 ? null : getContext().getDrawable(res); }
+    public void setTextSelectHandleLeft(int res) { lab$handleL = res == 0 ? null : getContext().getDrawable(res); }
+    public void setTextSelectHandleRight(int res) { lab$handleR = res == 0 ? null : getContext().getDrawable(res); }
     private float mScaleX = 1f;
     public void setTextScaleX(float s) { mScaleX = s; mPaint.setTextScaleX(s); }
     public float getTextScaleX() { return mScaleX; }
