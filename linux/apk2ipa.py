@@ -15,6 +15,7 @@ from pathlib import Path
 
 LAB = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(LAB / "agent"))
+sys.path.insert(0, str(LAB / "ci/local"))
 H = Path(os.environ.get("APK2IPA_HOME", Path.home() / ".apk2ipa"))
 CONF = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "apk2ipa"
 TOKEN_PAGE = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=APK%20to%20IPA%20for%20Linux"
@@ -87,6 +88,78 @@ def secret_set(name, value):
     return "file"
 
 
+# ---------------- what went wrong, and progress ----------------
+def explain(text, kind):
+    """(title, what to do) in plain words, from ci/local/problems.json (the same list the Windows app uses)."""
+    try:
+        from explain import explain as ex
+        t, f, _ = ex(text, kind, "linux")
+        return t, f
+    except Exception:   # an old copy of the lab without the list
+        return "It didn't finish", "The Activity box says where it stopped."
+
+
+class Clock:
+    """Keeps the progress bar honest and moving: the converter reports a few marks (a step starting), so between
+    marks the bar creeps towards the next one at the pace the run has had so far, never past it or backwards. It
+    also counts the steps and works out the time so far and a rough time left. Same as ProgressClock on Windows."""
+    def __init__(self):
+        self.start()
+
+    def start(self, marks=()):
+        self.marks, self.mark, self.shown, self.words = sorted(marks), 0, 0.0, None
+        self.step, self.steps = 0, 0
+        self.t0 = self.ts = time.monotonic()
+        self.nxt = self._next(0)
+        self.running = True
+
+    def _next(self, p):
+        return next((m for m in self.marks if m > p), min(99, p + 5))
+
+    def set_mark(self, pct, words):
+        pct = max(0, min(100, pct))
+        if words and words != self.words and pct >= self.mark:
+            if self.words is None or words.split(":")[0] != self.words.split(":")[0]:
+                self.step += 1
+                if self.steps and self.step > self.steps:
+                    self.steps = self.step
+            self.words = words
+        if pct > self.mark or pct == 100:
+            self.mark, self.nxt, self.ts = pct, self._next(pct), time.monotonic()
+            self.shown = max(self.shown, pct)
+
+    def elapsed(self):
+        return time.monotonic() - self.t0
+
+    def value(self):
+        import math
+        if self.mark >= 100:
+            return 100.0
+        el, t = self.elapsed(), time.monotonic() - self.ts
+        spp = min(30, max(0.3, (el - t) / self.mark)) if self.mark >= 6 and el > 5 else 2.4
+        gap = max(0, self.nxt - self.mark)
+        d = max(4, gap * spp)
+        self.shown = max(self.shown, self.mark + gap * 0.92 * (1 - math.exp(-1.3 * t / d)))
+        return min(self.shown, 99.5)
+
+    def left(self):
+        v, el = self.value(), self.elapsed()
+        if v >= 100:
+            return ""
+        if v < 8 or el < 15:
+            return "working out how long"
+        left = el * (100 - v) / v
+        if left < 50:
+            return "less than a minute left"
+        m = round(left / 60)
+        return "about a minute left" if m <= 1 else f"about {round(m / 60)} hours left" if m >= 90 else f"about {m} min left"
+
+    @staticmethod
+    def span(sec):
+        sec = int(sec)
+        return f"{sec} s" if sec < 60 else f"{sec // 60} min {sec % 60} s" if sec < 3600 else f"{sec // 3600} h {sec % 3600 // 60} min"
+
+
 # ---------------- converting on this PC ----------------
 def state():
     """ready, setup (tools missing), or nolab (the app isn't inside a copy of the lab)."""
@@ -122,14 +195,32 @@ def setup_cmds():
     return None
 
 
-def convert_local(app, out, name, ai_spec, ai_key, quick, on_line, on_progress, cancel=None, offline=False):
-    """Returns (exit code, ipa path or None, online reason or None)."""
-    res = {"ipa": None, "online": None}
+def log_stem(app, name):
+    """The name convert.sh gives its files (letters and digits, 24 at most)."""
+    n = re.sub(r"[^A-Za-z0-9]", "", name or "")[:24] or re.sub(r"[^A-Za-z0-9]", "", Path(app).stem)[:24]
+    return n or "App"
+
+
+def convert_local(app, out, name, ai_spec, ai_key, quick, on_line, on_progress, cancel=None, offline=False, on_steps=None, res=None):
+    """Returns (exit code, ipa path or None, online reason or None). res (a dict) also gets problem and fix when it
+    stops: what went wrong in plain words."""
+    res = res if res is not None else {}
+    res.update(ipa=None, online=None, problem=None, fix=None, log=str(Path(out) / (log_stem(app, name) + "-log.txt")))
 
     def line(s):
         m = re.match(r"PROGRESS (\d+) (.*)", s)
         if m:
             on_progress(int(m.group(1)), m.group(2))
+            return
+        m = re.match(r"STEPS (\d+)$", s)
+        if m:
+            on_steps and on_steps(int(m.group(1)))
+            return
+        if s.startswith("PROBLEM "):
+            res["problem"] = s[8:]
+            return
+        if s.startswith("FIX "):
+            res["fix"] = s[4:]
             return
         if s.startswith("DONE "):
             res["ipa"] = re.sub(r" \(.*\)$", "", s[5:])
@@ -240,7 +331,8 @@ def window():
     st = Settings()
     root = tk.Tk(className="apk2ipa")
     root.title("APK to IPA")
-    root.geometry("1040x790")
+    # tall enough for the status card with a problem showing (the pages don't scroll), where the screen allows
+    root.geometry(f"1040x{max(790, min(900, root.winfo_screenheight() - 70))}")
     root.minsize(900, 700)
     root.configure(bg=T["bg"])
     try:
@@ -516,6 +608,56 @@ def window():
             if int(self["height"]) != h:
                 self.configure(height=h)
 
+    class Bar(tk.Canvas):
+        """The progress bar under the status ring: which step of how many, the percentage, a bar that fills, and the
+        time so far with a rough time left."""
+        def __init__(self, parent):
+            super().__init__(parent, height=60, bg=parent["bg"], highlightthickness=0, bd=0)
+            self.pct, self.left, self.under = 0, "", ""
+            self.bind("<Configure>", lambda e: self.draw())
+
+        def show(self, pct, left, under):
+            self.pct, self.left, self.under = max(0, min(100, pct)), left, under
+            self.draw()
+
+        def draw(self):
+            self.delete("all")
+            w = max(60, self.winfo_width())
+            self.create_text(0, 9, text=self.left, font=F["strong"], fill=T["text"], anchor="w")
+            self.create_text(w - 2, 9, text=f"{int(self.pct)}%", font=F["strong"], fill=T["text"], anchor="e")
+            rrect(self, 1, 26, w - 2, 36, 5, fill=T["track"], outline=T["track"])
+            fw = (w - 3) * self.pct / 100
+            if fw >= 2:
+                rrect(self, 1, 26, 1 + max(10, fw), 36, 5, fill=T["accent"], outline=T["accent"])
+            self.create_text(0, 50, text=self.under, font=F["small"], fill=T["sub"], anchor="w")
+
+    class ProblemBox(tk.Canvas):
+        """What went wrong, in a soft red panel: the problem in bold and what to do under it."""
+        def __init__(self, parent):
+            super().__init__(parent, height=80, bg=parent["bg"], highlightthickness=0, bd=0)
+            self.title, self.fix = "", ""
+            self.bind("<Configure>", lambda e: self.draw())
+
+        def show(self, title, fix):
+            if (title, fix) != (self.title, self.fix):
+                self.title, self.fix = title, fix
+                self.draw()
+
+        def draw(self):
+            self.delete("all")
+            w = max(120, self.winfo_width())
+            box = rrect(self, 1, 1, w - 2, int(self["height"]) - 2, 12, fill=T["badsoft"], outline=T["badsoft"])
+            self.create_oval(16, 15, 34, 33, fill=T["bad"], outline="")
+            self.create_text(25, 24, text="!", font=F["strong"], fill="white")
+            a = self.create_text(48, 14, text=self.title, font=F["strong"], fill=T["text"], anchor="nw", width=w - 64)
+            y = self.bbox(a)[3] + 6
+            b = self.create_text(48, y, text="What to do: " + self.fix, font=F["body"], fill=T["text"], anchor="nw", width=w - 64)
+            h = self.bbox(b)[3] + 16
+            if int(self["height"]) != h:
+                self.configure(height=h)
+                self.after_idle(self.draw)
+            self.tag_lower(box)
+
     def label(parent, text, small=False, wrap=440):
         return tk.Label(parent, text=text, bg=parent["bg"], fg=T["sub"], font=F["small"] if small else F["body"],
                         justify="left", anchor="w", wraplength=wrap)
@@ -555,7 +697,10 @@ def window():
         return f
 
     q = queue.Queue()            # work threads talk to the window through this
-    busy = {"cancel": None, "words": "Working", "pct": 0, "ipa": None, "failed": False}
+    busy = {"cancel": None, "words": "Working", "pct": 0, "ipa": None, "failed": False, "problem": None, "log": None,
+            "url": None, "again": None, "step": None, "online": False}
+    clock = Clock()
+    lines = []   # what the Activity box shows, for working out what went wrong
     v = {k: tk.StringVar() for k in ("file", "name", "out", "model", "url", "step", "repo", "token", "who", "key",
                                      "labkey", "status")}
     mode = tk.StringVar(value="online" if st.get("online") else "pc")
@@ -626,9 +771,14 @@ def window():
     c = card(left, "Current status")
     orb = Orb(c.body)
     orb.pack(fill="x")
-    hrule(c.body).pack(fill="x", pady=(14, 12))
+    pbar = Bar(c.body)
+    prule = hrule(c.body)
+    prule.pack(fill="x", pady=(14, 12))
     Info(c.body, v["step"]).pack(fill="x")
-    bsetup = Pill(c.body, "Set up converter", lambda: work(setup, words="Setting up"))
+    probbox = ProblemBox(c.body)
+    bretry = Pill(c.body, "Try again", lambda: busy["again"] and busy["cancel"] is None and busy["again"]())
+    prow = btnrow(c.body, bretry, Pill(c.body, "Open log", lambda: open_log()), Pill(c.body, "Copy details", lambda: copy_details()))
+    bsetup = Pill(c.body, "Set up converter", lambda: do_setup())
     setup_row = btnrow(c.body, bsetup)
 
     c = card(left, "Details", "Where things go and what's switched on.")
@@ -681,7 +831,7 @@ def window():
 
     c = card(left, "Converter on this PC", "The lab's translator and its tools, set up once.")
     Info(c.body, v["status"], "⚙").pack(fill="x")
-    bupdate = Pill(c.body, "Update translator", lambda: work(update, words="Updating"))
+    bupdate = Pill(c.body, "Update translator", lambda: (busy.update(again=None), work(update, words="Updating", kind="setup", marks=(20, 60, 100))))
     update_row = btnrow(c.body, bupdate)
     update_row.pack(fill="x", pady=(12, 0))
     label(c.body, f"Uses the lab's translator in {LAB} and its tools in {H} (Java 17, LLVM, the iPhone SDK: about 1 GB). Ubuntu, Debian, Mint, Pop!_OS and other apt-based Linux on x86-64.", small=True).pack(fill="x", pady=(10, 0))
@@ -729,23 +879,79 @@ def window():
         root.after(80, pump)
 
     def logln(s):
+        lines.append(s)
+        del lines[:-500]
         log.configure(state="normal")
         log.insert("end", s + "\n")
         log.see("end")
         log.configure(state="disabled")
 
     def progress(p, s):
-        busy["pct"] = max(0, min(100, p))
+        clock.set_mark(p, s)
         if s:
             v["step"].set(s)
+            busy["step"] = s
+        tock(again=False)
+
+    def tock(again=True):
+        """A few times a second while something runs: the ring and the bar move on."""
+        if busy["cancel"] is not None and busy["words"]:
+            val = clock.value()
+            busy["pct"] = int(val)
+            step = (f"Step {min(clock.step, clock.steps)} of {clock.steps}" if clock.steps else
+                    f"Step {clock.step}" if clock.step else "Starting")
+            pbar.show(val, step, Clock.span(clock.elapsed()) + " so far  ·  " +
+                      ("online runs usually take 5 to 30 min" if busy["online"] else clock.left()))
+            orb.show("busy", busy["words"], busy["pct"])
+        if again:
+            root.after(400, tock)
+
+    def fail(kind, extra="", given=None):
+        """Stopped by a problem: work out what went wrong from what it printed, in plain words."""
+        busy["failed"] = True
+        busy["problem"] = given or explain("\n".join(lines) + "\n" + (extra or ""), kind)
         show_status()
+
+    def open_log():
+        if busy["url"]:
+            return opendir(busy["url"])
+        f = busy["log"]
+        if not f or not Path(f).is_file():
+            H.mkdir(parents=True, exist_ok=True)
+            f = H / "last-activity.txt"
+            f.write_text("\n".join(lines) + "\n")
+        opendir(f)
+
+    def copy_details():
+        t, fx = busy["problem"] or ("", "")
+        text = (f"APK to IPA (Linux) problem: {t}\nWhat to do: {fx}\n" + (f"Stopped during: {busy['step']}\n" if busy["step"] else "")
+                + (f"Run: {busy['url']}\n" if busy["url"] else "") + "\nLast lines of the Activity box:\n"
+                + "\n".join([x for x in lines if x.strip()][-60:]))
+        root.clipboard_clear()
+        root.clipboard_append(text)
 
     def show_status():
         """The big status light and the line under it, from what's going on now."""
-        if busy["cancel"] is not None and busy["words"]:
+        running = busy["cancel"] is not None and busy["words"]
+        if running and not pbar.winfo_ismapped():
+            pbar.pack(fill="x", pady=(14, 0), before=prule)
+        elif not running and pbar.winfo_manager():
+            pbar.pack_forget()
+        shown = busy["failed"] and busy["cancel"] is None and busy["problem"]
+        if shown:
+            probbox.show(*busy["problem"])
+            if not probbox.winfo_manager():
+                probbox.pack(fill="x", pady=(12, 0), before=setup_row if setup_row.winfo_manager() else None)
+                prow.pack(fill="x", pady=(10, 0), after=probbox)
+            bretry.set(enabled=busy["again"] is not None)
+        elif probbox.winfo_manager():
+            probbox.pack_forget()
+            prow.pack_forget()
+        if running:
             orb.show("busy", busy["words"], busy["pct"])
         elif busy["failed"]:
             orb.show("failed", "Didn't finish")
+            v["step"].set("Stopped during: " + busy["step"] if busy["step"] else "Stopped before it got going")
         elif busy["ipa"]:
             orb.show("done", "Done")
             v["step"].set(f"Saved {Path(busy['ipa']).name} (unsigned: install it with SideStore, AltStore, LiveContainer or TrollStore)")
@@ -854,15 +1060,18 @@ def window():
         if f:
             pick(f)
 
-    def work(fn, *a, done=None, words=None):
+    def work(fn, *a, done=None, words=None, kind="convert", marks=()):
         """Run fn on a worker thread with the buttons locked; done(result) runs back in the window. With words, the
-        status light shows them and the ring fills with the progress."""
+        status light shows them, the ring and the bar fill with the progress, and if it stops with an error the
+        problem is explained for that kind of job (convert, setup or online). marks: where its steps usually start."""
         if busy["cancel"] is not None:
             return
         busy["cancel"] = threading.Event()
         busy["words"], busy["pct"] = words, 0
         if words:
-            busy["failed"] = False
+            busy.update(failed=False, problem=None, log=None, url=None, step=None)
+            clock.start(marks)
+            lines.clear()
         buttons()
         show_status()
 
@@ -870,11 +1079,10 @@ def window():
             r = None
             try:
                 r = fn(*a)
-            except Exception as e:   # shown in the log, the window carries on
+            except Exception as e:   # shown in the log and explained; the window carries on
                 ui(logln, f"Error: {e}")
-                ui(v["step"].set, f"Error: {e}")
                 if words:
-                    busy["failed"] = True
+                    ui(fail, kind, str(e))
             def fin():
                 busy["cancel"] = None
                 refresh()
@@ -883,11 +1091,16 @@ def window():
             ui(fin)
         threading.Thread(target=go, daemon=True).start()
 
+    def do_setup():
+        busy["again"] = do_setup
+        work(setup, words="Setting up", kind="setup", marks=(5, 15, 35, 50, 95, 100))
+
     def setup():
         cmds = setup_cmds()
         ui(show_page, "main")
         if cmds is None:
-            ui(messagebox.showinfo, "APK to IPA", f"Run this once in a terminal, then press Set up again:\n\nsudo bash {LAB}/ci/local/setup.sh --system")
+            ui(fail, "setup", given=("Set up needs a password prompt this PC doesn't have",
+                                     f"Open a terminal, type: sudo bash {LAB}/ci/local/setup.sh --system  then press Try again."))
             return
         ui(progress, 5, "Installing the converter's tools (Java, LLVM, the iPhone SDK; about 1 GB, once)")
         marks = [("system packages", 15, "Installing Java 17, LLVM and Python (asks for your password)"),
@@ -902,17 +1115,22 @@ def window():
                     ui(progress, p, text)
         for c in cmds:
             rc = run_lines(c, setup_line, cancel=busy["cancel"])
+            if rc == -2:
+                return
             if rc != 0:
-                busy["failed"] = True
-                ui(progress, 0, "Set up didn't finish (see the Activity box)")
+                ui(fail, "setup")
                 return
         ui(progress, 100, "Converter ready")
 
     def update():
         ui(show_page, "main")
         ui(progress, 20, "Getting the newest translator")
-        run_lines(["git", "-C", str(LAB), "pull", "--ff-only"], lambda s: ui(logln, s))
-        run_lines(["bash", str(LAB / "ci/local/setup.sh"), "--user"], lambda s: ui(logln, s), cancel=busy["cancel"])
+        rc = run_lines(["git", "-C", str(LAB), "pull", "--ff-only"], lambda s: ui(logln, s))
+        ui(progress, 60, "Updating the tools")
+        rc = rc or run_lines(["bash", str(LAB / "ci/local/setup.sh"), "--user"], lambda s: ui(logln, s), cancel=busy["cancel"])
+        if rc not in (0, -2):
+            ui(fail, "setup")
+            return
         ui(progress, 100, "Translator up to date")
 
     def lab():
@@ -982,6 +1200,7 @@ def window():
         log.delete("1.0", "end")
         log.configure(state="disabled")
         busy["ipa"] = None
+        busy["again"] = lambda: do_convert(demo_done)
         app, out, name, key = v["file"].get(), v["out"].get(), v["name"].get().strip(), v["key"].get().strip()
 
         if mode.get() == "online":
@@ -992,6 +1211,7 @@ def window():
                 ui(progress, 5, f"Sending {Path(app).name} to {g.repo}")
                 r = g.start(app, name, s, offline.get())
                 ui(logln, f"Converting online: {r.get('run_url', '')}")
+                busy["url"] = r.get("run_url") or None
                 t0 = time.time()
                 while True:
                     if busy["cancel"].wait(20):
@@ -999,24 +1219,31 @@ def window():
                         return None
                     stt = g.status(r["run_id"])
                     mins = int((time.time() - t0) / 60)
-                    ui(progress, min(90, 10 + mins * 3), f"Converting online ({mins} min so far; usually 5 to 30)")
+                    ui(progress, min(90, 10 + mins * 3), f"Converting online in {g.repo}")
                     if stt["done"]:
                         break
                 if not stt["ok"]:
                     ui(logln, "No IPA: " + stt.get("why", "") + "\n" + stt["run_url"])
-                    busy["failed"] = True
-                    ui(progress, 0, "No IPA: " + stt.get("why", ""))
+                    ui(fail, "online", stt.get("why", ""))
                     return None
                 ui(progress, 95, "Downloading the IPA")
                 ipa = g.download(stt["result"]["tag"], out)
                 ui(logln, f"Saved {ipa}")
                 return ipa
-            work(online_job, done=lambda ipa: (ipa and finished(ipa), demo_done and demo_done(ipa)), words="Converting online")
+            busy["online"] = True
+            work(online_job, done=lambda ipa: (busy.update(online=False), ipa and finished(ipa), demo_done and demo_done(ipa)),
+                 words="Converting online", kind="online", marks=(5, 10, 90, 95, 100))
             return
+        busy["online"] = False
+        res = {}
+
+        def set_steps(n):
+            clock.steps = n
 
         def local_job():
             rc, ipa, why = convert_local(app, out, name, s, key, quick.get(), lambda x: ui(logln, x),
-                                         lambda p, t: ui(progress, p, t), busy["cancel"], offline.get())
+                                         lambda p, t: ui(progress, p, t), busy["cancel"], offline.get(),
+                                         on_steps=lambda n: ui(set_steps, n), res=res)
             return rc, ipa, why
 
         def after(r):
@@ -1030,12 +1257,11 @@ def window():
                     mode.set("online")
                     do_convert()
             elif rc not in (0, -2):
-                busy["failed"] = True
-                show_status()
-                v["step"].set("The conversion didn't finish: the Activity box and the -log.txt file in the IPA folder say where it stopped")
+                busy["log"] = res.get("log")
+                fail("convert", given=(res["problem"], res.get("fix") or "") if res.get("problem") else None)
             if demo_done:
                 demo_done(ipa if rc == 0 else None)
-        work(local_job, done=after, words="Converting")
+        work(local_job, done=after, words="Converting", kind="convert", marks=(2, 6, 10, 35, 42, 46, 50, 95, 100))
 
     root.protocol("WM_DELETE_WINDOW", lambda: (save(), root.destroy()))
 
@@ -1073,7 +1299,8 @@ def window():
         def s1():
             shot("1-first-launch")
             if cur["state"] != "ready":
-                work(setup, done=lambda _: root.after(800, s3), words="Setting up")
+                busy["again"] = do_setup
+                work(setup, done=lambda _: root.after(800, s3), words="Setting up", kind="setup", marks=(5, 15, 35, 50, 95, 100))
             else:
                 s3()
 
@@ -1088,6 +1315,20 @@ def window():
         def s6(ipa):
             shot("6-done")
             shots["rc"] = 0 if ipa else 1
+            # what a problem looks like: a file that isn't an Android app (a text file named .apk)
+            bad = Path(shots["dir"]).parent / "Holiday photos.apk"
+            bad.write_text("This is a text file, not an app.\n")
+            pick(str(bad))
+            v["name"].set("")
+            do_convert(demo_done=lambda r: root.after(800, s8))
+
+        def s8():
+            shot("8-problem")
+            p = busy["problem"] or ("", "")
+            ok = busy["failed"] and "isn't an Android app" in p[0]
+            print(f"picture check: the made-up app {'stopped with a plain explanation' if ok else 'did NOT stop as expected'}: {p[0]}")
+            if not ok:
+                shots["rc"] = 1
             show_page("settings")
             root.after(800, lambda: (shot("7-settings"), root.destroy()))
         root.after(1500, s1)
@@ -1098,6 +1339,7 @@ def window():
     ai_fields()
     refresh()
     pump()
+    tock()
     if os.environ.get("APK2IPA_DEMO"):
         demo(os.environ["APK2IPA_DEMO"])
     root.mainloop()
@@ -1115,10 +1357,14 @@ def cli(a):
         print(__doc__)
         return 2
     st = Settings()
+    res = {}
     rc, ipa, why = convert_local(f, arg("--out") or st.out_dir, arg("--name") or "", arg("--ai") or "off",
                                  os.environ.get("APK2IPA_AI_KEY") or secret_get("ai_key"), "--quick" in a,
-                                 print, lambda p, s: print(f"[{p:3}%] {s}"), offline="--offline" in a)
+                                 print, lambda p, s: print(f"[{p:3}%] {s}"), offline="--offline" in a, res=res)
     print("IPA: " + ipa if rc == 0 and ipa else ("Needs the online converter: " + why if why else f"Failed, exit {rc}"))
+    if rc not in (0, 3) and res.get("problem"):
+        print("Problem: " + res["problem"])
+        print("What to do: " + (res.get("fix") or ""))
     return rc
 
 

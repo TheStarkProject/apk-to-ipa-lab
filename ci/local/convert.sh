@@ -9,7 +9,8 @@
 #   OFFLINE=1 makes the app run with no internet, as a phone in airplane mode (Java/Kotlin apps; licence and sign-in
 #   checks still fail, as they would offline)
 # Writes <out>/<Name>.ipa, and for Java/Kotlin apps <out>/<Name>-missing-parts.md. Lines starting "PROGRESS <0-100>"
-# are for the Windows app's progress bar. Exit 0: IPA made; 3: this kind of app needs the online converter (the
+# and "STEPS <n>" are for the apps' progress bar; on failure, "PROBLEM <title>" and "FIX <what to do>" say what went
+# wrong in plain words (ci/local/explain.py, rules in ci/local/problems.json). Exit 0: IPA made; 3: this kind of app needs the online converter (the
 # reason is printed on a line starting "ONLINE"); anything else: it failed (see <out>/<Name>-log.txt).
 set -uo pipefail
 LAB="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -20,7 +21,7 @@ SRC="$1"; DEST="$(mkdir -p "$2" && cd "$2" && pwd)"
 N=$(printf '%s' "${3:-}" | tr -cd 'A-Za-z0-9' | cut -c1-24)
 [ -n "$N" ] || N=$(basename "$SRC" | sed 's/\.[^.]*$//' | tr -cd 'A-Za-z0-9' | cut -c1-24)
 N=${N:-App}
-[ -d "$H/xcode/bin" ] || { echo "Not set up yet: run $LAB/ci/local/setup.sh first"; exit 1; }
+[ -d "$H/xcode/bin" ] || { echo "Not set up yet: run $LAB/ci/local/setup.sh first"; python3 "$LAB/ci/local/explain.py" - --reason "Not set up yet: run" < /dev/null 2>/dev/null; exit 1; }
 export PATH="$H/bin:$H/xcode/bin:$PATH" BUNDLE_TOOLS="$H/bundle-tools" NOSIM=1
 W="$H/work/$N"; rm -rf "$W"; mkdir -p "$W/in" "$H/tmp"
 LOG="$DEST/$N-log.txt"; : > "$LOG"
@@ -28,7 +29,7 @@ exec > >(tee -a "$LOG") 2>&1
 T0=$(date +%s)
 step() { echo "PROGRESS $1 $2"; echo "== $2"; }
 online() { echo "ONLINE $*"; echo "This app can't be converted on this PC yet: $*"; echo "The online converter (GitHub Actions) handles it."; persist; exit 3; }
-fail() { echo "FAILED: $*"; persist; exit 1; }
+fail() { echo "FAILED: $*"; sleep 0.3; python3 "$LAB/ci/local/explain.py" "$LOG" --kind convert --reason "$*" 2>/dev/null; persist; exit 1; }
 
 # The lab's scripts keep their downloads in /tmp, which Linux empties on restart: keep them in $H/tmp and link them in
 CACHED="rvm d2j-lab apktool.jar android-34.jar sqlite-jdbc-*.jar slf4j-api-*.jar bcprov-*.jar asm-*.jar threetenbp-*.jar"
@@ -36,6 +37,9 @@ for f in "$H"/tmp/*; do [ -e "$f" ] || continue; b=/tmp/$(basename "$f"); [ -e "
 persist() { local p f; for p in $CACHED; do for f in /tmp/$p; do
   [ -e "$f" ] && [ ! -L "$f" ] && [ ! -e "$H/tmp/$(basename "$f")" ] && mv "$f" "$H/tmp/" && ln -s "$H/tmp/$(basename "$f")" "$f"; done; done; true; }
 
+# how many steps the progress bar counts (a web app has 5; it says so once it is known)
+NSTEPS=6; [ -n "${QUICK:-}" ] && NSTEPS=5; [ -z "${QUICK:-}" ] && [ -n "${AI_SPEC:-}" ] && [ "$AI_SPEC" != off ] && NSTEPS=8
+echo "STEPS $NSTEPS"
 cd "$W"
 step 2 "Reading $(basename "$SRC")"
 [ -f "$SRC" ] || fail "no such file: $SRC"
@@ -86,6 +90,7 @@ droid() {
 }
 
 web() {
+  echo "STEPS 5"
   step 20 "Getting the iPhone web shell"
   gh release download web-shell -p web-shell.zip -D "$W/shell" -R "$SHELLS_FROM" || fail "could not download the web shell"
   step 50 "Making the web project"

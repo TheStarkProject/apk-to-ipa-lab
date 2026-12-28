@@ -44,7 +44,11 @@ static class Program
         try
         {
             if (a.Contains("--status")) { var s = await c.CheckAsync(); W(s.ToString()); return s == Converter.State.Ready ? 0 : 1; }
-            if (a.Contains("--setup")) return await c.SetUpAsync() ? 0 : 1;
+            if (a.Contains("--setup"))
+            {
+                if (await c.SetUpAsync()) return 0;
+                var p = Problems.Explain(c.Recent, "setup"); W($"Problem: {p.Title}"); W($"What to do: {p.Fix}"); return 1;
+            }
             if (a.Contains("--update")) return await c.UpdateAsync();
             if (a.Contains("--remove")) return await c.RemoveAsync() ? 0 : 1;
             string file = Arg(a, "--convert");
@@ -54,6 +58,11 @@ static class Program
                 if (string.IsNullOrEmpty(key)) key = st.GetKey();
                 var r = await c.ConvertAsync(file, Arg(a, "--out") ?? st.ResolvedOutDir, Arg(a, "--name") ?? "", Arg(a, "--ai") ?? "off", key, a.Contains("--quick"), a.Contains("--offline"));
                 W(r.ExitCode == 0 ? "IPA: " + r.Ipa : r.Online != null ? "Needs the online converter: " + r.Online : "Failed, exit " + r.ExitCode);
+                if (r.ExitCode != 0 && r.Online == null)
+                {
+                    var p = r.Problem != null ? new Problems.Problem(r.Problem, r.Fix ?? "", "converter") : Problems.Explain(c.Recent, "convert");
+                    W($"Problem: {p.Title}"); W($"What to do: {p.Fix}");
+                }
                 return r.ExitCode;
             }
             W("usage: APK2IPA.exe [--setup | --update | --status | --remove | --convert <app file> [--out folder] [--name Name] [--quick] [--offline] [--ai spec]] [--log file]");
