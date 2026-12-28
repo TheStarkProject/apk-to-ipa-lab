@@ -32,6 +32,7 @@ robovm() {   # MobiVM compiler + runtime jars (cached in /tmp)
   RVM=/tmp/rvm/robovm-$RVM_VERSION
   [ -d "$RVM" ] || { mkdir -p /tmp/rvm; mget "com/mobidevelop/robovm/robovm-dist/$RVM_VERSION/robovm-dist-$RVM_VERSION.tar.gz" /tmp/rvm/dist.tgz && tar xzf /tmp/rvm/dist.tgz -C /tmp/rvm && rm -f /tmp/rvm/dist.tgz; }
   RL="$RVM/lib"; rtadd
+  python3 "$HERE/rvmbox.py" "$RVM"/lib/vm/ios/arm64*/librobovm-core.a 2>&1 | tee -a "$MD" || true   # the VM's boxing of numbers near Integer.MAX_VALUE
 }
 rtadd() {   # members Android's Java library has and MobiVM's lacks, added to its classes so native code finds them by name (RtAdd.java)
   # (the note names the patched jar's own checksum: a restored cache can put an older jar back beside a newer note)
