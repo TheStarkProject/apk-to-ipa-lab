@@ -86,6 +86,8 @@ jobs:
       - name: Python helpers
         run: pip install --quiet cairosvg pillow
       - name: Decode, convert resources, recover the Java, coverage
+        # (build=linux: the Linux builds start right after, so the read check waits for them: build.sh SOOTCHECK=later)
+        env: { SOOTCHECK: "${{ inputs.build == 'linux' && 'later' || '' }}" }
         run: ci/droid/build.sh in/app.apk "$NAME" out prep
       - name: iPhone extensions the app will have (keyboard, widgets, share sheet)
         id: appex

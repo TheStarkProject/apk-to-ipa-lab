@@ -247,16 +247,19 @@ PY2
   java -cp "$ASM:$W/tools" Coverage "$W/rt-plain" "$W/app.jar" "$OUT/coverage.md" "${AJ:-none}" "$RL/robovm-rt.jar" 2>&1 | grep -v "^Picked up" | tee -a "$MD"; lap coverage
   # 5a. methods MobiVM's compiler (Soot) can't read: MobiVM stops the whole build on the first one, printing only its
   #     usage text (CPU Info, Dec 15), so find them here, on any OS, with their bytecode (sootcheck.md)
-  if [ -z "${PREP_BENCH:-}" ]; then   # (PREP_BENCH=1: only what a test bench run needs)
+  # SOOTCHECK=later (route-droid build=linux): left out here, as the Linux IPA build starts a minute later and finds the
+  # same faults; it runs there only if MobiVM stops while setting up (Amethyst: 263 to 307 s saved from the prep)
+  if [ -z "${PREP_BENCH:-}" ] && [ "${SOOTCHECK:-}" != later ]; then   # (PREP_BENCH=1: only what a test bench run needs)
   typelimit   # the read check uses MobiVM's compiler as the iPhone build will
   asmx; mkdir -p "$W/sootcheck"
   jc -cp "$ASMX:$RL/robovm-dist-compiler.jar" -d "$W/sootcheck" "$HERE/SootCheck.java"
-  # Soot is one per JVM and reads on one core, so the classes are shared out between one JVM per core (up to 4, each
-  # with its share of memory) and their parts merged: Amethyst's 28,000 classes took 263 s on one (Dec 22)
+  # SOOTCHECK_JVMS=n shares the classes out between n JVMs (Soot is one per JVM) and merges their parts. Not the
+  # default: on GitHub's 4-core Linux machines four were slower than one (AntennaPod 46 -> 94 s, Amethyst 263 -> 307 s,
+  # Dec 28), as each JVM loads most of the class path again
   SCP="$RL/robovm-rt.jar:$W/rt-plain:$W/app.jar:$RL/robovm-objc.jar:$RL/robovm-cocoatouch.jar"
   SCJ() { local x=$1; shift; java -Xss16m "$x" -cp "$ASMX:$RL/robovm-dist-compiler.jar:$W/sootcheck" SootCheck "$@"; }   # SCJ -XmxN args...
   ncpu=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1); memk=$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 4294967296) / 1024 )))
-  n=${SOOTCHECK_JVMS:-$ncpu}; [ "$n" -gt 4 ] && n=4; [ "$n" -lt 1 ] && n=1
+  n=${SOOTCHECK_JVMS:-1}; [ "$n" -gt "$ncpu" ] && n=$ncpu; [ "$n" -gt 4 ] && n=4; [ "$n" -lt 1 ] && n=1
   mx=$(( memk * 3 / 4 / n / 1024 )); [ "$mx" -gt 4096 ] && mx=4096; [ "$mx" -lt 1536 ] && n=1 && mx=4096
   if [ "$n" -gt 1 ]; then
     rm -f "$W/sootcheck/part"* "$W/sootcheck/shards.txt"
@@ -777,8 +780,16 @@ X
   grep -E "ERROR|error:" "$OUT/robovm-sim.log" | head -20 | tee -a "$MD"
   # it stopped while setting up: the stack trace says where. An exception with no message (a NullPointerException) prints
   # the usage text with NO "robovm:" line and exit 0 (CPU Info, Dec 15), so the usage text alone is the sign
+  # (the prep's read check, left out with SOOTCHECK=later: run now that it is wanted, on the iPhone runtime's classes)
+  late_sootcheck() {
+    [ -f "$OUT/sootcheck.md" ] && return 0; asmx; mkdir -p "$W/sootcheck"
+    jc -cp "$ASMX:$RL/robovm-dist-compiler.jar" -d "$W/sootcheck" "$HERE/SootCheck.java"
+    java -Xss16m -Xmx4g -cp "$ASMX:$RL/robovm-dist-compiler.jar:$W/sootcheck" SootCheck "$W/app.jar" \
+      "$RL/robovm-rt.jar:$B/classes:$W/app.jar:$RL/robovm-objc.jar:$RL/robovm-cocoatouch.jar" "$OUT/sootcheck.md" 2>&1 | grep -vE "^Picked up|phantom class" | tail -3 | tee -a "$MD" || true
+  }
   if grep -q "^Usage: robovm" "$OUT/robovm-sim.log"; then
     [ $rc -eq 0 ] && { rc=1; say "Simulator build: MobiVM stopped while setting up (usage text, no app)"; }
+    late_sootcheck
     # every exception the JVM throws is logged (an IllegalArgumentException prints no stack trace even with -verbose)
     JVM_OPTS="-Xlog:exceptions=info:file=$OUT/robovm-sim-exceptions.log" "$RVM/bin/robovm" -verbose -cache "$RVMCACHE" -properties robovm.properties -config robovm-sim.xml -os ios -arch $SIMARCH -cp "$RCP" -d "$OUT/sim-app/$NAME.app" > "$OUT/robovm-sim-verbose.log" 2>&1
     grep -vE "phantom|^\[DEBUG\]" "$OUT/robovm-sim-verbose.log" | grep -B2 -A14 -E "Exception|Error" | head -40 | tee -a "$MD"
@@ -803,6 +814,7 @@ X
     rvm_timed ipa "$RVM/bin/robovm" -cache "$RVMCACHE" -properties robovm.properties -config robovm-ipa.xml -os ios -arch arm64 -skipsign -createipa -cp "$RCP" -d "$OUT/ipa" > "$OUT/robovm-ipa.log" 2>&1; rc2=$?; fi
   say "iPhone build: exit $rc2 in $(( $(date +%s) - t0 )) s"
   grep -q "^Usage: robovm" "$OUT/robovm-ipa.log" && [ $rc2 -eq 0 ] && { rc2=1; say "iPhone build: MobiVM stopped while setting up (usage text, no IPA)"; }
+  grep -q "^Usage: robovm" "$OUT/robovm-ipa.log" && late_sootcheck
   { [ $rc2 = 0 ] || grep -q "linker command failed" "$OUT/robovm-ipa.log"; } && python3 -I "$HERE/keepclasses.py" after "$RVMCACHE" arm64 classes "$AJAR"
   for f in "$OUT"/ipa/*.ipa; do [ -f "$f" ] && dotfiles "$f"; done
   if [ -n "$APPEX_KINDS" ]; then for f in "$OUT"/ipa/*.ipa; do [ -f "$f" ] && APPEX_SIGN="$HERE/appex-sign.sh" python3 -I "$HERE/appex.py" inject "$W/bundle/res.json" "$f" "$BID" "$W/appex.entitlements" 2>&1 | tee -a "$MD"; done; fi
