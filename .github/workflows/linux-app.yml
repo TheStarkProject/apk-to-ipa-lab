@@ -54,7 +54,7 @@ jobs:
         continue-on-error: true
         run: |
           t=$(date +%s)
-          ~/.local/bin/apk2ipa --convert "$PWD/apps/LabCheckXAPK.xapk" --quick; rc=$?
+          rc=0; ~/.local/bin/apk2ipa --convert "$PWD/apps/LabCheckXAPK.xapk" --quick || rc=$?
           echo "LabCheckXAPK.xapk: exit $rc in $(( $(date +%s) - t )) s" | tee -a times.txt; exit $rc
       - name: Look inside the IPAs and publish to branch r-linux-app
         if: always()
