@@ -1,0 +1,14 @@
+# Godot 4.7 Bulwark (landscape, tower defense, GL compat renderer). Dec 28 on the bench: title with a wide Play button
+# at about 35% across, 66% down (Missions, Achievements under it).
+landscape
+area app
+wait 30
+shot 0-menu
+tap 35% 65.6%
+wait 5
+shot 1-after-play
+tap 50% 50%
+wait 3
+shot 2-tapped
+wait 8
+shot 3-later

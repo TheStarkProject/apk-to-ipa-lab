@@ -1,0 +1,17 @@
+# Godot 4 Stack Attack (portrait, pixel-art falling-crates arcade). Dec 28 on the bench: title with PLAY about 44% down in
+# the middle (STATISTICS, SETTINGS under it); a tap at the middle opened STATISTICS instead.
+area app
+wait 30
+shot 0-menu
+tap 50% 44%
+wait 5
+shot 1-after-play
+hold 20% 70% 1.0
+wait 1
+hold 80% 70% 1.0
+wait 1
+tap 50% 60%
+wait 3
+shot 2-moved
+wait 8
+shot 3-later
