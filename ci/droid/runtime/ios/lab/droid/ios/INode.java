@@ -266,9 +266,15 @@ final class INode extends Node {
     }
 
     /** once, a few seconds after the first screen is drawn: let UIKit load its text input system while nothing waits */
+    // UITextField's first use loads the keyboard and text-input system (0.1 to 7 s, Simulator runs): done once the
+    // app's first screen is drawn and has stood for 2 s, never in front of it (AntennaPod, Dec 22: the warm-up ran after
+    // the first layout but before the first frame, and the first screen waited 7 s for it)
+    private static long warmSeen;
     static void warmTextInput(final UIWindow w) {
-        org.robovm.apple.dispatch.DispatchQueue.getMainQueue().after(3000, java.util.concurrent.TimeUnit.MILLISECONDS, new Runnable() { public void run() {
-            if (Droid.layouts == 0) { warmTextInput(w); return; }   // not drawn yet: try again later
+        org.robovm.apple.dispatch.DispatchQueue.getMainQueue().after(warmSeen == 0 ? 3000 : 1000, java.util.concurrent.TimeUnit.MILLISECONDS, new Runnable() { public void run() {
+            if (lab.droid.Frames.count == 0) { warmTextInput(w); return; }   // nothing drawn yet: try again later
+            if (warmSeen == 0) warmSeen = System.currentTimeMillis();
+            if (System.currentTimeMillis() - warmSeen < 2000) { warmTextInput(w); return; }
             long t0 = System.nanoTime();
             try {
                 UITextField f = new UITextField(new CGRect(-100, -100, 10, 10));
@@ -276,6 +282,7 @@ final class INode extends Node {
                 w.addSubview(f); f.layoutIfNeeded(); f.removeFromSuperview();
             } catch (Throwable e) { Droid.log("text input warm-up: " + e); }
             if (Droid.perf) Droid.log("perf: text input warmed in " + (System.nanoTime() - t0) / 1000000 + " ms");
+            Droid.mark("text input warmed");
         } });
     }
     @Override public NWeb lab$web() { return web; }

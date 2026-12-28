@@ -113,6 +113,7 @@ public final class Droid {
         KeyStoreProvider.install();   // "AndroidKeyStore" for apps that keep their keys there
         Offline.install();   // the converter's offline setting: no network, as in airplane mode
         log("droid: start " + res.pkg + " density " + res.density + " screen " + b.screenWidth() + "x" + b.screenHeight());
+        mark("droid start");
         guard("application", new Runnable() { public void run() {
             String an = Res.str(res.manifest.get("application"));
             Application a = null;
@@ -127,7 +128,9 @@ public final class Droid {
         if (Thread.getDefaultUncaughtExceptionHandler() == null) Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
             public void uncaughtException(Thread t, Throwable e) { report("uncaught on " + t.getName(), e); }
         });
+        mark("Application made");
         startProviders();
+        mark("providers");
         Extensions.startAll((java.util.List<Object>) res.xml.get("extensions"));
         screen = new FrameLayout(app);
         screen.setBackgroundColor(0xFFFFFFFF);
@@ -135,6 +138,7 @@ public final class Droid {
         screen.lab$attachRoot(true);   // the display: a window is attached when it is added (an activity after onResume, a dialog at show) and detached when taken off
         be.setOnBack(new Runnable() { public void run() { back(); } });
         guard("Application.onCreate", new Runnable() { public void run() { app.onCreate(); } });
+        mark("Application.onCreate");
     }
 
     /** the manifest's content providers, created and attached before Application.onCreate as Android does (AndroidX App Startup runs from one) */
@@ -224,6 +228,7 @@ public final class Droid {
             // shown, with the error over it.
             Throwable failed = null;
             try { a.performCreate(); } catch (Throwable t) { failed = t; }
+            mark(a.getClass().getSimpleName() + ".onCreate");
             // the report names onCreate's own error, not one that showing the half-made screen then ran into
             try { if (!a.isFinishing() && top() == a && a.windowView().getParent() != screen) show(a); }
             catch (Throwable t) { if (failed == null) throw rethrow(t); failed.addSuppressed(t); }
@@ -309,6 +314,14 @@ public final class Droid {
     public static int layouts;
     /** time spent per phase, for the iPhone perf probe (only counted while perf is on; off costs a boolean check) */
     public static boolean perf;
+    /** the start-up timeline, for the iPhone perf probe: what was reached how many ms after main() (perfT0, set there);
+     *  nothing is kept while perf is off */
+    public static long perfT0; private static final StringBuilder MARKS = new StringBuilder(); private static int marks;
+    public static void mark(String what) {
+        if (perfT0 == 0 || marks >= 24) return;
+        synchronized (MARKS) { MARKS.append(marks++ == 0 ? "" : ", ").append(what).append(' ').append(System.currentTimeMillis() - perfT0); }
+    }
+    public static String marks() { synchronized (MARKS) { return MARKS.toString(); } }
     /** lab runs only: time inside each view class's own onMeasure (0), onLayout (1), construction when inflated (2) and
      *  layout params, finish-inflate and adding to its parent (3), nested views' time excluded */
     public static long perfChild;

@@ -251,9 +251,25 @@ PY2
   typelimit   # the read check uses MobiVM's compiler as the iPhone build will
   asmx; mkdir -p "$W/sootcheck"
   jc -cp "$ASMX:$RL/robovm-dist-compiler.jar" -d "$W/sootcheck" "$HERE/SootCheck.java"
-  java -Xss16m -Xmx4g -cp "$ASMX:$RL/robovm-dist-compiler.jar:$W/sootcheck" SootCheck "$W/app.jar" \
-    "$RL/robovm-rt.jar:$W/rt-plain:$W/app.jar:$RL/robovm-objc.jar:$RL/robovm-cocoatouch.jar" "$OUT/sootcheck.md" 2>&1 \
-    | grep -vE "^Picked up|phantom class" | tail -3 | tee -a "$MD" || true
+  # Soot is one per JVM and reads on one core, so the classes are shared out between one JVM per core (up to 4, each
+  # with its share of memory) and their parts merged: Amethyst's 28,000 classes took 263 s on one (Dec 22)
+  SCP="$RL/robovm-rt.jar:$W/rt-plain:$W/app.jar:$RL/robovm-objc.jar:$RL/robovm-cocoatouch.jar"
+  SCJ() { local x=$1; shift; java -Xss16m "$x" -cp "$ASMX:$RL/robovm-dist-compiler.jar:$W/sootcheck" SootCheck "$@"; }   # SCJ -XmxN args...
+  ncpu=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 1); memk=$(awk '/MemTotal/ {print $2}' /proc/meminfo 2>/dev/null || echo $(( $(sysctl -n hw.memsize 2>/dev/null || echo 4294967296) / 1024 )))
+  n=${SOOTCHECK_JVMS:-$ncpu}; [ "$n" -gt 4 ] && n=4; [ "$n" -lt 1 ] && n=1
+  mx=$(( memk * 3 / 4 / n / 1024 )); [ "$mx" -gt 4096 ] && mx=4096; [ "$mx" -lt 1536 ] && n=1 && mx=4096
+  if [ "$n" -gt 1 ]; then
+    rm -f "$W/sootcheck/part"*
+    pids=""; for i in $(seq 0 $((n - 1))); do SOOTCHECK_SHARD=$i/$n SCJ -Xmx${mx}m "$W/app.jar" "$SCP" "$W/sootcheck/part$i" > "$W/sootcheck/log$i" 2>&1 & pids="$pids $!"; done
+    for p in $pids; do wait "$p" || true; done
+    grep -hE "^sootcheck" "$W/sootcheck/log"* | grep -v phantom | tee -a "$W/sootcheck/parts.txt" > /dev/null || true
+    if [ "$(ls "$W/sootcheck/part"* 2>/dev/null | wc -l)" = "$n" ]; then
+      SCJ -Xmx1g merge "$OUT/sootcheck.md" $(ls "$W/sootcheck/part"*) 2>&1 | grep -vE "^Picked up" | sed "s/^sootcheck: /sootcheck ($n side by side): /" | tail -3 | tee -a "$MD" || true
+    else n=1; say "sootcheck: a part stopped early (memory?), read again in one"; fi
+  fi
+  if [ "$n" = 1 ]; then
+    SCJ -Xmx4g "$W/app.jar" "$SCP" "$OUT/sootcheck.md" 2>&1 | grep -vE "^Picked up|phantom class" | tail -3 | tee -a "$MD" || true
+  fi
   fi; lap sootcheck
   sed -n '3,25p' "$OUT/coverage.md" | sed "s/^## Missing Android classes (uses)/## Not covered yet: Android classes in the app's code (uses; some may sit on paths it never takes)/" >> "$MD"
   python3 "$HERE/gmsreport.py" "$W/app.jar" "$W/bundle/res.json" > "$OUT/gms.md" 2>/dev/null && cat "$OUT/gms.md" >> "$MD" || true   # Play services -> Apple services
