@@ -632,7 +632,6 @@ public class TextView extends View {
     public boolean didTouchFocusSelect() { return false; }
     public void setSelectAllOnFocus(boolean s) {}
     public void setShowSoftInputOnFocus(boolean s) {}
-    public void setTextSelectHandle(int r) {}
     public void beginBatchEdit() {}
     public void endBatchEdit() {}
 
