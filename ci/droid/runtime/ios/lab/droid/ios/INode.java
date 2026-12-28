@@ -269,8 +269,16 @@ final class INode extends Node {
     // UITextField's first use loads the keyboard and text-input system (0.1 to 7 s, Simulator runs): done once the
     // app's first screen is drawn and has stood for 2 s, never in front of it (AntennaPod, Dec 22: the warm-up ran after
     // the first layout but before the first frame, and the first screen waited 7 s for it)
-    private static long warmSeen;
+    private static long warmSeen; private static boolean warmBound;
     static void warmTextInput(final UIWindow w) {
+        if (!warmBound) {   // the Java side's binding of UITextField (0.9 s of reflection on the main thread, Dec 28) goes first, off it
+            warmBound = true;
+            Thread t = new Thread(new Runnable() { public void run() {
+                try { Class.forName("org.robovm.apple.uikit.UITextField", true, INode.class.getClassLoader()); Class.forName("org.robovm.apple.uikit.UITextView", true, INode.class.getClassLoader()); }
+                catch (Throwable e) { }
+            } }, "text-input-bind");
+            t.setDaemon(true); t.start();
+        }
         org.robovm.apple.dispatch.DispatchQueue.getMainQueue().after(warmSeen == 0 ? 3000 : 1000, java.util.concurrent.TimeUnit.MILLISECONDS, new Runnable() { public void run() {
             if (lab.droid.Frames.count == 0) { warmTextInput(w); return; }   // nothing drawn yet: try again later
             if (warmSeen == 0) warmSeen = System.currentTimeMillis();
