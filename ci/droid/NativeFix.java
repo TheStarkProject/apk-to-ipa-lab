@@ -52,6 +52,11 @@ public class NativeFix {
                     if (mi.owner.equals("java/lang/System") && (mi.name.equals("loadLibrary") || mi.name.equals("load")) && mi.desc.equals("(Ljava/lang/String;)V")) {
                         mi.owner = "lab/natives/Natives"; changed = true; loads++;
                     }
+                    // Android's file name for a library: iPhone's JDK says libX.dylib, and SoLoader (old React Native,
+                    // Piggy Budget, Dec 28) then looks for a file of that name among the app's libraries
+                    if (mi.owner.equals("java/lang/System") && mi.name.equals("mapLibraryName") && mi.desc.equals("(Ljava/lang/String;)Ljava/lang/String;")) {
+                        mi.owner = "lab/natives/Natives"; changed = true;
+                    }
                 }
             }
             if (changed) { ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS); cn.accept(cw); f.setValue(cw.toByteArray()); }

@@ -25,6 +25,8 @@ public final class Natives {
         if (linked != null && linked.contains(n)) return true;
         return false;
     }
+    /** as Android: "lib" + name + ".so" (System.mapLibraryName on iPhone gives .dylib) */
+    public static String mapLibraryName(String name) { return "lib" + name + ".so"; }
     public static void loadLibrary(String lib) { if (!bridged(lib)) System.loadLibrary(lib); Lx.loaded(lib); }
     /** by its path (Unity's native code loads its Burst library so): on iPhone the app's libraries are linked in, which only loadLibrary knows */
     public static void load(String path) {

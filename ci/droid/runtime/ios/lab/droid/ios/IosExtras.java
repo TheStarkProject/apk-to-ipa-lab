@@ -526,6 +526,14 @@ public final class IosExtras implements Extras {
         if (v == null) return 1;
         try { return Double.parseDouble(v.trim()); } catch (NumberFormatException e) { return 1; }
     }
+    private static boolean simGlScaleInPlist() {
+        try { return org.robovm.apple.foundation.NSBundle.getMainBundle().getInfoDictionary().get(new org.robovm.apple.foundation.NSString("LabSimGlScale")) != null; } catch (Throwable t) { return false; }
+    }
+    private static int lab$flutter = -1;
+    private static boolean lab$flutter() {
+        if (lab$flutter < 0) { lab$flutter = 0; try { Class.forName("io.flutter.embedding.engine.FlutterJNI", false, IosExtras.class.getClassLoader()); lab$flutter = 1; } catch (Throwable t) { /* not Flutter */ } }
+        return lab$flutter == 1;
+    }
     /** one layer per view for translated native code, kept for the view's life (its ANativeWindow holds the layer) */
     private final Map<View, GlView> nativeLayers = Collections.synchronizedMap(new WeakHashMap<View, GlView>());
     public long nativeLayer(final View owner) {
@@ -538,6 +546,9 @@ public final class IosExtras implements Extras {
                     if (owner.nv() != null) {
                         made[0] = overlay(owner);
                         double d = simGlScale();   // the Simulator only: see simGlScale
+                        // Flutter sizes its picture from the window's metrics, not from EGL's surface, so a smaller layer
+                        // showed only its top-left third (Parti, HalfDot, Shorey, Dec 28): full scale unless asked
+                        if (lab$flutter() && System.getenv("LAB_SIM_GL_SCALE") == null && !simGlScaleInPlist()) d = 0;
                         if (d > 0 && d < be.density) { made[0].setContentScaleFactor(d); Droid.log("droid-gl: Simulator draws this game's picture at " + d + "x, not " + be.density + "x (its OpenGL ES draws on the Mac's processor)"); }
                     }
                 } catch (Throwable t) { Droid.log("droid-gl: no layer for native code: " + t); }
