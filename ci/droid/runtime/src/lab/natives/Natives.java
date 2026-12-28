@@ -25,6 +25,9 @@ public final class Natives {
         if (linked != null && linked.contains(n)) return true;
         return false;
     }
+    /** a thread's stack size as the app asked for it, at least 8 MB: Android's default is 1 MB where MobiVM's is 448 KB,
+     *  and translated native code (React Native's Hermes) runs deeper here, with JNI and MobiVM's frames between */
+    public static long threadStack(long asked) { return Math.max(asked, 8L << 20); }
     /** as Android: "lib" + name + ".so" (System.mapLibraryName on iPhone gives .dylib) */
     public static String mapLibraryName(String name) { return "lib" + name + ".so"; }
     public static void loadLibrary(String lib) { if (!bridged(lib)) System.loadLibrary(lib); Lx.loaded(lib); }
