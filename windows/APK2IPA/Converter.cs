@@ -16,6 +16,9 @@ public sealed class Converter
     // ci/local/ is on main once it is merged; until then the app takes it from this branch
     public const string FallbackBranch = "nomac-build";
     const string LabDir = "/opt/apk2ipa/lab";
+    // APK2IPA_LAB_REF=<branch or commit>: use that version of the translator (the app's own tests use it to try a
+    // branch before it is merged); normally the newest main
+    static string LabRef => Environment.GetEnvironmentVariable("APK2IPA_LAB_REF") is { Length: > 0 } r && r.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' or '/') ? r : null;
     const string RootfsBase = "https://cloud-images.ubuntu.com/wsl/releases/24.04/current/";
     const string RootfsName = "ubuntu-noble-wsl-amd64-wsl.rootfs.tar.gz";
 
@@ -23,7 +26,19 @@ public sealed class Converter
 
     public event Action<string> Line = _ => { };
     public event Action<int, string> Progress = (_, _) => { };
-    void Say(string s) => Line(s);
+    /// <summary>How many steps the job has (for "Step 3 of 6"), when it is known.</summary>
+    public event Action<int> Steps = _ => { };
+    void Say(string s) => Emit(s);
+
+    // the last lines shown, for Problems.Explain when something stops
+    readonly Queue<string> recent = new();
+    void Emit(string s)
+    {
+        lock (recent) { recent.Enqueue(s); while (recent.Count > 400) recent.Dequeue(); }
+        Line(s);
+    }
+    public string Recent { get { lock (recent) return string.Join("\n", recent); } }
+    public void ClearRecent() { lock (recent) recent.Clear(); }
 
     public enum State { NoWsl, NoDistro, NotSetUp, Ready }
 
@@ -69,7 +84,8 @@ public sealed class Converter
         var (has, _) = await RunAsync(wsl, new[] { "-d", Distro, "-u", "root", "--", "true" }, quiet: true, timeoutSec: 120);
         if (has != 0)
         {
-            Progress(5, "Downloading Ubuntu for the converter (about 340 MB, once)");
+            Steps(7);
+            Progress(5, "Downloading Ubuntu: about 340 MB, once");
             string tar = Path.Combine(DataDir, RootfsName);
             if (!await DownloadVerifiedAsync(RootfsBase + RootfsName, RootfsBase + "SHA256SUMS", RootfsName, tar, ct)) return false;
             Progress(25, "Setting up the converter's own Linux");
@@ -89,16 +105,29 @@ public sealed class Converter
             }
             File.Delete(tar);
         }
+        else Steps(5);
         Progress(35, "Getting the translator");
         string get = "set -e; export DEBIAN_FRONTEND=noninteractive; "
             + "command -v git >/dev/null || { apt-get update -qq && apt-get install -y -qq git ca-certificates >/dev/null; }; "
             + $"if [ -d {LabDir}/.git ]; then git -C {LabDir} pull -q --ff-only; "
             + $"else mkdir -p /opt/apk2ipa && git clone -q --depth 1 {LabRepo} {LabDir}; fi; "
             + $"[ -f {LabDir}/ci/local/convert.sh ] || {{ git -C {LabDir} fetch -q --depth 1 origin {FallbackBranch} && git -C {LabDir} checkout -q -B {FallbackBranch} FETCH_HEAD; }}; "
+            + (LabRef == null ? "" : $"git -C {LabDir} fetch -q --depth 1 origin {LabRef} && git -C {LabDir} checkout -q FETCH_HEAD; ")
             + $"git -C {LabDir} log -1 --format='translator: %h %s'";
         if ((await BashAsync(get, ct, 1800)) != 0) { Say("Could not get the translator from GitHub."); return false; }
-        Progress(50, "Installing the converter's tools (Java, LLVM, the iPhone SDK; about 1 GB, once)");
-        int r = await BashAsync($"bash {LabDir}/ci/local/setup.sh", ct, 3600);
+        Progress(50, "Installing Java, LLVM and Python (about 600 MB, once)");
+        // setup.sh says which part it is on; each part moves the bar on
+        var parts = new (string key, int pct, string words)[]
+        {
+            ("Python packages", 70, "Installing the Python extras"),
+            ("stand-in Xcode", 80, "Getting the iPhone SDK and Apple's build tools (about 400 MB, once)"),
+            ("ready.", 97, "Nearly ready"),
+        };
+        int r = await BashAsync($"bash {LabDir}/ci/local/setup.sh", ct, 3600, filter: l =>
+        {
+            foreach (var (key, pc, words) in parts) if (l.StartsWith("[setup]") && l.Contains(key)) Progress(pc, words);
+            return true;
+        });
         if (r != 0) { Say("Setting up the tools failed (see above)."); return false; }
         Progress(100, "Converter ready");
         return true;
@@ -108,7 +137,7 @@ public sealed class Converter
     public Task<int> UpdateAsync(CancellationToken ct = default) =>
         BashAsync($"git -C {LabDir} pull -q --ff-only && git -C {LabDir} log -1 --format='translator: %h %s' && bash {LabDir}/ci/local/setup.sh --user", ct, 1800);
 
-    public sealed class Result { public int ExitCode; public string Ipa; public string Online; public string OutDir; }
+    public sealed class Result { public int ExitCode; public string Ipa; public string Online; public string OutDir, Log, Problem, Fix; }
 
     /// <summary>Converts one app. aiSpec "" or "off" = no AI; the key only goes into the conversion's environment.</summary>
     public async Task<Result> ConvertAsync(string file, string outDir, string name, string aiSpec, string aiKey, bool quick, bool offline, CancellationToken ct = default)
@@ -126,10 +155,13 @@ public sealed class Converter
         if (quick) { env["QUICK"] = "1"; share.Add("QUICK/u"); }
         if (offline) { env["OFFLINE"] = "1"; share.Add("OFFLINE/u"); }   // the app runs with no network (airplane mode)
         if (share.Count > 0) env["WSLENV"] = string.Join(":", share);
-        var res = new Result { OutDir = outDir };
+        var res = new Result { OutDir = outDir, Log = Path.Combine(outDir, LogStem(file, name) + "-log.txt") };
         string cmd = $"bash {LabDir}/ci/local/convert.sh {Q(src)} {Q(dst)} {Q(name ?? "")}";
         res.ExitCode = await BashAsync(cmd, ct, 7200, env, line =>
         {
+            if (line.StartsWith("STEPS ") && int.TryParse(line[6..], out int n)) { Steps(n); return false; }
+            if (line.StartsWith("PROBLEM ")) { res.Problem = line[8..]; return false; }
+            if (line.StartsWith("FIX ")) { res.Fix = line[4..]; return false; }
             if (line.StartsWith("PROGRESS "))
             {
                 var parts = line.Split(' ', 3);
@@ -147,6 +179,15 @@ public sealed class Converter
                 .OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
         }
         return res;
+    }
+
+    /// <summary>The name convert.sh gives its files: the app name (or the file's), letters and digits only, 24 at most.</summary>
+    public static string LogStem(string file, string name)
+    {
+        static string Clean(string x) => new string((x ?? "").Where(char.IsAsciiLetterOrDigit).Take(24).ToArray());
+        string n = Clean(name);
+        if (n == "") n = Clean(Path.GetFileNameWithoutExtension(file));
+        return n == "" ? "App" : n;
     }
 
     public async Task<string> WslPathAsync(string winPath)
@@ -190,7 +231,7 @@ public sealed class Converter
             if (d == null) return;
             d = d.Replace("\0", "").TrimEnd('\r');
             lock (all) all.AppendLine(d);
-            if (!quiet && (filter == null || filter(d))) Line(d);
+            if (!quiet && (filter == null || filter(d))) Emit(d);
         }
         p.OutputDataReceived += (_, e) => On(e.Data);
         p.ErrorDataReceived += (_, e) => On(e.Data);

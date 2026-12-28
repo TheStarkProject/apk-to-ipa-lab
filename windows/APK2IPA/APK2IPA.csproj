@@ -20,6 +20,10 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <!-- the plain-English problem list, shared with the Linux app and ci/local/explain.py -->
+    <EmbeddedResource Include="..\..\ci\local\problems.json" LogicalName="problems.json" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />
     <PackageReference Include="Sodium.Core" Version="1.3.5" />
   </ItemGroup>

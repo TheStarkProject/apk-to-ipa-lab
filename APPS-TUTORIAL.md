@@ -40,10 +40,11 @@ The app has one main screen. The **Current status** card at the top left says wh
 
 ![First launch: press Set up converter](docs/pictures/windows/1-first-launch.png)
 
-It downloads a small Ubuntu Linux (about 1.3 GB) and the translator's tools into it. This takes a few minutes, and
-the ring fills to show how far it has got.
+It downloads a small Ubuntu Linux (about 1.3 GB) and the translator's tools into it. This takes a few minutes. The
+progress bar under the ring says which step it's on (for example **Step 4 of 7**), how long it has been going and
+roughly how long is left. The app's button on the taskbar fills up too, so you can minimise the window.
 
-![Setting up: the ring fills as the tools install](docs/pictures/windows/2-setting-up.png)
+![Setting up: the bar fills as the tools install](docs/pictures/windows/2-setting-up.png)
 
 - If the button says **Turn on WSL** instead, press it, say yes to the administrator prompt, restart Windows, then
   open the app again and press **Set up converter**.
@@ -68,9 +69,10 @@ report is shorter).
 
 ### 4. Press Convert
 
-Press the orange **Convert** button. The ring shows how far it has got, the line under it says the step, and the
-**Activity** card shows every line: reading the app, translating its code, a test run, building for iPhone and
-packing the IPA. The button turns into a red **Stop** while it works. A simple app takes about 3 to 5 minutes; the
+Press the orange **Convert** button. The progress bar shows the step (**Step 4 of 6**), the percentage, the time so far
+and roughly how long is left; the line under it says what the step is, and the **Activity** card shows every line:
+reading the app, translating its code, a test run, building for iPhone and packing the IPA. The time left is a guess
+that gets better as it goes. The button turns into a red **Stop** while it works. A simple app takes about 3 to 5 minutes; the
 first one takes longest.
 
 ![Converting](docs/pictures/windows/5-converting.png)
@@ -132,7 +134,7 @@ IPAs are saved in the **APK2IPA** folder in your home folder (click that line in
 
 ### 4. Press Convert
 
-Press the orange **Convert** button; the ring fills as it works.
+Press the orange **Convert** button. The progress bar shows the step, the time so far and roughly how long is left.
 
 ![Converting](docs/pictures/linux/5-converting.png)
 
@@ -236,6 +238,23 @@ The missing-parts report then says what the AI filled in.
 ---
 
 ## When something goes wrong
+
+If a conversion or the set up stops, the status card says what went wrong in plain words and what to do about it,
+for example "Your PC ran out of disk space" or "This file isn't an Android app". Under it:
+
+- **Try again** runs the same thing again (after you've done what it says).
+- **Open log** opens the full log (online: the run on GitHub).
+- **Copy details** puts the problem and the last lines of the Activity box on the clipboard, ready to paste into a
+  message if you want help.
+
+![A problem, explained](docs/pictures/windows/8-problem.png)
+
+The Linux app shows the same:
+
+![A problem on Linux](docs/pictures/linux/8-problem.png)
+
+The explanations come from one list, [ci/local/problems.json](ci/local/problems.json), shared by both apps and the
+command line (`ci/local/explain.py YourApp-log.txt` explains a log by hand).
 
 - **Every conversion writes a log**: `YourApp-log.txt` next to the IPA. The last lines say where it stopped.
 - **Windows: "WSL isn't on"**: press **Turn on WSL**, restart Windows, then **Set up converter**.
