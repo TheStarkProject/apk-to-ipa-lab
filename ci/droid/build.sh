@@ -259,12 +259,12 @@ PY2
   n=${SOOTCHECK_JVMS:-$ncpu}; [ "$n" -gt 4 ] && n=4; [ "$n" -lt 1 ] && n=1
   mx=$(( memk * 3 / 4 / n / 1024 )); [ "$mx" -gt 4096 ] && mx=4096; [ "$mx" -lt 1536 ] && n=1 && mx=4096
   if [ "$n" -gt 1 ]; then
-    rm -f "$W/sootcheck/part"*
+    rm -f "$W/sootcheck/part"* "$W/sootcheck/shards.txt"
     pids=""; for i in $(seq 0 $((n - 1))); do SOOTCHECK_SHARD=$i/$n SCJ -Xmx${mx}m "$W/app.jar" "$SCP" "$W/sootcheck/part$i" > "$W/sootcheck/log$i" 2>&1 & pids="$pids $!"; done
     for p in $pids; do wait "$p" || true; done
-    grep -hE "^sootcheck" "$W/sootcheck/log"* | grep -v phantom | tee -a "$W/sootcheck/parts.txt" > /dev/null || true
-    if [ "$(ls "$W/sootcheck/part"* 2>/dev/null | wc -l)" = "$n" ]; then
-      SCJ -Xmx1g merge "$OUT/sootcheck.md" $(ls "$W/sootcheck/part"*) 2>&1 | grep -vE "^Picked up" | sed "s/^sootcheck: /sootcheck ($n side by side): /" | tail -3 | tee -a "$MD" || true
+    grep -hE "^sootcheck" "$W/sootcheck/log"* | grep -v phantom | tee -a "$W/sootcheck/shards.txt" > /dev/null || true
+    if [ "$(ls "$W/sootcheck/part"[0-9]* 2>/dev/null | wc -l)" = "$n" ]; then
+      SCJ -Xmx1g merge "$OUT/sootcheck.md" $(ls "$W/sootcheck/part"[0-9]*) 2>&1 | grep -vE "^Picked up" | sed "s/^sootcheck: /sootcheck ($n side by side): /" | tail -3 | tee -a "$MD" || true
     else n=1; say "sootcheck: a part stopped early (memory?), read again in one"; fi
   fi
   if [ "$n" = 1 ]; then
