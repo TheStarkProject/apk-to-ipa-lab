@@ -76,7 +76,7 @@ static void drop_global(uint32_t h) {
 }
 
 // IDs: host pointer <-> small number; methods keep their signature for the variable-argument calls
-struct idrec { void *id; char *sig; uint32_t key; struct idrec *next; };
+struct idrec { void *id; char *sig; uint32_t key; struct idrec *next; char *name; };
 static struct idrec *idhash[8192]; static struct idrec **idlist; static uint32_t nids, capids;
 static pthread_mutex_t idmu = PTHREAD_MUTEX_INITIALIZER;
 static uint32_t id_h(void *id, const char *sig, uint32_t tag) {
@@ -100,6 +100,14 @@ static struct idrec *ID(uint32_t h) {
     return r;
 }
 static void *IDP(uint32_t h) { struct idrec *r = ID(h); return r ? r->id : NULL; }
+// A32_TRACE_JNI=1 (a game's "| A32_TRACE_JNI=1" setting): the first 3000 method calls and field reads by the 32-bit
+// code, with their names and what they gave back (Flappy Bird, Dec 28: what Unity reads of each touch)
+static int jtr(void) { static int t = -1; if (t < 0) t = getenv("A32_TRACE_JNI") != NULL; return t; }
+static void jtr_name(uint32_t h, const char *n) { struct idrec *r; if (!jtr() || !n || !(r = ID(h)) || r->name) return; r->name = strdup(n); }
+static void jtr_call(const char *what, uint32_t h, uint64_t x) {
+    static int k; struct idrec *r; if (!jtr() || k++ >= 3000) return; r = ID(h);
+    fprintf(stderr, "a32 jni trace: %s %s%s -> %lld\n", what, r && r->name ? r->name : "?", r && r->sig ? r->sig : "", (long long)x);
+}
 
 // ---------------- reading guest arguments (AAPCS, softfp) ----------------
 struct cur { struct a32ctx *c; int ncrn; uint32_t nsaa; int mem; uint32_t p; };   // registers then stack, or memory
@@ -238,11 +246,13 @@ static void generic(struct a32ctx *c, int idx) {
         }
     }
     char r = t[0];
+    if (jtr() && idx >= 95 && idx <= 103 && r != 'F' && r != 'D') { uint32_t fh = c->r[2]; uint64_t v = hcallI(HFN(idx), &h); jtr_call("field", fh, v); set_ret(c, r, v, 0, 0); return; }
+    if (jtr() && idx >= 95 && idx <= 103 && r == 'F') { uint32_t fh = c->r[2]; float f = hcallF(HFN(idx), &h); jtr_call("field(float x1000)", fh, (uint64_t)(int64_t)(f * 1000)); set_ret(c, 'F', 0, 0, f); return; }
     if (r == 'F') { float f = hcallF(HFN(idx), &h); set_ret(c, 'F', 0, 0, f); return; }
     if (r == 'D') { double d = hcallD(HFN(idx), &h); set_ret(c, 'D', 0, d, 0); return; }
     uint64_t x = hcallI(HFN(idx), &h);
     if (r == 'M') { c->r[0] = id_h((void *)x, NULL, 0x30000000u); return; }
-    if (r == 'f') { c->r[0] = id_h((void *)x, NULL, 0x40000000u); return; }
+    if (r == 'f') { c->r[0] = id_h((void *)x, NULL, 0x40000000u); if (jtr() && (idx == 94 || idx == 144) && c->r[2]) jtr_name(c->r[0], (const char *)A32_G(c, c->r[2])); return; }
     set_ret(c, r, x, 0, 0);
 }
 
@@ -269,9 +279,10 @@ static void call_method(struct a32ctx *c, int idx) {
     hx(&h, (uint64_t)(uintptr_t)henv); hx(&h, (uint64_t)(uintptr_t)H(obj));
     if (nonvirt) hx(&h, (uint64_t)(uintptr_t)H(cls));
     hx(&h, (uint64_t)(uintptr_t)IDP(mid)); hx(&h, (uint64_t)(uintptr_t)args);
-    if (rt == 'F') { float f = hcallF(HFN(a_idx), &h); set_ret(c, 'F', 0, 0, f); return; }
+    if (rt == 'F') { float f = hcallF(HFN(a_idx), &h); jtr_call("call(float x1000)", mid, (uint64_t)(int64_t)(f * 1000)); set_ret(c, 'F', 0, 0, f); return; }
     if (rt == 'D') { double d = hcallD(HFN(a_idx), &h); set_ret(c, 'D', 0, d, 0); return; }
     uint64_t x = hcallI(HFN(a_idx), &h);
+    jtr_call("call", mid, rt == 'L' ? (x != 0) : x);
     set_ret(c, rt, x, 0, 0);
 }
 
@@ -284,6 +295,7 @@ static void method_id(struct a32ctx *c, int idx, uint32_t tag) {   // Get(Static
     const char *sig = c->r[3] ? (const char *)A32_G(c, c->r[3]) : NULL;
     void *m = (void *)H2(idx, (uint64_t)(uintptr_t)H(c->r[1]), (uint64_t)(uintptr_t)A32_G(c, c->r[2]), (uint64_t)(uintptr_t)sig, 0);
     c->r[0] = id_h(m, sig, tag);
+    if (c->r[2]) jtr_name(c->r[0], (const char *)A32_G(c, c->r[2]));
 }
 static void put_iscopy(struct a32ctx *c, uint32_t p) { if (p) *(uint8_t *)A32_G(c, p) = 1; }
 static const int ESZ[8] = {1, 1, 2, 2, 4, 8, 4, 8};  // boolean byte char short int long float double
