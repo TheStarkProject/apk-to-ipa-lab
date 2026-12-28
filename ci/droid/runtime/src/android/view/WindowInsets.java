@@ -26,7 +26,10 @@ public final class WindowInsets {
     public WindowInsets inset(Insets i) { return this; }
     public Insets getInsets(int typeMask) { return Insets.NONE; }
     public Insets getInsetsIgnoringVisibility(int typeMask) { return Insets.NONE; }
-    public boolean isVisible(int typeMask) { return true; }
+    /** the bars are there (zero-sized); the keyboard is the iPhone's, which resizes the app itself, so the IME never
+     *  counts as shown here (React Native's root view took a shown IME as a keyboard to measure and asserted on the
+     *  window's layout parameters: Read Me, Miroji, Horus, Dec 28) */
+    public boolean isVisible(int typeMask) { return (typeMask & Type.ime()) == 0; }
     public boolean hasSystemWindowInsets() { return false; }
     public boolean hasInsets() { return false; }
     public boolean isConsumed() { return true; }
