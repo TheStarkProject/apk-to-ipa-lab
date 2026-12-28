@@ -765,7 +765,7 @@ X
   if [ $rc != 0 ] && newer iphonesimulator "$OUT/robovm-sim.log"; then rvm_timed sim "$RVM/bin/robovm" -cache "$RVMCACHE" -properties robovm.properties -config robovm-sim.xml -os ios -arch $SIMARCH -cp "$RCP" -d "$OUT/sim-app/$NAME.app" > "$OUT/robovm-sim.log" 2>&1; rc=$?; fi
   # MobiVM's compiler sometimes crashes inside its LLVM binding (SIGSEGV in LLVMJNI LongArray_get, exit 134: Unity Horse
   # Poker, Horus, LabCheck Dec 28); what it compiled is in the cache, so a second try carries on from there
-  if [ $rc = 134 ] || grep -q "A fatal error has been detected by the Java Runtime" "$OUT/robovm-sim.log" 2>/dev/null; then say "sim build: MobiVM crashed (exit $rc), trying again"; cp "$OUT/robovm-sim.log" "$OUT/robovm-sim.log.crash" 2>/dev/null
+  if [ $rc = 134 ] || grep -q "A fatal error has been detected by the Java Runtime" "$OUT/robovm-sim.log" 2>/dev/null; then say "sim build: MobiVM crashed (exit $rc), trying again"; cp "$OUT/robovm-sim.log" "$OUT/robovm-sim.log.crash" 2>/dev/null; find "$RVMCACHE" -type f -mmin -2 -delete 2>/dev/null   # (files it was writing may be cut short)
     rvm_timed sim "$RVM/bin/robovm" -cache "$RVMCACHE" -properties robovm.properties -config robovm-sim.xml -os ios -arch $SIMARCH -cp "$RCP" -d "$OUT/sim-app/$NAME.app" > "$OUT/robovm-sim.log" 2>&1; rc=$?; fi
   say "Simulator build: exit $rc in $(( $(date +%s) - t0 )) s"
   # (a link that failed comes after all the compiling, so the next try needn't compile again)
@@ -799,7 +799,7 @@ X
   if [ $rc2 != 0 ] && newer iphoneos "$OUT/robovm-ipa.log"; then rvm_timed ipa "$RVM/bin/robovm" -cache "$RVMCACHE" -properties robovm.properties -config robovm-ipa.xml -os ios -arch arm64 -skipsign -createipa -cp "$RCP" -d "$OUT/ipa" > "$OUT/robovm-ipa.log" 2>&1; rc2=$?; fi
   # MobiVM's compiler sometimes crashes inside its LLVM binding (SIGSEGV in LLVMJNI LongArray_get, exit 134: Unity Horse
   # Poker, Horus, LabCheck Dec 28); what it compiled is in the cache, so a second try carries on from there
-  if [ $rc2 = 134 ] || grep -q "A fatal error has been detected by the Java Runtime" "$OUT/robovm-ipa.log" 2>/dev/null; then say "ipa build: MobiVM crashed (exit $rc2), trying again"; cp "$OUT/robovm-ipa.log" "$OUT/robovm-ipa.log.crash" 2>/dev/null
+  if [ $rc2 = 134 ] || grep -q "A fatal error has been detected by the Java Runtime" "$OUT/robovm-ipa.log" 2>/dev/null; then say "ipa build: MobiVM crashed (exit $rc2), trying again"; cp "$OUT/robovm-ipa.log" "$OUT/robovm-ipa.log.crash" 2>/dev/null; find "$RVMCACHE" -type f -mmin -2 -delete 2>/dev/null   # (files it was writing may be cut short)
     rvm_timed ipa "$RVM/bin/robovm" -cache "$RVMCACHE" -properties robovm.properties -config robovm-ipa.xml -os ios -arch arm64 -skipsign -createipa -cp "$RCP" -d "$OUT/ipa" > "$OUT/robovm-ipa.log" 2>&1; rc2=$?; fi
   say "iPhone build: exit $rc2 in $(( $(date +%s) - t0 )) s"
   grep -q "^Usage: robovm" "$OUT/robovm-ipa.log" && [ $rc2 -eq 0 ] && { rc2=1; say "iPhone build: MobiVM stopped while setting up (usage text, no IPA)"; }
