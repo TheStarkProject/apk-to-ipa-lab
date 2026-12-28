@@ -8,14 +8,18 @@ import org.robovm.apple.uikit.*;
 /** The iPhone app: one window, one view controller, and the Android app running inside it. */
 public final class Main extends UIApplicationDelegateAdapter {
     UIWindow window;
+    public Main() { Droid.mark("app delegate"); }
 
     @Override public boolean didFinishLaunching(UIApplication app, UIApplicationLaunchOptions opts) {
+        Droid.mark("didFinishLaunching");
         CgCanvas.warmFonts((float) UIScreen.getMainScreen().getScale());   // first: its font load runs beside the app's start
         lab.natives.Lx.start();   // the app's translated native libraries (if any): constructors and JNI_OnLoad
+        Droid.mark("native libraries");
         window = new UIWindow(UIScreen.getMainScreen().getBounds());
         Controller vc = new Controller();
         window.setRootViewController(vc);
         window.makeKeyAndVisible();
+        Droid.mark("window");
         Notifications.setup();
         INode.warmTextInput(window);
         quickActions(app);
@@ -104,6 +108,7 @@ public final class Main extends UIApplicationDelegateAdapter {
         if (Ext.inExtension()) { try (NSAutoreleasePool pool = new NSAutoreleasePool()) { Ext.main(args); } return; }   // the app's keyboard or share sheet entry
         lab.droid.Ime.status = new lab.droid.Ime.Status() { public boolean added() { return keyboardAdded(); } };
         if (IosPerf.ON) {
+            Droid.perfT0 = IosPerf.MAIN_MS;   // the start-up timeline counts from here (Droid.mark)
             Foundation.log("perf: probe on");   // also starts its clock here, at main()
             Thread t = new Thread(Main::netCheck, "netcheck");
             t.setDaemon(true);

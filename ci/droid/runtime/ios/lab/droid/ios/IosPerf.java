@@ -18,7 +18,7 @@ import org.robovm.apple.dispatch.DispatchQueue;
 final class IosPerf {
     static final boolean ON = "1".equals(System.getenv("DROID_PERF"));
     static final long MAIN_MS = System.currentTimeMillis();
-    private static boolean started, first;
+    private static boolean started, first, later;
     private static long last, windowStart, framesSeen, longest, longestAll;
     private static int stalls, bigStalls, stallsAll, bigAll, seconds;
     private static long workNs, workMax, workMaxAll; private static int work;
@@ -102,6 +102,10 @@ final class IosPerf {
             long now = System.currentTimeMillis(), at = -1;
             try { if (launch != null) at = Long.parseLong(launch.trim()); } catch (NumberFormatException ignored) {}
             Droid.log("perf: first frame " + (at > 0 ? (now - at) + " ms after launch, " : "") + (now - MAIN_MS) + " ms after main()");
+            Droid.log("perf: startup (ms after main): " + Droid.marks() + ", first frame " + (now - MAIN_MS));
+        }
+        if (first && !later && System.currentTimeMillis() - MAIN_MS > 15000) {   // the screens after a splash, once things settle
+            later = true; Droid.log("perf: startup at 15 s (ms after main): " + Droid.marks());
         }
         if (tapAt != 0 && (Frames.count > tapFrame || t - tapAt > 300000000L)) {
             if (Frames.count > tapFrame) Droid.log("perf: tap to frame " + (t - tapAt) / 100000 / 10.0 + " ms (" + tapWhat + ")");

@@ -21,6 +21,10 @@ final class IosWidgets implements Widgets.Renderer {
         if (Widgets.providers().isEmpty()) return;
         Widgets.renderer = new IosWidgets(be);
         Widgets.reload = new Runnable() { public void run() { Reload.reload(); } };
+        // its library is found and bound here, beside the app's start: on the main thread at the first reload it held
+        // the screen 1.5 s (AntennaPod on a CI Simulator, Dec 28)
+        Thread t = new Thread(new Runnable() { public void run() { Reload.bind(); } }, "widgets-bind");
+        t.setDaemon(true); t.start();
     }
 
     public boolean render(View root, int wPx, int hPx, File png) {
@@ -58,12 +62,14 @@ final class IosWidgets implements Widgets.Renderer {
     @Library("LabWidgets")
     static final class Reload {
         private static boolean bound, tried;
+        static synchronized void bind() {
+            if (tried) return;
+            tried = true;
+            try { Bro.addSearchPath(new File(NSBundle.getMainBundle().getBundlePath(), "Frameworks").getPath()); Bro.bind(Reload.class); bound = true; }
+            catch (Throwable t) { Droid.log("droid: widgets: WidgetKit can't be told to reload (" + t + "); iPhone widgets refresh every 15 minutes"); }
+        }
         static synchronized void reload() {
-            if (!tried) {
-                tried = true;
-                try { Bro.addSearchPath(new File(NSBundle.getMainBundle().getBundlePath(), "Frameworks").getPath()); Bro.bind(Reload.class); bound = true; }
-                catch (Throwable t) { Droid.log("droid: widgets: WidgetKit can't be told to reload (" + t + "); iPhone widgets refresh every 15 minutes"); }
-            }
+            bind();
             if (bound) try { lab_widgets_reload(); } catch (Throwable t) { Droid.log("droid: widgets reload: " + t); }
         }
         @Bridge(symbol = "lab_widgets_reload", optional = true) private static native void lab_widgets_reload();

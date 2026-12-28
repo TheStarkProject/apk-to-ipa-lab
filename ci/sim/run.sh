@@ -85,6 +85,7 @@ MEMCAP=${SIM_MEM_MB:-$(( $(sysctl -n hw.memsize) / 3 / 1048576 ))}
 trap 'kill $MEMW 2>/dev/null' EXIT
 for try in 1 2 3; do
   export SIMCTL_CHILD_DROID_LAUNCH_MS=$(python3 -c 'import time; print(int(time.time()*1000))')   # launch time, for launch-to-first-frame
+  LAUNCHED_MS=$SIMCTL_CHILD_DROID_LAUNCH_MS
   if [ "$try" = 1 ]; then args=(--terminate-running-process --stdout="$OUT/sim-console.log" --stderr="$OUT/sim-console.log")
   else args=(--terminate-running-process); fi   # later tries: plain launch, in case the redirect is what's refused
   if timeout 150 xcrun simctl launch "${args[@]}" "$UDID" "$BID" >> "$OUT/sim.md" 2>&1; then
@@ -102,6 +103,9 @@ for try in 1 2 3; do
   fi
 done
 PH "launched"
+# when the app's process began (a Simulator app is a Mac process): the perf lines below then split launch-to-first-frame
+# into the system's part (launch command to process start), loading (process start to the Java main()) and the app's own
+( p=$(pgrep -nx "$EXE") && ps -o lstart= -p "$p" > "$OUT/proc-start.txt" 2>/dev/null ) || true
 # is the app still there? (a Simulator app is a Mac process of its own; asked twice, a second apart, before it counts as gone.
 # Asking the Simulator instead took over a minute beside Unreal, and a game that ran for ten was called gone, Dec 24)
 ALIVE() { pgrep -nx "$EXE" > /dev/null && return 0; sleep 1; pgrep -nx "$EXE" > /dev/null && return 0
@@ -512,7 +516,22 @@ echo "## first distinct errors (app output, then system log)" >> "$OUT/sim.md"
 python3 "$HERE/ui.py" errors "$OUT/sim-console.log" "$OUT/sim-applog.log" >> "$OUT/sim.md"
 # Android-lite apps: the perf probe's lines (launch to first frame, frame rate and missed frames each second something moved, tap to frame)
 PF="$OUT/sim-console.log"; grep -aq "perf: " "$PF" 2>/dev/null || PF="$OUT/sim-applog.log"
-if grep -aq "perf: " "$PF" 2>/dev/null; then echo "## smoothness (perf probe)" >> "$OUT/sim.md"; grep -a "perf: " "$PF" | sed 's/.*perf: /perf: /' | head -80 >> "$OUT/sim.md"; fi
+if grep -aq "perf: " "$PF" 2>/dev/null; then echo "## smoothness (perf probe)" >> "$OUT/sim.md"
+  # launch command -> process start -> main() (the console's "perf: probe on" line): pre-main is the binary's loading
+  python3 -I - "$OUT/proc-start.txt" "$PF" "$LAUNCHED_MS" <<'PYPM' >> "$OUT/sim.md" 2>/dev/null || true
+import sys, re, time, datetime
+ps, log, launched = sys.argv[1], sys.argv[2], int(sys.argv[3] or 0)
+try: st = time.mktime(time.strptime(open(ps).read().strip(), "%a %b %d %H:%M:%S %Y"))
+except Exception: st = None
+m = None
+for l in open(log, errors="replace"):
+    m = re.match(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+) .*perf: probe on", l)
+    if m: break
+if m and st:
+    main = datetime.datetime.strptime(m.group(1), "%Y-%m-%d %H:%M:%S.%f").timestamp()
+    print(f"perf: before main(): launch command to process start {st - launched / 1000:.0f} s, process start to main() {main - st:.1f} s (loading the program; ps gives whole seconds)")
+PYPM
+  grep -a "perf: " "$PF" | sed 's/.*perf: /perf: /' | head -80 >> "$OUT/sim.md"; fi
 echo "## last lines of the app's output" >> "$OUT/sim.md"
 tail -40 "$OUT/sim-console.log" >> "$OUT/sim.md" 2>/dev/null
 echo "## app's system log (last lines, full in sim-applog.log)" >> "$OUT/sim.md"; tail -25 "$OUT/sim-applog.log" >> "$OUT/sim.md"

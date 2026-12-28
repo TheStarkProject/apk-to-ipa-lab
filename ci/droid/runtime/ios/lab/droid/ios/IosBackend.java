@@ -27,7 +27,9 @@ public final class IosBackend implements Backend {
         data = Ext.dataDir();
         IosPerf.start(); heat();
         NSNotificationCenter.getDefaultCenter().addObserver(new NSString("NSProcessInfoThermalStateDidChangeNotification"), null, NSOperationQueue.getMainQueue(), new org.robovm.objc.block.VoidBlock1<NSNotification>() { public void invoke(NSNotification n) { heat(); } });
-        if (!keyboard) org.robovm.apple.foundation.NSOperationQueue.getMainQueue().addOperation(new Runnable() { public void run() { Health.start(IosBackend.this); } });   // test builds only (droid/lab-health.txt)
+        // test builds only (droid/lab-health.txt): the class itself isn't touched otherwise, as loading it binds the C
+        // library by name (0.8 s on the main thread before the first frame, AntennaPod on a CI Simulator, Dec 28)
+        if (!keyboard && new File(bundle, "lab-health.txt").isFile()) org.robovm.apple.foundation.NSOperationQueue.getMainQueue().addOperation(new Runnable() { public void run() { Health.start(IosBackend.this); } });
     }
     /** how hot the iPhone is, for games that turn their quality down by it (android.os.PowerManager) */
     static void heat() {
