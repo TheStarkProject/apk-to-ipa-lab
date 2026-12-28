@@ -60,7 +60,16 @@ public class CaseFix {
             int i = c.indexOf('$', c.lastIndexOf('/') + 1);
             while (i > 0) { String outer = c.substring(0, i); if (map.containsKey(outer)) { map.put(c, map.get(outer) + c.substring(i)); break; } i = c.indexOf('$', i + 1); }
         }
-        Remapper r = new SimpleRemapper(map);
+        // Kotlin's reflection reads class names from @kotlin.Metadata's strings ("V4/c", nested "V4/c.Inner"): those
+        // follow the renames too, or it stops with "Incomplete hierarchy ... unresolved classes [V4.c]" (Miroji, Dec 28)
+        Remapper r = new SimpleRemapper(map) {
+            @Override public Object mapValue(Object v) {
+                if (v instanceof String) { String t = (String) v, m = map.get(t); if (m != null) return m;
+                    int sl = t.lastIndexOf('/'), dot = t.indexOf('.', sl + 1);
+                    if (sl > 0 && dot > 0 && t.indexOf(';') < 0) { m = map.get(t.substring(0, dot)); if (m != null) return m + t.substring(dot); } }
+                return super.mapValue(v);
+            }
+        };
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(a[1]))) {
             for (Map.Entry<String, byte[]> f : files.entrySet()) {
                 String name = f.getKey(); byte[] b = f.getValue();
