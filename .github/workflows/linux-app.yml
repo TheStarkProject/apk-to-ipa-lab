@@ -38,7 +38,7 @@ jobs:
       - name: The window, from first launch to a finished IPA, with a picture at each step
         run: |
           rm -rf ~/.apk2ipa/xcode   # so the first picture shows a first launch, and Set up runs through the window
-          Xvfb :9 -screen 0 1100x860x24 & sleep 2
+          Xvfb :9 -screen 0 1100x980x24 & sleep 2
           export DISPLAY=:9; openbox & sleep 2
           t=$(date +%s)
           APK2IPA_DEMO="$PWD/apps/LabCheck.apk" APK2IPA_SHOTS="$PWD/shots" timeout 1800 ~/.local/bin/apk2ipa; rc=$?

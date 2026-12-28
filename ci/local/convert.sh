@@ -21,7 +21,7 @@ SRC="$1"; DEST="$(mkdir -p "$2" && cd "$2" && pwd)"
 N=$(printf '%s' "${3:-}" | tr -cd 'A-Za-z0-9' | cut -c1-24)
 [ -n "$N" ] || N=$(basename "$SRC" | sed 's/\.[^.]*$//' | tr -cd 'A-Za-z0-9' | cut -c1-24)
 N=${N:-App}
-[ -d "$H/xcode/bin" ] || { echo "Not set up yet: run $LAB/ci/local/setup.sh first"; exit 1; }
+[ -d "$H/xcode/bin" ] || { echo "Not set up yet: run $LAB/ci/local/setup.sh first"; python3 "$LAB/ci/local/explain.py" - --reason "Not set up yet: run" < /dev/null 2>/dev/null; exit 1; }
 export PATH="$H/bin:$H/xcode/bin:$PATH" BUNDLE_TOOLS="$H/bundle-tools" NOSIM=1
 W="$H/work/$N"; rm -rf "$W"; mkdir -p "$W/in" "$H/tmp"
 LOG="$DEST/$N-log.txt"; : > "$LOG"
