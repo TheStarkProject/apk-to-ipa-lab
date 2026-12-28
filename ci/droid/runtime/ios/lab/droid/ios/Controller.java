@@ -165,6 +165,12 @@ final class Controller extends UIViewController {
         String o = be == null ? "any" : be.orientation;
         if (o.equals("portrait")) return UIInterfaceOrientationMask.Portrait;
         if (o.equals("landscape")) return UIInterfaceOrientationMask.Landscape;
+        // the Simulator check (ci/sim/run.sh, LAB_START_PORTRAIT=1) starts an app that turns either way upright, as a
+        // person holding the phone would: a sideways-only game checked before it left the Simulator turned, and 2048
+        // Merge then opened sideways and the steps' taps missed (Dec 28). Only its first seconds; after that it turns freely
+        if (START_PORTRAIT && System.currentTimeMillis() - BORN < 6000) return UIInterfaceOrientationMask.Portrait;
         return UIInterfaceOrientationMask.AllButUpsideDown;
     }
+    static final boolean START_PORTRAIT = "1".equals(System.getenv("LAB_START_PORTRAIT"));
+    static final long BORN = System.currentTimeMillis();
 }
