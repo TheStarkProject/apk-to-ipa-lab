@@ -20,6 +20,8 @@ on:
       offline: { default: "false", description: "true = the app runs as a phone in airplane mode: no network, so apps and games with an offline mode use it (licence and sign-in checks still fail, as offline)" }
       treeshaker: { default: "", description: "MobiVM tree shaker for this build: blank (aggressive, the default), conservative or none" }
       build: { default: "mac", description: "where the Simulator app and the IPA are compiled: mac (one Mac does both, one after the other), or linux (two Linux machines side by side; the Mac only runs the app)" }
+      sim: { default: "with", description: "with: the Simulator check is part of this run; later (with build=linux): the IPA is done first and a second run checks it in the Simulator (an app with iPhone extensions still waits for the Mac, which adds them)" }
+      from_run: { default: "", description: "set by sim=later: the run whose Linux builds this run checks in the Simulator (nothing is built here)" }
   workflow_call:   # apk-lab.yml calls this, so one run goes from APK to IPA
     inputs:
       apk: { type: string, default: "testapp" }
@@ -33,6 +35,9 @@ on:
       ads: { type: string, default: "" }
       offline: { type: string, default: "false" }
       build: { type: string, default: "mac" }
+      sim: { type: string, default: "with" }
+    outputs:
+      sim_later: { description: "yes when the Simulator check was started as a run of its own (sim=later)", value: "${{ jobs.later.outputs.started }}" }
     secrets:
       AI_API_KEY: { required: false }
   push:
@@ -41,7 +46,7 @@ on:
 permissions:
   contents: write
 concurrency:
-  group: route-droid-${{ inputs.tag || inputs.name || 'LabCheck' }}   # apk-lab runs pass a unique tag, so tests never cancel them
+  group: route-droid-${{ inputs.from_run && format('sim-{0}', inputs.from_run) || inputs.tag || inputs.name || 'LabCheck' }}   # apk-lab runs pass a unique tag, so tests never cancel them
   cancel-in-progress: true
 env:
   GH_TOKEN: ${{ github.token }}
@@ -51,10 +56,14 @@ env:
   TREESHAKER: ${{ inputs.treeshaker || '' }}
   OFFLINE: ${{ inputs.offline || 'false' }}   # the converter's offline setting (ci/droid/build.sh prep, runtime lab.droid.Offline)
   BUILD: ${{ inputs.build || 'mac' }}
+  FROM_RUN: ${{ inputs.from_run || '' }}
 jobs:
   linux:
+    if: ${{ !inputs.from_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      appex: ${{ steps.appex.outputs.kinds }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
@@ -78,6 +87,9 @@ jobs:
         run: pip install --quiet cairosvg pillow
       - name: Decode, convert resources, recover the Java, coverage
         run: ci/droid/build.sh in/app.apk "$NAME" out prep
+      - name: iPhone extensions the app will have (keyboard, widgets, share sheet)
+        id: appex
+        run: echo "kinds=$(python3 -I ci/droid/appex.py kinds out/work/bundle/res.json 2>/dev/null | tr ' ' ',')" >> "$GITHUB_OUTPUT"
       - name: Run it on the Linux test bench (headless Android-lite)
         run: |
           S=""; [ "$APK_IN" = testapp ] && S=ci/droid/testapp/steps.txt
@@ -147,7 +159,7 @@ jobs:
   # a Mac; Linux machines start at once, and the IPA is released as soon as it is made
   build:
     needs: linux
-    if: ${{ github.event_name != 'push' && (inputs.ios || 'true') == 'true' && inputs.build == 'linux' }}
+    if: ${{ github.event_name != 'push' && (inputs.ios || 'true') == 'true' && inputs.build == 'linux' && !inputs.from_run }}
     runs-on: ubuntu-latest
     timeout-minutes: 150
     strategy:
@@ -205,6 +217,9 @@ jobs:
           cp out/gaps.md "out/$NAME-missing-parts.md" 2>/dev/null || true
           gh release create "$TAG" "$ipa" $(ls "out/$NAME-missing-parts.md" out/ipa/*-symbols.zip 2>/dev/null) -R "${{ github.repository }}" --prerelease \
             --notes "Unsigned IPA from the Android-lite route (the app's own Java on the lab's Android runtime for iPhone), built on Linux."
+      - uses: actions/upload-artifact@v4   # the report with the IPA build in it, for apk-lab's hand-back (the Simulator's follows later)
+        if: matrix.part == 'ipa'
+        with: { name: missing-parts, overwrite: true, path: "out/gaps.md\nout/gaps.json\nout/gaps-feedback.txt\nout/ai-fill.md\nout/ai-fill.json", retention-days: 30, if-no-files-found: ignore }
       - name: Keep only MobiVM's own library in the cache
         if: steps.aot.outputs.cache-hit != 'true'
         run: |
@@ -223,11 +238,31 @@ jobs:
             /tmp/rvm
           key: robovm-aot-linux-${{ matrix.part }}-2.3.24-v1
 
+  # sim=later: the IPA is out, so the run can end (apk-lab hands it back) and a run of its own checks it in the Simulator
+  # once a Mac is free (Apple-chip Macs can be queued for half an hour when other work holds them)
+  later:
+    needs: [linux, build]
+    if: ${{ !cancelled() && inputs.sim == 'later' && inputs.build == 'linux' && needs.linux.result == 'success' && needs.linux.outputs.appex == '' && needs.build.result != 'skipped' && (inputs.ios || 'true') == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { actions: write, contents: read }
+    outputs: { started: "${{ steps.go.outputs.started }}" }
+    steps:
+      - name: Start the Simulator check (a run of its own)
+        id: go
+        run: |
+          TAG="${{ inputs.tag }}"; [ -n "$TAG" ] || TAG="$NAME-droid-${{ github.run_number }}"   # the release the IPA went to
+          gh workflow run route-droid.yml -R "${{ github.repository }}" --ref "${{ github.ref_name }}" -f apk=none -f from_run=${{ github.run_id }} \
+            -f name="$NAME" -f tag="$TAG" -f wait="${{ inputs.wait || 30 }}" -f build=linux -f sim=with -f offline="${{ inputs.offline || 'false' }}"
+          echo "started=yes" >> "$GITHUB_OUTPUT"
+          echo "The Simulator check runs on its own once a Mac is free; screenshots and the updated report go to branch r-droid-$NAME-ios and the release." >> "$GITHUB_STEP_SUMMARY"
+
   ios:
     needs: [linux, build]
     # A push to main runs the Linux checks only: GitHub gives this account 5 Macs at once for every thread's runs,
     # and a Mac build on each push kept them queued (lab, Dec 14: median 20 min, 1 in 10 over 95 min). Send it by hand for a Mac.
-    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.build.result != 'cancelled' && github.event_name != 'push' && (inputs.ios || 'true') == 'true' }}
+    # (sim=later: a run of its own does this, from_run; an app with iPhone extensions waits here for the Mac, which adds them)
+    if: ${{ !cancelled() && (needs.linux.result == 'success' || inputs.from_run) && needs.build.result != 'cancelled' && github.event_name != 'push' && (inputs.ios || 'true') == 'true' && (inputs.sim != 'later' || inputs.build != 'linux' || needs.linux.outputs.appex != '') }}
     # Apple-chip Macs: macos-26, as GitHub has been cancelling macos-15 Apple-chip jobs after 15 min queued for want of
     # capacity (Dec 14, from about 22:05Z) while macos-26 jobs start in seconds
     runs-on: ${{ inputs.runner || ((inputs.mac == 'arm' || inputs.build == 'linux') && 'macos-26' || 'macos-15-intel') }}
@@ -243,18 +278,30 @@ jobs:
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: actions/download-artifact@v4
+        if: env.FROM_RUN == ''
         with: { name: droid-work, path: out }
+      - uses: actions/download-artifact@v4
+        if: env.FROM_RUN != ''
+        with: { name: droid-work, path: out, run-id: "${{ inputs.from_run }}", github-token: "${{ github.token }}" }
       # MobiVM compiles every Java library class it uses to machine code (8 to 19 min a build). Its own Java library
       # (robovm-rt, objc, cocoatouch) never changes, so those compiled classes are kept between runs. A class is reused
       # only while its .o is newer than the class (MobiVM's own check), so a changed class is always compiled afresh.
       - uses: actions/download-artifact@v4
-        if: env.BUILD == 'linux'
+        if: env.BUILD == 'linux' && env.FROM_RUN == ''
         continue-on-error: true
         with: { name: droid-sim, path: /tmp/psim }
       - uses: actions/download-artifact@v4
-        if: env.BUILD == 'linux'
+        if: env.BUILD == 'linux' && env.FROM_RUN == ''
         continue-on-error: true
         with: { name: droid-ipa, path: /tmp/pipa }
+      - uses: actions/download-artifact@v4
+        if: env.BUILD == 'linux' && env.FROM_RUN != ''
+        continue-on-error: true
+        with: { name: droid-sim, path: /tmp/psim, run-id: "${{ inputs.from_run }}", github-token: "${{ github.token }}" }
+      - uses: actions/download-artifact@v4
+        if: env.BUILD == 'linux' && env.FROM_RUN != ''
+        continue-on-error: true
+        with: { name: droid-ipa, path: /tmp/pipa, run-id: "${{ inputs.from_run }}", github-token: "${{ github.token }}" }
       - name: The Simulator app and the IPA, built on Linux
         if: env.BUILD == 'linux'
         run: |
