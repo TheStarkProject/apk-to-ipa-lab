@@ -9,3 +9,11 @@ shot 1-howto
 tap 50% 93%
 wait 3
 shot 2-menu
+tap 50% 55%
+wait 6
+shot 3-after-menu-tap
+swipe 50% 60% 75% 50%
+wait 1
+swipe 50% 60% 25% 70%
+wait 3
+shot 4-dragged
