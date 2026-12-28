@@ -191,7 +191,7 @@ jobs:
             (cd out/sim-app && zip -qry "$GITHUB_WORKSPACE/part/$NAME.app.zip" "$NAME.app")
           else
             ls out/ipa/*.ipa || { tail -40 part/robovm-ipa.log | cut -c1-400; exit 1; }
-            mkdir -p part/ipa && cp out/ipa/* part/ipa/
+            mkdir -p part/ipa && cp out/ipa/*.ipa part/ipa/ && cp out/ipa/*-symbols.zip part/ipa/ 2>/dev/null || true
           fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -272,6 +272,14 @@ jobs:
           if A or B: open(o, "w").write("\n".join((A or rd(o)) + (["", "## Simulator app (built on Linux)", ""] + extra if extra else [])) + "\n")
           PY
           cat out/aot-*.md 2>/dev/null | tee out/aot.md >> "$GITHUB_STEP_SUMMARY" || true
+          # iPhone extensions are made with Xcode's Swift compiler, which Linux hasn't: added here, to both
+          K=$(python3 -I ci/droid/appex.py kinds out/work/bundle/res.json 2>/dev/null || true)
+          if [ -n "$K" ]; then
+            BID="com.duckyisc00l.$(echo "$NAME" | tr -cd 'A-Za-z0-9' | tr A-Z a-z)"; ENT=/tmp/appex.entitlements
+            [ -d "out/sim-app/$NAME.app" ] && python3 -I ci/droid/appex.py inject out/work/bundle/res.json "out/sim-app/$NAME.app" "$BID" "$ENT" 2>&1 | tee -a out/droid.md \
+              && [ -f "$ENT" ] && ci/droid/appex-sign.sh "out/sim-app/$NAME.app" "$ENT" > /dev/null 2>&1 || true
+            for f in out/ipa/*.ipa; do [ -f "$f" ] && APPEX_SIGN="$PWD/ci/droid/appex-sign.sh" python3 -I ci/droid/appex.py inject out/work/bundle/res.json "$f" "$BID" "$ENT" 2>&1 | tee -a out/droid.md && touch out/ipa/.extensions-added; done
+          fi
           ls -la out/sim-app out/ipa 2>/dev/null || true
       - name: Restore MobiVM's compiled Java library
         if: env.BUILD != 'linux'
@@ -334,6 +342,7 @@ jobs:
           TAG="${{ inputs.tag }}"; [ -n "$TAG" ] || TAG="$NAME-droid-${{ github.run_number }}"
           cp out/gaps.md "out/$NAME-missing-parts.md" 2>/dev/null || true
           if [ "$BUILD" = linux ] && gh release view "$TAG" -R "${{ github.repository }}" > /dev/null 2>&1; then   # released from Linux: the report now has the Simulator's results
+            [ -f out/ipa/.extensions-added ] && gh release upload "$TAG" "$ipa" --clobber -R "${{ github.repository }}"   # and the IPA its extensions
             gh release upload "$TAG" "out/$NAME-missing-parts.md" --clobber -R "${{ github.repository }}"; exit 0; fi
           gh release create "$TAG" "$ipa" $(ls "out/$NAME-missing-parts.md" out/ipa/*-symbols.zip 2>/dev/null) -R "${{ github.repository }}" --prerelease \
             --notes "Unsigned IPA from the Android-lite route (the app's own Java on the lab's Android runtime for iPhone)."
