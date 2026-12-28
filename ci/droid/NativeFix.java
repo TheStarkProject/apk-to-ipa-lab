@@ -23,7 +23,7 @@ public class NativeFix {
         }
         boolean haveNatives = new File(rt, "lab/natives/Natives.class").isFile();
         Map<String, Set<String>> bridges = new HashMap<String, Set<String>>();   // stand-in class -> its static methods (name+desc)
-        int bodies = 0, loads = 0; Set<String> unbridged = new TreeSet<String>();
+        int bodies = 0, loads = 0, switches = 0; Set<String> unbridged = new TreeSet<String>();
         for (Map.Entry<String, byte[]> f : files.entrySet()) {
             if (!f.getKey().endsWith(".class")) continue;
             ClassNode cn = new ClassNode(); new ClassReader(f.getValue()).accept(cn, 0);
@@ -44,6 +44,19 @@ public class NativeFix {
                     m.instructions = in; m.tryCatchBlocks = new ArrayList<TryCatchBlockNode>(); m.localVariables = null;
                     changed = true; bodies++;
                     continue;
+                }
+                // A tableswitch whose last case is Integer.MAX_VALUE: MobiVM's compiler walks its cases with
+                // "for (i = low; i <= high; i++)", which never ends there and fails with an index out of bounds
+                // (soot JTableSwitchStmt.getTarget; R8's hashCode switches in LessPass, Dec 28). The same switch as
+                // a lookupswitch compiles.
+                for (AbstractInsnNode i : m.instructions.toArray()) {
+                    if (!(i instanceof TableSwitchInsnNode)) continue;
+                    TableSwitchInsnNode t = (TableSwitchInsnNode) i;
+                    if (t.max != Integer.MAX_VALUE) continue;
+                    int n = t.labels.size(); int[] keys = new int[n];
+                    for (int k = 0; k < n; k++) keys[k] = (int) ((long) t.min + k);
+                    m.instructions.set(t, new LookupSwitchInsnNode(t.dflt, keys, t.labels.toArray(new LabelNode[0])));
+                    changed = true; switches++;
                 }
                 if (!haveNatives) continue;
                 for (AbstractInsnNode i : m.instructions.toArray()) {
@@ -67,7 +80,7 @@ public class NativeFix {
         }
         if (out.exists() && !out.delete()) throw new IOException("can't replace " + out);
         if (!tmp.renameTo(out)) throw new IOException("can't write " + out);
-        System.out.println("native methods given Java bodies: " + bodies + "; library loads routed: " + loads
+        System.out.println("native methods given Java bodies: " + bodies + "; library loads routed: " + loads + (switches > 0 ? "; switches up to MAX_VALUE made lookupswitches: " + switches : "")
             + (unbridged.isEmpty() ? "" : "; native methods with no stand-in: " + unbridged.size()));
     }
     static Set<String> methods(File rt, String cls) {
