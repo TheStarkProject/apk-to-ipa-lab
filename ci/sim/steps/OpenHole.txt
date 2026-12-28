@@ -1,5 +1,5 @@
 # Godot 4 OpenHole (portrait, 3D hole.io-style, Vulkan renderer). Dec 28 on the bench: after the splash a tap opened
-# "How to play" with Close about 93% down; the menu is under it.
+# "How to play" with Close about 93% down; the menu is under it (Daily challenge, Classic, Solo about 47% down, Battle).
 area app
 wait 30
 shot 0-start
@@ -9,9 +9,9 @@ shot 1-howto
 tap 50% 93%
 wait 3
 shot 2-menu
-tap 50% 55%
+tap 50% 47%
 wait 6
-shot 3-after-menu-tap
+shot 3-solo
 swipe 50% 60% 75% 50%
 wait 1
 swipe 50% 60% 25% 70%
