@@ -14,6 +14,12 @@ public sealed class MainForm : Form
     string file;
     string shots; readonly HashSet<string> shot = new();
     string busyWords; int pct; string lastIpa; bool failed;
+    // progress: the clock smooths the converter's few marks into a bar that keeps moving, with time so far and left
+    readonly ProgressClock clock = new();
+    readonly System.Windows.Forms.Timer tick = new() { Interval = 400 };
+    bool onlineRun; string stepWords;
+    // when something stops: what went wrong in plain words, where its log is, and what Try again does
+    Problems.Problem prob; string logFile, runUrl; Func<Task> again;
 
     // Main page
     readonly Btn cog = new(null, Btn.Kinds.Icon, "") { AccessibleName = "Settings" };
@@ -22,6 +28,12 @@ public sealed class MainForm : Form
     readonly Btn setup = new("Set up converter", Btn.Kinds.Secondary, "");
     readonly Btn wslOn = new("Turn on WSL", Btn.Kinds.Secondary, "");
     readonly Row setupRow;
+    readonly StepBar bar = new();
+    readonly ProblemBox problem = new();
+    readonly Btn retry = new("Try again", Btn.Kinds.Secondary, "\uE72C");
+    readonly Btn openLog = new("Open log", Btn.Kinds.Secondary, "\uE8A5");
+    readonly Btn copyDetails = new("Copy details", Btn.Kinds.Secondary, "\uE8C8");
+    readonly Row problemRow;
     readonly DropZone drop = new();
     readonly TextBox name = new() { PlaceholderText = "App name (optional: blank uses the file name)" };
     readonly Segmented where = new("On this PC", "Online, in my lab");
@@ -71,8 +83,11 @@ public sealed class MainForm : Form
 
         // ---- main page ----
         setupRow = new Row(setup, wslOn);
+        problemRow = new Row(retry, openLog, copyDetails);
         var statusCard = new Card("Current status")
-            .Add(orb, true).Add(new Divider(), true, 12).Add(info, true, 12).Add(setupRow, true, 10);
+            .Add(orb, true).Add(bar, true, 14).Add(new Divider(), true, 14).Add(info, true, 12)
+            .Add(problem, true, 12).Add(problemRow, true, 10).Add(setupRow, true, 10);
+        Card.Show(bar, false); Card.Show(problem, false); Card.Show(problemRow, false);
         var convertCard = new Card("Convert", "Turn an Android app into an iPhone app.")
             .Add(drop, true).Add(new Field(name), true, 12).Add(where, true, 12).Add(quick, true, 10).Add(offline, true, 4).Add(convert, true, 16);
         var detailsCard = new Card("Details", "Where things go and what's switched on.")
@@ -138,12 +153,24 @@ public sealed class MainForm : Form
             if (lastIpa != null && File.Exists(lastIpa)) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + lastIpa + "\"") { UseShellExecute = true });
             else Process.Start(new ProcessStartInfo("explorer.exe", outDir.Text) { UseShellExecute = true });
         };
-        setup.Click += async (_, _) => { ShowSettings(false); await Busy("Setting up", async ct => { await conv.SetUpAsync(ct); }); };
-        update.Click += async (_, _) => { ShowSettings(false); await Busy("Updating", async ct => { await conv.UpdateAsync(ct); }); };
+        setup.Click += async (_, _) => { ShowSettings(false); await SetUp(); };
+        update.Click += async (_, _) =>
+        {
+            ShowSettings(false); again = null;
+            await Busy("Updating", "setup", new[] { 20, 60, 100 }, async ct =>
+            {
+                Prog(20, "Getting the newest translator");
+                if (await conv.UpdateAsync(ct) != 0 && !ct.IsCancellationRequested) Fail("setup");
+                else Prog(100, "Translator up to date");
+            });
+        };
+        retry.Click += async (_, _) => { if (cts == null && again != null) await again(); };
+        openLog.Click += (_, _) => OpenLog();
+        copyDetails.Click += (_, _) => CopyDetails();
         remove.Click += async (_, _) =>
         {
             if (MessageBox.Show(this, "Delete the converter's Linux (APK2IPA) and everything in it? Your IPAs stay where they are.", "APK to IPA", MessageBoxButtons.YesNo) == DialogResult.Yes)
-                await Busy("Removing", async _ => { await conv.RemoveAsync(); });
+                await Busy("Removing", "setup", Array.Empty<int>(), async _ => { await conv.RemoveAsync(); });
         };
         wslOn.Click += (_, _) =>
         {
@@ -162,6 +189,8 @@ public sealed class MainForm : Form
 
         conv.Line += Log;
         conv.Progress += (p, s) => Ui(() => Prog(p, s));
+        conv.Steps += n => Ui(() => clock.Steps = n);
+        tick.Tick += (_, _) => Tock();
         Details(); Buttons(); ShowStatus();
         Shown += async (_, _) =>
         {
@@ -193,16 +222,38 @@ public sealed class MainForm : Form
     /// <summary>Progress from the converter or the online run: the ring fills and the line under it says the step.</summary>
     void Prog(int p, string s)
     {
-        pct = Math.Clamp(p, 0, 100);
-        if (!string.IsNullOrEmpty(s)) info.Text = s;
-        ShowStatus();
+        clock.Mark(p, s);
+        if (!string.IsNullOrEmpty(s)) { info.Text = s; stepWords = s; }
+        Tock();
+    }
+
+    /// <summary>A few times a second while something runs: the ring, the bar and the taskbar button move on.</summary>
+    void Tock()
+    {
+        if (cts == null) return;
+        double v = clock.Value; pct = (int)v;
+        string step = clock.Steps > 0 ? $"Step {Math.Min(clock.Step, clock.Steps)} of {clock.Steps}" : clock.Step > 0 ? $"Step {clock.Step}" : "Starting";
+        string time = ProgressClock.Span(clock.Elapsed) + " so far  ·  " + (onlineRun ? "online runs usually take 5 to 30 min" : clock.Left());
+        bar.Show(v, step, time);
+        orb.Show(StatusOrb.Looks.Busy, busyWords ?? "Working", pct);
+        Taskbar.Set(IsHandleCreated ? Handle : IntPtr.Zero, Taskbar.Normal, v);
     }
 
     /// <summary>The big status light and its line, from what's going on now.</summary>
     void ShowStatus()
     {
+        bool showProblem = failed && cts == null && prob != null;
+        if (Card.Shown(problem) != showProblem) { Card.Show(problem, showProblem); Card.Show(problemRow, showProblem); }
+        if (showProblem) { problem.Show(prob.Title, prob.Fix); retry.Enabled = again != null; }
+        if (Card.Shown(bar) != (cts != null)) Card.Show(bar, cts != null);
         if (cts != null) { orb.Show(StatusOrb.Looks.Busy, busyWords ?? "Working", pct); return; }
-        if (failed) { orb.Show(StatusOrb.Looks.Failed, "Didn't finish"); return; }
+        Taskbar.Set(IsHandleCreated ? Handle : IntPtr.Zero, failed ? Taskbar.Error : Taskbar.Off, 100);
+        if (failed)
+        {
+            orb.Show(StatusOrb.Looks.Failed, "Didn't finish");
+            info.Text = string.IsNullOrEmpty(stepWords) ? "Stopped before it got going" : "Stopped during: " + stepWords;
+            return;
+        }
         if (lastIpa != null) { orb.Show(StatusOrb.Looks.Done, "Done"); info.Text = "Saved " + Path.GetFileName(lastIpa) + " (unsigned: install it with SideStore, AltStore, LiveContainer or TrollStore)"; return; }
         if (Online)
         {
@@ -328,13 +379,72 @@ public sealed class MainForm : Form
         main.Relayout(); settings.Relayout();
     }
 
-    async Task Busy(string words, Func<CancellationToken, Task> work)
+    /// <summary>Runs one job with the buttons locked and the progress bar showing. kind (convert, setup or online)
+    /// picks the plain-words explanation if it stops; marks are where its steps usually start, for the bar.</summary>
+    async Task Busy(string words, string kind, int[] marks, Func<CancellationToken, Task> work)
     {
-        cts = new CancellationTokenSource(); busyWords = words; pct = 0; failed = false; Buttons(); ShowStatus();
+        cts = new CancellationTokenSource(); busyWords = words; pct = 0; failed = false; prob = null; stepWords = null;
+        logFile = null; runUrl = null; conv.ClearRecent();
+        clock.Start(marks); tick.Start(); Buttons(); ShowStatus(); Tock();
         try { await work(cts.Token); }
-        catch (OperationCanceledException) { Log("Stopped."); info.Text = "Stopped"; }
-        catch (Exception e) { Log("Error: " + e.Message); info.Text = "Error: " + e.Message; failed = true; }
-        finally { cts = null; await RefreshState(); }
+        catch (OperationCanceledException) { Log("Stopped."); stepWords = null; info.Text = "Stopped"; }
+        catch (Exception e) { Log("Error: " + e.Message); Fail(kind, e.Message); }
+        finally { tick.Stop(); clock.Stop(); cts = null; await RefreshState(); }
+    }
+
+    /// <summary>Marks the job as stopped by a problem, worked out from what it printed (and the error, if any).</summary>
+    void Fail(string kind, string extra = null, Problems.Problem given = null)
+    {
+        failed = true;
+        prob = given ?? Problems.Explain(log.Text + "\n" + conv.Recent + "\n" + (extra ?? ""), kind);
+        ShowStatus();
+    }
+
+    async Task SetUp()
+    {
+        again = SetUp;
+        await Busy("Setting up", "setup", new[] { 5, 25, 35, 50, 70, 80, 97, 100 }, async ct =>
+        {
+            if (!await conv.SetUpAsync(ct) && !ct.IsCancellationRequested) Fail("setup");
+        });
+    }
+
+    void OpenLog()
+    {
+        try
+        {
+            if (runUrl != null) { Process.Start(new ProcessStartInfo(runUrl) { UseShellExecute = true }); return; }
+            string f = logFile;
+            if (f == null || !File.Exists(f))
+            {   // no log file of its own (set up, or it stopped before the converter started): save what the Activity box shows
+                Directory.CreateDirectory(Converter.DataDir);
+                f = Path.Combine(Converter.DataDir, "last-activity.txt");
+                File.WriteAllText(f, log.Text);
+            }
+            Process.Start(new ProcessStartInfo("notepad.exe", "\"" + f + "\"") { UseShellExecute = true });
+        }
+        catch (Exception e) { MessageBox.Show(this, "Couldn't open the log: " + e.Message, "APK to IPA"); }
+    }
+
+    void CopyDetails()
+    {
+        var lines = log.Lines.Where(l => l.Trim() != "").TakeLast(60);
+        string text = $"APK to IPA (Windows) problem: {prob?.Title}\r\nWhat to do: {prob?.Fix}\r\n"
+            + (stepWords != null ? $"Stopped during: {stepWords}\r\n" : "") + (runUrl != null ? $"Run: {runUrl}\r\n" : "")
+            + "\r\nLast lines of the Activity box:\r\n" + string.Join("\r\n", lines);
+        try { Clipboard.SetText(text); copyDetails.Text = "Copied"; }
+        catch { copyDetails.Text = "Couldn't copy"; }
+        var t = new System.Windows.Forms.Timer { Interval = 2000 };
+        t.Tick += (_, _) => { copyDetails.Text = "Copy details"; t.Dispose(); };
+        t.Start();
+    }
+
+    /// <summary>A GitHub problem as a message box: the plain words, then what GitHub said.</summary>
+    void GitHubBox(Exception e)
+    {
+        var p = Problems.Explain(e.Message, "online");
+        string body = p.Id == "unknown" ? e.Message : $"{p.Title}\n\nWhat to do: {p.Fix}\n\n(GitHub said: {e.Message})";
+        MessageBox.Show(this, body, "APK to IPA");
     }
 
     GitHubLab Lab() => string.IsNullOrWhiteSpace(token.Text) ? null : new GitHubLab(token.Text.Trim(), string.IsNullOrWhiteSpace(repo.Text) ? null : repo.Text.Trim());
@@ -354,7 +464,7 @@ public sealed class MainForm : Form
             Details(); ShowStatus();
             return gh;
         }
-        catch (Exception e) { who.Text = "Not signed in"; if (!quiet) MessageBox.Show(this, e.Message, "APK to IPA"); else Log(e.Message); return null; }
+        catch (Exception e) { who.Text = "Not signed in"; if (!quiet) GitHubBox(e); else Log(e.Message); return null; }
     }
 
     async Task LabKey(bool save)
@@ -366,7 +476,7 @@ public sealed class MainForm : Form
             if (save) { await gh.SaveAiKeyAsync(aiKey.Text); labKey.Text = $"AI key saved in {gh.Repo}"; }
             else { await gh.DeleteAiKeyAsync(); labKey.Text = $"AI key removed from {gh.Repo}"; }
         }
-        catch (Exception e) { MessageBox.Show(this, e.Message, "APK to IPA"); }
+        catch (Exception e) { GitHubBox(e); }
     }
 
     async Task Convert()
@@ -378,22 +488,31 @@ public sealed class MainForm : Form
             MessageBox.Show(this, "The AI fill-in needs your API key for " + Provs[aiProv.SelectedIndex] + " (Settings, the cog at the top), or set it to Off.", "APK to IPA"); return;
         }
         SaveSettings();
-        log.Clear(); lastIpa = null;
+        log.Clear(); lastIpa = null; again = Convert;
         if (Online) { await ConvertOnline(spec); return; }
-        Converter.Result r = null;
-        await Busy("Converting", async ct => { r = await conv.ConvertAsync(file, outDir.Text, name.Text.Trim(), spec, aiKey.Text.Trim(), quick.Checked, offline.Checked, ct); });
-        if (r == null) return;
-        if (r.ExitCode == 0 && r.Ipa != null) Finished(r.Ipa);
-        else if (r.Online != null)
+        var r = await ConvertHere(spec);
+        if (r?.Online != null && shots == null)
         {
             if (MessageBox.Show(this, "This app can't be converted on this PC yet: " + r.Online + "\n\nSend it to your lab on GitHub to convert it online?", "APK to IPA", MessageBoxButtons.YesNo) == DialogResult.Yes)
             { where.Selected = 1; await ConvertOnline(spec); }
         }
-        else if (r.ExitCode != -2)
+    }
+
+    /// <summary>Converts on this PC and shows how it went: the IPA, or what stopped it in plain words.</summary>
+    async Task<Converter.Result> ConvertHere(string spec)
+    {
+        Converter.Result r = null;
+        onlineRun = false;
+        await Busy("Converting", "convert", new[] { 2, 6, 10, 35, 42, 46, 50, 95, 100 }, async ct =>
         {
-            failed = true; ShowStatus();
-            info.Text = "The conversion didn't finish: the Activity box and the -log.txt file in the IPA folder say where it stopped";
-        }
+            r = await conv.ConvertAsync(file, outDir.Text, name.Text.Trim(), spec, aiKey.Text.Trim(), quick.Checked, offline.Checked, ct);
+        });
+        if (r == null) return null;
+        logFile = r.Log;
+        if (r.ExitCode == 0 && r.Ipa != null) Finished(r.Ipa);
+        else if (r.Online == null && r.ExitCode != -2)
+            Fail("convert", null, r.Problem != null ? new Problems.Problem(r.Problem, r.Fix ?? "", "converter") : null);
+        return r;
     }
 
     async Task ConvertOnline(string spec)
@@ -402,29 +521,30 @@ public sealed class MainForm : Form
         if (gh == null) return;
         if (spec != "off" && await gh.AiKeyUpdatedAsync() == null)
             Log($"Note: your lab {gh.Repo} has no AI key yet, so the AI fill-in will be skipped (Settings: Save key to my lab).");
-        string ipa = null;
-        await Busy("Converting online", async ct =>
+        string ipa = null; onlineRun = true;
+        await Busy("Converting online", "online", new[] { 5, 10, 90, 95, 100 }, async ct =>
         {
             Prog(5, "Sending " + Path.GetFileName(file) + " to " + gh.Repo);
             string sent = await gh.UploadAsync(file);
             Log($"Sent to {gh.Repo}'s inbox as {sent}");
             long id = await gh.StartAsync(sent, name.Text.Trim(), spec, offline.Checked);
             var s = await gh.StatusAsync(id);
-            Log("Converting online: " + s.Url);
+            Log("Converting online: " + s.Url); runUrl = s.Url;
             var t0 = DateTime.Now; string lastJobs = null;
             while (!s.Done)
             {
                 await Task.Delay(TimeSpan.FromSeconds(20), ct);
                 s = await gh.StatusAsync(id);
                 int mins = (int)(DateTime.Now - t0).TotalMinutes;
-                Prog(Math.Min(90, 10 + mins * 3), $"Converting online ({mins} min so far; usually 5 to 30)");
+                Prog(Math.Min(90, 10 + mins * 3), "Converting online in " + gh.Repo);
                 if (s.Jobs != lastJobs) { Log(s.Jobs); lastJobs = s.Jobs; }
             }
-            if (!s.Ok) { Log("No IPA: " + s.Why + "\n" + s.Url); info.Text = "No IPA: " + s.Why; failed = true; return; }
+            if (!s.Ok) { Log("No IPA: " + s.Why + "\n" + s.Url); Fail("online", s.Why); return; }
             Prog(95, "Downloading the IPA");
             ipa = await gh.DownloadAsync(s.Tag, outDir.Text);
             Log("Saved " + ipa); Prog(100, "Saved");
         });
+        onlineRun = false;
         if (ipa != null) Finished(ipa);
     }
 
@@ -475,17 +595,21 @@ public sealed class MainForm : Form
             if (cts != null && file == null && p >= 50) Shot("2-setting-up");
             if (cts != null && file != null && p >= 35) Shot("5-converting");
         });
-        if (state != Converter.State.Ready)
-            await Busy("Setting up", async ct => { await conv.SetUpAsync(ct); });
+        if (state != Converter.State.Ready) await SetUp();
         await Task.Delay(800); Shot("3-converter-ready");
         Pick(app); name.Text = Path.GetFileNameWithoutExtension(app); await Task.Delay(800); Shot("4-app-chosen");
-        Converter.Result r = null;
         log.Clear();
-        await Busy("Converting", async ct => { r = await conv.ConvertAsync(file, outDir.Text, name.Text.Trim(), "off", "", quick.Checked, offline.Checked, ct); });
-        if (r?.Ipa != null) Finished(r.Ipa);
+        var r = await ConvertHere("off");
         await Task.Delay(800); Shot("6-done");
+        // what a problem looks like: a file that isn't an Android app (a text file named .apk)
+        string bad = Path.Combine(Path.GetTempPath(), "Holiday photos.apk");
+        File.WriteAllText(bad, "This is a text file, not an app.");
+        Pick(bad); name.Text = ""; log.Clear(); again = () => ConvertHere("off");
+        var r2 = await ConvertHere("off");
+        await Task.Delay(800); Shot("8-problem");
+        Log($"(picture check: the made-up app {(r2?.ExitCode != 0 && prob?.Title?.Contains("isn't an Android app") == true ? "stopped with a plain explanation" : "did NOT stop as expected")}: {prob?.Title})");
         ShowSettings(true); await Task.Delay(800); Shot("7-settings");
-        Environment.ExitCode = r?.ExitCode ?? 1;
+        Environment.ExitCode = r?.ExitCode == 0 && r2?.ExitCode != 0 && prob != null && prob.Title.Contains("isn't an Android app") ? 0 : 1;
         Close();
     }
 }

@@ -147,6 +147,7 @@ sealed class Card : Panel
             if (c is Label l && l.AutoSize) { l.MaximumSize = new Size(inner, 0); }
             if (c is FlowLayoutPanel f) { f.Width = inner; f.Height = f.GetPreferredSize(new Size(inner, 0)).Height; }
             if (c is Info info) info.Height = info.Measure(inner);
+            if (c is ProblemBox pb) pb.Height = pb.Measure(inner);
             c.Location = new Point(Pad, y);
             y += c.Height;
         }
@@ -295,6 +296,65 @@ sealed class StatusOrb : Drawn
         else Theme.Text2(g, pct + "%", Theme.Big, mid, Theme.Text, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         Theme.Text2(g, words, Theme.Big, new Rectangle((int)(d + 28), 0, Width - (int)d - 30, Height), Theme.Text,
             TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.WordBreak | TextFormatFlags.EndEllipsis);
+    }
+}
+
+/// <summary>The progress bar under the status ring while something runs: which step of how many, the percentage,
+/// a bar that fills, and the time so far with a rough time left.</summary>
+sealed class StepBar : Drawn
+{
+    string left = "", right = "", under = ""; double pct;
+    public StepBar() { Height = 60; AccessibleRole = AccessibleRole.ProgressBar; }
+    public void Show(double p, string stepWords, string timeWords)
+    {
+        pct = Math.Clamp(p, 0, 100); left = stepWords ?? ""; right = (int)pct + "%"; under = timeWords ?? "";
+        AccessibleName = $"{left}, {right}, {under}"; Invalidate();
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = Begin(e);
+        Theme.Text2(g, left, Theme.Strong, new Rectangle(0, 0, Width - 60, 20), Theme.Text, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+        Theme.Text2(g, right, Theme.Strong, new Rectangle(Width - 60, 0, 60, 20), Theme.Text, TextFormatFlags.Right);
+        var track = new RectangleF(0.5f, 26, Width - 1.5f, 10);
+        using (var p = Theme.Round(track, 5)) using (var b = new SolidBrush(Theme.Track)) g.FillPath(b, p);
+        float w = (float)(track.Width * pct / 100);
+        if (w >= 2)
+        {
+            var fill = new RectangleF(track.X, track.Y, Math.Max(10, w), track.Height);
+            using var p = Theme.Round(fill, 5);
+            using var b = new LinearGradientBrush(new RectangleF(0, 0, Math.Max(10, w) + 1, 10), Theme.Accent, Theme.Accent2, 0f);
+            g.FillPath(b, p);
+        }
+        Theme.Text2(g, under, Theme.Small, new Rectangle(0, 42, Width, 18), Theme.Sub, TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+    }
+}
+
+/// <summary>What went wrong, in a soft red panel: the problem in bold and what to do under it.</summary>
+sealed class ProblemBox : Drawn
+{
+    string title = "", fix = "";
+    const TextFormatFlags Wrap = TextFormatFlags.WordBreak | TextFormatFlags.Left | TextFormatFlags.Top;
+    public ProblemBox() { Height = 80; AccessibleRole = AccessibleRole.Alert; }
+    public void Show(string t, string f) { if (title == (t ?? "") && fix == (f ?? "")) return; title = t ?? ""; fix = f ?? ""; AccessibleName = title + ". " + fix; Height = Measure(Width); Invalidate(); Parent?.Parent?.PerformLayout(); }
+    public int Measure(int width)
+    {
+        int w = Math.Max(60, width - 64);
+        int a = TextRenderer.MeasureText(title, Theme.Strong, new Size(w, 0), Wrap | TextFormatFlags.NoPadding).Height;
+        int b = TextRenderer.MeasureText("What to do: " + fix, Theme.Body, new Size(w, 0), Wrap | TextFormatFlags.NoPadding).Height;
+        return a + b + 34;
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        var g = Begin(e);
+        using (var p = Theme.Round(new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f), 12))
+        {
+            using var b = new SolidBrush(Theme.BadSoft); g.FillPath(b, p);
+        }
+        using (var f = Theme.Icon(14f)) Theme.Text2(g, "\uE783", f, new Rectangle(16, 14, 24, 24), Theme.Bad, TextFormatFlags.Left);
+        int w = Width - 64;
+        int a = TextRenderer.MeasureText(title, Theme.Strong, new Size(w, 0), Wrap | TextFormatFlags.NoPadding).Height;
+        Theme.Text2(g, title, Theme.Strong, new Rectangle(48, 14, w, a + 2), Theme.Text, Wrap);
+        Theme.Text2(g, "What to do: " + fix, Theme.Body, new Rectangle(48, 14 + a + 6, w, Height - a - 20), Theme.Text, Wrap);
     }
 }
 

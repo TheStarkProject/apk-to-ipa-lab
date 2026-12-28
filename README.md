@@ -1,37 +1,102 @@
-# apk-to-ipa-lab
-Test lab for the apk-to-ipa skill. Workflows download open-source games, run the skill's checks
-and conversions on GitHub Actions, and publish only summaries to `r-*` branches.
-Game files are never committed to this repo.
+# APK to IPA
 
-## APK to IPA in one tap
+Turn an Android app into an iPhone app. Give it an APK (or XAPK, APKM, APKS, AAB) and it hands back an unsigned
+IPA you can sideload. It's made for developers who want their app on iPhone but don't know how to convert it, so it's
+one tap: no porting, no Mac needed, and no AI in the conversion.
 
-New here? Start with the step-by-step **[TUTORIAL.md](TUTORIAL.md)**. To convert with an app instead (Windows,
-Linux or iPhone), see **[APPS-TUTORIAL.md](APPS-TUTORIAL.md)**, with pictures of each step.
+> **Preview.** This is an early release. Many apps work, some partly, and some can't work at all (see
+> [What can't work](#what-cant-work)). Everything so far has been tested in the iPhone Simulator and on the lab's
+> Linux test bench; real-iPhone testing is still to come.
 
-**Actions → apk-lab → Run workflow.** Give it an app and it hands back an unsigned IPA from that same run: the
-download link sits at the top of the run's summary page, the IPA is under **Artifacts**, and it is released as
-`<App>-ipa-<run>`.
+## Status
 
-- **apk:** a link to an APK, XAPK, APKM, APKS or AAB; `gh:owner/repo` (newest release APK); `fdroid:package.id`;
-  `tag/file` from this repo's releases; a file in the `inbox` release; `testapp` (the Lab Check app, a known-good
-  check); or blank for the newest file in the `inbox` release (upload there from any browser, then run).
-- **name:** blank uses the app's own name.
+<!-- status:start -->
+_Last updated 2026-12-28. Not yet confirmed on a real iPhone: every number here comes from the iPhone Simulator or the lab's Linux test bench._
 
-The format is read from the file, not its name. Split packages are merged into one APK (`ci/bundle/bundle.py`:
-base, feature splits, every density and language, arm64 native code); an AAB becomes bundletool's universal APK;
-an XAPK's OBB game data goes inside the app (`Payload/<App>.app/obb`). Native Java/Kotlin apps then run their own
-code on the Android-lite runtime (`route-droid`); Cordova, Capacitor and HTML5 apps go in a web-view shell
-(`route-web-fast`); other engines are detected and the run says which route handles them. No AI is involved in the
-conversion. `bundle-check` proves the package handling on real split sets.
+- **Android apps (Java/Kotlin):** of 189 open-source apps tried on the Linux test bench, 188 show their first screen (99%) and 142 run with no error logged (75%). Median tap response 13 ms, 60 fps (the bench's own timing, not an iPhone's).
+- Unity: 8 of 9 test games reach gameplay in the iPhone Simulator, including one 32-bit game (Flappy Bird). Not in the one-tap converter yet.
+- Unreal Engine 5: Horse Poker plays a full hand in the iPhone Simulator (its Vulkan graphics run on Metal). Not in the one-tap converter yet.
+- Godot, GameMaker and LÖVE: converted by the one-tap converter.
 
-### Your own copy
+The full app-by-app results are on the `r-droid-wide` branch (droid wide 33).
+<!-- status:end -->
 
-Each person runs conversions on their own copy and their own Actions minutes. Fork this repo (or copy it), keep the
-name `apk-to-ipa-lab`, open its **Actions** tab once and allow workflows, and it works as is: every workflow uses
-its own repo's releases, and the web route borrows this lab's prebuilt shell until the copy builds its own
-(`fast-shell`). Your IPAs, inbox and reports stay in your copy.
+## Start here
 
-### From a script or an AI agent
+There are three ways to convert. All of them run on **your own copy** of this repo and your own free GitHub
+Actions minutes, so your apps and IPAs stay yours.
+
+1. **With an app, no GitHub pages or terminal:** APK2IPA for Windows, APK to IPA for Linux, or APK Lab for iPhone.
+   See **[APPS-TUTORIAL.md](APPS-TUTORIAL.md)**, with a picture of every step.
+2. **From GitHub, by hand:** fork the repo, then **Actions → apk-lab → Run workflow**. See
+   **[TUTORIAL.md](TUTORIAL.md)**, which starts from nothing and takes about ten minutes to set up.
+3. **From a script or an AI agent:** `agent/apk2ipa.py` and its MCP server (below).
+
+The IPA comes back from the same run: the download link is at the top of the run's summary page, the file is under
+**Artifacts**, and it is also released as `<App>-ipa-<run>`. Install it like any sideloaded app (SideStore, AltStore,
+LiveContainer, TrollStore and so on).
+
+## What converts
+
+| Kind of app | How it's converted | One tap? |
+|---|---|---|
+| Android apps in Java or Kotlin (views or Jetpack Compose) | the app's own code runs on the lab's Android-lite runtime, compiled for iPhone | yes |
+| Web apps (Cordova, Capacitor, HTML5) | the app's pages go in an iPhone web-view shell | yes |
+| Godot games | the game's data goes in a prebuilt Godot iPhone build | yes |
+| GameMaker games | the game's data runs on the open-source Butterscotch runner | yes |
+| LÖVE games | `game.love` runs on LÖVE's own iPhone build | yes |
+| Unity and Unreal games, other native code | the Android native code is translated for iPhone | not yet (in testing) |
+| Flutter, React Native and others | detected; the run names the route that handles them | partly |
+
+Package handling: split packages (XAPK, APKM, APKS) are merged into one APK, an AAB becomes bundletool's universal
+APK, and an XAPK's OBB game data goes inside the app. The format is read from the file itself, not its name.
+
+### Android features that become iPhone features
+
+Where Android uses a Google or system service, the converted app uses Apple's own one:
+
+- **Google sign-in, billing, push and maps:** Sign in with Apple, StoreKit, Apple push (APNs), MapKit, and Core
+  Location for location. These need your own Apple developer setup (App Store Connect products, push certificate,
+  Sign in with Apple on your server, signing); the missing-parts report lists what each app needs.
+- **Google ads (AdMob):** swapped for Google's own iPhone ads kit, with your iPhone ad codes. See
+  [TUTORIAL.md](TUTORIAL.md#apps-with-google-ads-admob).
+- **Keyboards, home-screen widgets and share targets:** an iPhone keyboard, WidgetKit widgets and the share sheet.
+- **Camera, video and media players:** camera2, CameraX, VideoView and Media3/ExoPlayer go through Apple's camera
+  and video frameworks.
+- **Offline switch:** the app runs as if the phone were in airplane mode, so apps and games with an offline mode use it.
+
+### The missing-parts report
+
+Every run comes with a report of what didn't translate: Android parts the runtime doesn't have yet, errors it caught,
+native code, and Google services. Its first line says in plain words what stopped the app, if anything. It can be
+emailed to you, and it ends with a block of text you can send back so those parts get added.
+
+**AI fill-in (optional, off by default):** the conversion never uses AI. If you want, a model of your choice can write
+the missing parts for your build, with your own API key in a secret named `AI_API_KEY`. See
+[TUTORIAL.md](TUTORIAL.md#optional-ai-fill-in).
+
+## What can't work
+
+Some apps can't be converted, by this tool or any other:
+
+- **Copy protection (DRM)**, such as protected video streams.
+- **Play Integrity and SafetyNet:** apps that refuse to run unless Google confirms the phone is a genuine Android device.
+- **Anti-cheat** in games.
+- **Google's server-side checks:** Google sign-in tokens checked by the app's server, and Play purchase validation.
+  These are **flagged in the report, never faked**: the app's developer moves them to Apple's versions on their server.
+- **Jobs iPhone doesn't let an app take:** home-screen launchers, default SMS and phone apps, accessibility services,
+  root tools and apps that reach Android's hidden system parts. Launchers, SMS, dialler and accessibility apps still
+  convert as ordinary apps.
+- **Apps with their own browser engine** (Tor Browser, Firefox's Gecko): iPhone apps must use Apple's WebKit.
+
+## Your own copy
+
+Fork this repo (or copy it), keep the name `apk-to-ipa-lab`, open its **Actions** tab once and allow workflows, and
+it works as is. Keep it public: on GitHub's free plan, public repos get Actions minutes and storage for free. Every
+workflow uses its own repo's releases, and the web route borrows this lab's prebuilt shell until your copy builds its
+own (`fast-shell`).
+
+## From a script or an AI agent
 
 `agent/apk2ipa.py` starts a conversion, waits, and prints JSON (standard-library Python, nothing to install). It
 uses **your own** GitHub token from `GH_TOKEN`, `GITHUB_TOKEN` or `gh auth token`; nothing is stored. The token
@@ -60,6 +125,24 @@ Any MCP client works the same way: command `python3`, argument the script's path
 An agent calls `convert_apk`, then `get_conversion_status` until `done` is true; `ipa_url` is the IPA. Each run's
 `deliver` job also leaves one JSON line (a check-run annotation titled `apk2ipa-result`) for other tools to read.
 
+## Use it on apps you're allowed to
+
+Convert your own apps, or apps whose licence lets you. A converted app keeps its own licence and copyright, and the
+lab doesn't remove copy protection or licence checks. If you publish a converted app, you're the one publishing it:
+check its licence, and Apple's and Google's terms for the services it uses.
+
+## What's in the repo
+
+- `.github/workflows/`: the converter (`apk-lab` is the front door; `route-*` are the routes) and the test workflows.
+- `ci/`: the converter's code. `ci/droid/runtime` is the Android-lite runtime, `ci/natives` the native-code work,
+  `ci/bundle` the package handling, `ci/report` the reports.
+- `agent/`: the script and MCP server. `windows/` and `linux/`: the desktop apps.
+- `r-*` branches hold test reports only. App and game files are never committed to this repo.
+- The status numbers above come from `docs/status.json`; `python3 ci/report/readme_status.py --survey` refreshes them.
+
 ## Licence
 
-The lab is under the [MIT licence](LICENSE). A few files come from other projects and keep their own licences; they're listed in [THIRD_PARTY.md](THIRD_PARTY.md), along with what that means for the apps you convert.
+The lab is under the [MIT licence](LICENSE). A few files come from other projects and keep their own licences; they're
+listed in [THIRD_PARTY.md](THIRD_PARTY.md), along with what that means for the apps you convert. One of them matters
+most: the GameMaker route's runner (`ci/gamemaker/ios/ios_runner.c`) is based on AGPL-3.0 code, so treat that file,
+and IPAs from the GameMaker route, as AGPL-3.0.

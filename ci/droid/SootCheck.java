@@ -20,7 +20,12 @@ import org.objectweb.asm.util.*;
 public class SootCheck {
     static volatile String current; static volatile long currentAt;
     public static void main(String[] a) throws Exception {
+        if (a[0].equals("merge")) { merge(a); return; }
         String appJar = a[0], cp = a[1], out = a[2]; boolean all = !(a.length > 3 && a[3].equals("indy"));
+        // SOOTCHECK_SHARD=i/n: this JVM reads every n-th class from the i-th (Soot is one per JVM, so build.sh runs n of
+        // them side by side on the machine's cores and merges their parts: SootCheck merge out.md part...)
+        String shard = System.getenv("SOOTCHECK_SHARD"); int si = 0, sn = 1;
+        if (shard != null && shard.matches("\\d+/\\d+")) { si = Integer.parseInt(shard.split("/")[0]); sn = Integer.parseInt(shard.split("/")[1]); }
         long limit = Long.parseLong(System.getenv().getOrDefault("SOOTCHECK_SECONDS", "600")) * 1000; int done = 0; boolean cut = false;
         Map<String, byte[]> classes = new TreeMap<String, byte[]>();
         try (ZipFile z = new ZipFile(appJar)) {
@@ -31,6 +36,8 @@ public class SootCheck {
                 if (all || hasIndy(b)) classes.put(en.getName().replace('/', '.').replaceAll("\\.class$", ""), b);
             }
         }
+        int total = classes.size();
+        if (sn > 1) { int k = 0; for (Iterator<String> it = classes.keySet().iterator(); it.hasNext(); k++) { it.next(); if (k % sn != si) it.remove(); } }
         soot.G.reset();
         soot.options.Options o = soot.options.Options.v();
         o.set_output_format(soot.options.Options.output_format_jimple);
@@ -76,19 +83,58 @@ public class SootCheck {
                 if (took > 10000) { slow.add(c.getKey() + m.getSignature().replaceAll("^<[^:]*: ", " ").replaceAll(">$", "") + ": " + took / 1000 + " s"); System.err.println("sootcheck: slow " + slow.get(slow.size() - 1)); }
             }
         }
-        StringBuilder r = new StringBuilder("# MobiVM read check (Soot)\n\n");
-        r.append(cut ? done + " of " : "").append(classes.size()).append(all ? " classes" : " classes with invokedynamic").append(", ").append(methods).append(" methods read in ")
-         .append((System.currentTimeMillis() - t0) / 1000).append(" s: ").append(bad.size()).append(" MobiVM can't read").append(cut ? " (stopped at the time limit)" : "").append("\n\n");
-        for (String b : bad.subList(0, Math.min(bad.size(), 60))) r.append("- ").append(b).append("\n");
-        if (!slow.isEmpty()) { r.append("\n## Slow to read (over 10 s each; as slow in the iPhone build)\n\n"); for (String x : slow) r.append("- ").append(x).append("\n"); }
+        int used = 0;
         try {   // methods TypeLimit handed to the older type step (only when MobiVM's compiler carries it)
             Class<?> g = Class.forName("soot.jimple.toolkits.typing.LabTypeGuard");
-            int used = g.getField("used").getInt(null);
-            if (used > 0) r.append("\n").append(used).append(" big method(s) typed by Soot's older type step (the newer one ran over its time limit)\n");
+            used = g.getField("used").getInt(null);
         } catch (Throwable t) {}
+        long secs = (System.currentTimeMillis() - t0) / 1000;
+        if (sn > 1) {   // a part: what merge needs, one item a line
+            try (PrintWriter w = new PrintWriter(new OutputStreamWriter(new FileOutputStream(out), "UTF-8"))) {
+                w.println("S " + done + " " + classes.size() + " " + total + " " + methods + " " + secs + " " + (cut ? 1 : 0) + " " + used + " " + (all ? 1 : 0));
+                for (String b : bad) w.println("B " + b.replace('\n', ' '));
+                for (String x : slow) w.println("L " + x);
+                if (detail.length() > 0) w.println("D " + Base64.getEncoder().encodeToString(detail.toString().getBytes("UTF-8")));
+            }
+            System.out.println("sootcheck part " + shard + ": " + classes.size() + " classes, " + methods + " methods read in " + secs + " s, " + bad.size() + " MobiVM can't read");
+            return;
+        }
+        report(out, cut, done, classes.size(), all, methods, secs, bad, slow, used, detail);
+    }
+
+    static void report(String out, boolean cut, int done, int count, boolean all, int methods, long secs, List<String> bad, List<String> slow, int used, CharSequence detail) throws IOException {
+        StringBuilder r = new StringBuilder("# MobiVM read check (Soot)\n\n");
+        r.append(cut ? done + " of " : "").append(count).append(all ? " classes" : " classes with invokedynamic").append(", ").append(methods).append(" methods read in ")
+         .append(secs).append(" s: ").append(bad.size()).append(" MobiVM can't read").append(cut ? " (stopped at the time limit)" : "").append("\n\n");
+        for (String b : bad.subList(0, Math.min(bad.size(), 60))) r.append("- ").append(b).append("\n");
+        if (!slow.isEmpty()) { r.append("\n## Slow to read (over 10 s each; as slow in the iPhone build)\n\n"); for (String x : slow) r.append("- ").append(x).append("\n"); }
+        if (used > 0) r.append("\n").append(used).append(" big method(s) typed by Soot's older type step (the newer one ran over its time limit)\n");
         r.append(detail);
         try (Writer w = new FileWriter(out)) { w.write(r.toString()); }
-        System.out.println("sootcheck: " + (cut ? done + " of " + classes.size() + " classes (time limit), " : classes.size() + " classes, ") + methods + " methods read, " + bad.size() + " MobiVM can't read" + (bad.isEmpty() ? "" : " (first: " + bad.get(0) + ")"));
+        System.out.println("sootcheck: " + (cut ? done + " of " + count + " classes (time limit), " : count + " classes, ") + methods + " methods read, " + bad.size() + " MobiVM can't read" + (bad.isEmpty() ? "" : " (first: " + bad.get(0) + ")"));
+    }
+
+    /** SootCheck merge out.md part...: one report from the parts (a part that is missing or cut short counts as cut) */
+    static void merge(String[] a) throws IOException {
+        int done = 0, count = 0, total = 0, methods = 0, used = 0, parts = 0; long secs = 0; boolean cut = false, all = true;
+        List<String> bad = new ArrayList<String>(), slow = new ArrayList<String>(); StringBuilder detail = new StringBuilder();
+        for (int i = 2; i < a.length; i++) {
+            File f = new File(a[i]); boolean seen = false;
+            if (f.isFile()) for (String l : java.nio.file.Files.readAllLines(f.toPath(), java.nio.charset.StandardCharsets.UTF_8)) {
+                if (l.startsWith("S ")) {
+                    String[] v = l.split(" "); seen = true; parts++;
+                    done += Integer.parseInt(v[1]); count += Integer.parseInt(v[2]); total = Integer.parseInt(v[3]); methods += Integer.parseInt(v[4]);
+                    secs = Math.max(secs, Long.parseLong(v[5])); cut |= v[6].equals("1"); used += Integer.parseInt(v[7]); all = v[8].equals("1");
+                } else if (l.startsWith("B ")) bad.add(l.substring(2));
+                else if (l.startsWith("L ")) slow.add(l.substring(2));
+                else if (l.startsWith("D ") && detail.length() < 200000) detail.append(new String(Base64.getDecoder().decode(l.substring(2)), "UTF-8"));
+            }
+            if (!seen) cut = true;   // that JVM stopped before it wrote its part (out of memory, killed)
+        }
+        if (parts == 0) { System.out.println("sootcheck: no parts to merge"); return; }
+        if (count < total) cut = true;
+        Collections.sort(bad);
+        report(a[1], cut, done, cut ? total : count, all, methods, secs, bad, slow, used, detail);
     }
 
     static boolean hasIndy(byte[] b) {

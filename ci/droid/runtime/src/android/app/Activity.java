@@ -126,6 +126,7 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
         for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityPreResumed(this);
         if (lifeLog()) lab.droid.Droid.log("droid: resume " + getClass().getName());
         onResume(); mResumed = true;
+        lab.droid.Droid.mark(getClass().getSimpleName() + " resumed");
         for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityResumed(this);
         for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityPostResumed(this);
         onPostResume();

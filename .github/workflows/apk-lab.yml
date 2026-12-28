@@ -139,6 +139,7 @@ jobs:
     if: needs.detect.outputs.route == 'droid'
     permissions:
       contents: write
+      actions: write   # starts the Simulator check as a run of its own
     uses: ./.github/workflows/route-droid.yml
     with:
       apk: ${{ needs.detect.outputs.droid_apk }}
@@ -146,6 +147,10 @@ jobs:
       ios: "true"
       wait: "30"
       tag: ${{ needs.detect.outputs.tag }}
+      # the Simulator app and the IPA are compiled on two Linux machines at once, and the IPA comes back as soon as it is
+      # made; the Simulator check then runs on its own once a Mac is free (Dec 28: about 50 min before, 20 after)
+      build: linux
+      sim: later
       ai: ${{ inputs.ai || 'off' }}
       ads: ${{ inputs.ads || '' }}
       offline: ${{ inputs.offline || 'false' }}
@@ -217,6 +222,7 @@ jobs:
       OBB: ${{ needs.detect.outputs.obb }}
       FMT: ${{ needs.detect.outputs.fmt }}
       NEEDS: ${{ toJSON(needs) }}
+      SIM_LATER: ${{ needs.droid.outputs.sim_later }}
       REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@v4
@@ -271,7 +277,10 @@ jobs:
               [ -n "${OBBNOTE:-}" ] && { echo; echo "$OBBNOTE"; }
               if [ "$ROUTE" = droid ]; then
                 echo
-                echo "iPhone Simulator screenshots and logs: [r-droid-$N-ios](https://github.com/$REPO/tree/r-droid-$N-ios);"
+                if [ "$SIM_LATER" = yes ]; then
+                  echo "The iPhone Simulator check runs after this, on its own once a Mac is free: its screenshots, logs and"
+                  echo "the updated report go to [r-droid-$N-ios](https://github.com/$REPO/tree/r-droid-$N-ios) and the release;"
+                else echo "iPhone Simulator screenshots and logs: [r-droid-$N-ios](https://github.com/$REPO/tree/r-droid-$N-ios);"; fi
                 echo "Linux test bench report: [r-droid-$N](https://github.com/$REPO/tree/r-droid-$N)."
               fi
             } > /tmp/head.md

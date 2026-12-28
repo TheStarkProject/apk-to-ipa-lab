@@ -360,7 +360,7 @@ def main():
     ap.add_argument("--passthrough", help="names safe to bind straight to iOS libc (one per line)")
     ap.add_argument("--jar", help="the app's classes (native method signatures for Java_* exports)")
     ap.add_argument("libs", nargs="*")   # none: only the 32-bit libraries (ci/natives/a32) use the shim
-    a = ap.parse_args()
+    a = ap.parse_intermixed_args()   # Python 3.12 (Ubuntu 24.04, the PC apps) rejects libs after the options with parse_args
     os.makedirs(a.out, exist_ok=True)
     shim = {l.strip() for l in open(a.shim_names) if l.strip() and not l.startswith("#")}
     passthrough = {l.strip() for l in open(a.passthrough) if l.strip() and not l.startswith("#")} if a.passthrough else set()

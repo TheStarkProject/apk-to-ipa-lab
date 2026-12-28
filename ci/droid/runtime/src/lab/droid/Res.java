@@ -457,9 +457,18 @@ public final class Res {
         } catch (NumberFormatException e) { return 0; }
     }
     /** a dimension value or reference -> pixels */
+    // a dimension string ("16.0dip") -> pixels, parsed once: the runtime's float parsing is slow, and a screen's views
+    // read the same few dimensions again and again (MaterialButton's constructor, 0.7 s, AntennaPod Dec 28)
+    private final java.util.concurrent.ConcurrentHashMap<String, Float> dimens = new java.util.concurrent.ConcurrentHashMap<String, Float>(); private volatile float dimensDensity;
     public float dimen(Object v) {
         Object r = resolve(v); if (r == null) return 0;
-        String s = r.toString().trim();
+        String s = r.toString();
+        if (density != dimensDensity) { dimens.clear(); dimensDensity = density; }   // (pixels depend on it)
+        Float c = dimens.get(s);
+        if (c == null) { c = dimen0(s.trim()); if (dimens.size() < 4096) dimens.put(s, c); }
+        return c;
+    }
+    private float dimen0(String s) {
         float f;
         try {
             if (s.endsWith("dip")) return Float.parseFloat(s.substring(0, s.length() - 3)) * density;

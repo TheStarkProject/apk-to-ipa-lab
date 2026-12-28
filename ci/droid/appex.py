@@ -321,7 +321,8 @@ def widget_source(res, m, app_label):
 def swiftc(sim, *args, ent=None):
     sdk = "iphonesimulator" if sim else "iphoneos"
     if sim:
-        arch = "arm64" if os.uname().machine == "arm64" else "x86_64"
+        # (APPEX_SIM_ARCH: a Linux-built Simulator app is for Apple-chip Macs, arm64, whichever Mac adds the extensions)
+        arch = os.environ.get("APPEX_SIM_ARCH") or ("arm64" if os.uname().machine == "arm64" else "x86_64")
         target = f"{arch}-apple-ios14.0-simulator"
     else:
         target = "arm64-apple-ios14.0"
