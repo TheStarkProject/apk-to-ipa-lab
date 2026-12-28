@@ -39,7 +39,23 @@ public class PackageManager {
         String ic = Res.str(Droid.res.manifest.get("icon")); if (ic != null && ic.startsWith("@")) a.icon = Droid.res.refId(ic);   // launchers load it as a resource
         return a;
     }
-    static android.os.Bundle lab$metaData() { return lab$bundle(Res.map(Droid.res.manifest.get("metaData"))); }
+    static android.os.Bundle lab$metaData() {
+        android.os.Bundle b = lab$bundle(Res.map(Droid.res.manifest.get("metaData")));
+        // Flutter: Skia's OpenGL ES renderer, which draws here (Parti, HalfDot, Shorey), rather than Impeller, Flutter's
+        // newer one, which needs Vulkan (absent) and otherwise tries an OpenGL ES 3 path (Drausible drew one blank frame
+        // on the bench, Dec 28). The app's own choice wins; LAB_FLUTTER_IMPELLER=1 leaves Flutter's default.
+        if (!b.containsKey("io.flutter.embedding.android.EnableImpeller") && !"1".equals(System.getenv("LAB_FLUTTER_IMPELLER")) && lab$flutter())
+            b.putBoolean("io.flutter.embedding.android.EnableImpeller", false);
+        return b;
+    }
+    private static int lab$flutter = -1;
+    private static boolean lab$flutter() {
+        if (lab$flutter < 0) { lab$flutter = 0;
+            for (ClassLoader l : new ClassLoader[] { Thread.currentThread().getContextClassLoader(), ClassLoader.getSystemClassLoader() }) {
+                try { Class.forName("io.flutter.embedding.engine.FlutterJNI", false, l); lab$flutter = 1; break; } catch (Throwable t) { /* not a Flutter app */ }
+            } }
+        return lab$flutter == 1;
+    }
     /** a manifest meta-data map as Android hands it over: typed values, and resource ids for android:resource */
     public static android.os.Bundle lab$bundle(Map<String, Object> m) {
         android.os.Bundle b = new android.os.Bundle();

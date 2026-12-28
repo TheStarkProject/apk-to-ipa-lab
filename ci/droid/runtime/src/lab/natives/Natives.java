@@ -25,12 +25,17 @@ public final class Natives {
         if (linked != null && linked.contains(n)) return true;
         return false;
     }
-    public static void loadLibrary(String lib) { if (!bridged(lib)) System.loadLibrary(lib); }
+    /** a thread's stack size as the app asked for it, at least 8 MB: Android's default is 1 MB where MobiVM's is 448 KB,
+     *  and translated native code (React Native's Hermes) runs deeper here, with JNI and MobiVM's frames between */
+    public static long threadStack(long asked) { return Math.max(asked, 8L << 20); }
+    /** as Android: "lib" + name + ".so" (System.mapLibraryName on iPhone gives .dylib) */
+    public static String mapLibraryName(String name) { return "lib" + name + ".so"; }
+    public static void loadLibrary(String lib) { if (!bridged(lib)) System.loadLibrary(lib); Lx.loaded(lib); }
     /** by its path (Unity's native code loads its Burst library so): on iPhone the app's libraries are linked in, which only loadLibrary knows */
     public static void load(String path) {
-        if (bridged(path)) return;
+        if (bridged(path)) { Lx.loaded(path); return; }
         String n = path.substring(path.lastIndexOf('/') + 1);
-        if (n.startsWith("lib") && n.endsWith(".so")) { try { System.loadLibrary(n.substring(3, n.length() - 3)); return; } catch (UnsatisfiedLinkError e) { /* not one of the app's own */ } }
+        if (n.startsWith("lib") && n.endsWith(".so")) { try { System.loadLibrary(n.substring(3, n.length() - 3)); Lx.loaded(n); return; } catch (UnsatisfiedLinkError e) { /* not one of the app's own */ } }
         System.load(path);
     }
 }

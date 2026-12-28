@@ -111,7 +111,20 @@ LXS(int32_t, vkCreateAndroidSurfaceKHR, void *inst, const struct vk_android_ci *
 // (Dec 23), so it does, and says what a driver says of a buffer it can't use.
 static int32_t no_ahb(void) { return -1000072003; }   // VK_ERROR_INVALID_EXTERNAL_HANDLE
 LXS(void *, vkGetInstanceProcAddr, void *inst, const char *n) {
-  if (!n || !real()) return NULL;
+  if (!n) return NULL;
+  if (!real()) {
+    // Vulkan off: the global commands still have to be there (the spec says vkGetInstanceProcAddr(NULL, ...) never
+    // gives NULL for them, and Flutter's Impeller calls vkEnumerateInstanceExtensionProperties without a check:
+    // a jump to 0, Kakuro and Drausible Dec 28). They report no extensions and vkCreateInstance fails, so the engine
+    // falls back to OpenGL ES as on a phone whose driver can't do what it needs.
+    if (inst) return NULL;
+    if (!strcmp(n, "vkGetInstanceProcAddr")) return (void *)lxs_vkGetInstanceProcAddr;
+    if (!strcmp(n, "vkCreateInstance")) return (void *)lxs_vkCreateInstance;
+    if (!strcmp(n, "vkEnumerateInstanceExtensionProperties")) return (void *)lxs_vkEnumerateInstanceExtensionProperties;
+    if (!strcmp(n, "vkEnumerateInstanceLayerProperties")) return (void *)lxs_vkEnumerateInstanceLayerProperties;
+    if (!strcmp(n, "vkEnumerateInstanceVersion")) return (void *)lxs_vkEnumerateInstanceVersion;
+    return NULL;
+  }
   if (!strcmp(n, "vkGetAndroidHardwareBufferPropertiesANDROID") || !strcmp(n, "vkGetMemoryAndroidHardwareBufferANDROID")) return (void *)no_ahb;
   if (!strcmp(n, "vkGetInstanceProcAddr")) return (void *)lxs_vkGetInstanceProcAddr;
   if (!strcmp(n, "vkCreateInstance")) return (void *)lxs_vkCreateInstance;

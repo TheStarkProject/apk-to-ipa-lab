@@ -263,6 +263,13 @@ public final class Compat {
     public static Object java_lang_reflect_Method__invoke(java.lang.reflect.Method m, Object receiver, Object[] args)
             throws IllegalAccessException, java.lang.reflect.InvocationTargetException {
         if ("getUnsafe".equals(m.getName()) && "sun.misc.Unsafe".equals(m.getDeclaringClass().getName())) return unsafe();
-        return m.invoke(receiver, args);
+        try { return m.invoke(receiver, args); }
+        catch (IllegalAccessException e) {
+            // Android lets code call a public method of a class it can't name (react-native-svg's view managers are
+            // package-private, and React Native sets their props by reflection: Piggy Budget, Dec 28); this JVM doesn't
+            if (!java.lang.reflect.Modifier.isPublic(m.getModifiers())) throw e;
+            m.setAccessible(true);
+            return m.invoke(receiver, args);
+        }
     }
 }

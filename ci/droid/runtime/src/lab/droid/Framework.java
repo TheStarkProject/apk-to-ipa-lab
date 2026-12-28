@@ -77,6 +77,9 @@ public final class Framework {
 
     public static int id(String type, String name) {
         String want = type + "/" + name;
+        // android.R.attr ids are kept apart from the rest (Res.androidAttrs): React Native's ReactDrawableHelper asks
+        // getIdentifier("selectableItemBackground", "attr", "android") for a touchable's ripple (Piggy Budget, Dec 28)
+        if (type.equals("attr")) { Integer a = Droid.res.androidAttrId(name); if (a != null) return a; }
         for (java.util.Map.Entry<String, Object> e : Res.map(Droid.res.xml.get("android")).entrySet()) if (want.equals(e.getValue())) return Integer.parseInt(e.getKey());
         for (java.util.Map.Entry<Integer, String> e : LOCAL.entrySet()) if (want.equals(e.getValue())) return e.getKey();
         if (!type.equals("id") && !VALUES.containsKey(want)) return 0;   // like Android: an unknown name has no id (ids are made up so views can carry them)

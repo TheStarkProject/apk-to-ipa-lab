@@ -238,6 +238,9 @@ public final class Res {
         if (name.equals("selectableItemBackground") || name.equals("selectableItemBackgroundBorderless") || name.equals("actionBarItemBackground") || name.equals("listChoiceBackgroundIndicator") || name.equals("listSelector")) return "@android:drawable/list_selector_background";
         if (name.equals("colorControlNormal")) return "?android:attr/textColorSecondary";
         if (name.equals("textColorHint")) return "#61000000";
+        // selection colours and links (React Native's text views read them with getColorStateList: SilverDict, Dec 28)
+        if (name.equals("textColorHighlight") || name.equals("textColorHighlightInverse")) return "#6633B5E5";
+        if (name.equals("textColorLink") || name.equals("textColorLinkInverse")) return "?android:attr/colorAccent";
         if (name.equals("colorControlHighlight")) return "#1F000000";
         if (name.equals("colorControlActivated")) return "?android:attr/colorAccent";
         if (name.equals("colorForeground")) return "#FF000000";

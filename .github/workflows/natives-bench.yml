@@ -91,7 +91,7 @@ jobs:
       - name: Publish to branch r-bench-${{ matrix.app.name }}
         if: always()
         run: |
-          mkdir -p /tmp/r; cp out/*.md out/*.log out/hang-*.txt out/threads-*.txt /tmp/r/ 2>/dev/null || true; cp -R out/headless /tmp/r/ 2>/dev/null || true; rm -rf /tmp/r/headless/data
+          mkdir -p /tmp/r; cp out/*.md out/*.log out/hang-*.txt out/threads-*.txt out/classes-seen.txt /tmp/r/ 2>/dev/null || true; cp -R out/headless /tmp/r/ 2>/dev/null || true; rm -rf /tmp/r/headless/data
           find /tmp/r -size +20M -delete; cat out/headless/headless.md 2>/dev/null | head -60 >> "$GITHUB_STEP_SUMMARY" || true
           cd /tmp/r && git init -q && git checkout -q --orphan r-bench-$NAME && git add -A
           git -c user.name=lab-bot -c user.email=lab-bot@users.noreply.github.com commit -qm "native bench $NAME ${{ github.run_number }}" --allow-empty
