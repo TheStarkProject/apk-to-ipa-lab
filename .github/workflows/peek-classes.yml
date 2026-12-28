@@ -1,5 +1,5 @@
 name: peek-classes
-# Decompiles a few named classes of a public APK (jadx, which only reads the file) and saves the Java source to the
+# Decompiles a few named classes (or, with grep, the classes whose source holds a text) of a public APK (jadx, which only reads the file) and saves the Java source to the
 # branch peek-NAME, to see how an engine's Java side drives its native code. Nothing from the APK runs.
 on:
   workflow_dispatch:
@@ -7,6 +7,7 @@ on:
       name: { required: true, description: "short name, used for the branch" }
       src: { required: true, description: "https link, or fdroid:/gh:/itch: source as in natives-batch" }
       classes: { required: true, description: "regex of class names, e.g. com\\.unity3d\\.player\\.UnityPlayer.*" }
+      grep: { default: "", description: "also keep every class whose decompiled source holds this text (fixed string)" }
 permissions:
   contents: write
 jobs:
@@ -27,11 +28,12 @@ jobs:
           gh release download -R skylot/jadx -p "jadx-[0-9]*.zip" -O /tmp/jadx.zip
           mkdir -p /tmp/jadx && unzip -q /tmp/jadx.zip -d /tmp/jadx
       - name: Decompile
-        env: { C: "${{ inputs.classes }}" }
+        env: { C: "${{ inputs.classes }}", G: "${{ inputs.grep }}" }
         run: |
           /tmp/jadx/bin/jadx -q --no-res --no-imports -d /tmp/j /tmp/in/app.apk || true
           mkdir -p /tmp/o && cd /tmp/j/sources
           find . -name '*.java' | sed 's|^\./||; s|\.java$||; s|/|.|g' | grep -E "^($C)$" | head -200 > /tmp/o/list.txt || true
+          [ -n "$G" ] && grep -rlF -- "$G" . | sed 's|^\./||; s|\.java$||; s|/|.|g' | head -40 >> /tmp/o/list.txt || true
           while read -r c; do f="${c//.//}.java"; mkdir -p "/tmp/o/$(dirname "$f")"; cp "$f" "/tmp/o/$f"; done < /tmp/o/list.txt
           wc -l /tmp/o/list.txt
       - name: Save
