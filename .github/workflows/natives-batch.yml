@@ -154,6 +154,9 @@ jobs:
           restore-keys: |
             rvm-lx-${{ matrix.app.name }}-
             rvm-lx-
+      - name: A name ending in Fresh builds without MobiVM's compiled classes (to tell a stale cached class from a real fault)
+        if: ${{ endsWith(matrix.app.name, 'Fresh') }}
+        run: rm -rf ~/.robovm/cache && echo "compiled classes left out: every class is compiled anew"
       - name: Simulator app (the IPA build carries on in the background)
         env: { NOIPA: "${{ inputs.ipa == 'false' && '1' || '' }}", HEALTH: "${{ inputs.health != 'false' && '1' || '' }}" }
         run: |
