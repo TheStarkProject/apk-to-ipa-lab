@@ -207,7 +207,9 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "${{ matrix.part == 'sim' && format('sim-{0}', env.NAME) || 'droid-ipa' }}", path: part, retention-days: 3, compression-level: 0 }
+        # (sim-NAME is what ci/mac/boss.sh and crew.sh wait for: an app with iPhone extensions gets them first, so its
+        # Simulator app is simbuild-NAME until the extensions job has added them)
+        with: { name: "${{ matrix.part == 'ipa' && 'droid-ipa' || (needs.linux.outputs.appex != '' && format('simbuild-{0}', env.NAME) || format('sim-{0}', env.NAME)) }}", path: part, retention-days: 3, compression-level: 0 }
       - name: Release the unsigned IPA (the Simulator check follows on a Mac)
         if: matrix.part == 'ipa'
         run: |
@@ -238,11 +240,44 @@ jobs:
             /tmp/rvm
           key: robovm-aot-linux-${{ matrix.part }}-2.3.24-v1
 
+  # sim=later, an app with iPhone extensions (keyboard, widgets, share sheet): their small Swift parts need Xcode, so an
+  # Intel Mac (usually free within a minute, where Apple-chip ones can be queued for half an hour) adds them to the IPA
+  # and to the Simulator app; the Simulator check then follows as for any app
+  extensions:
+    needs: [linux, build]
+    if: ${{ !cancelled() && inputs.sim == 'later' && inputs.build == 'linux' && needs.linux.result == 'success' && needs.linux.outputs.appex != '' && needs.build.result != 'skipped' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: droid-work, path: out }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: "simbuild-${{ env.NAME }}", path: psim }
+      - uses: actions/download-artifact@v4
+        continue-on-error: true
+        with: { name: droid-ipa, path: pipa }
+      - name: Add the extensions to the IPA and the Simulator app
+        run: |
+          BID="com.duckyisc00l.$(echo "$NAME" | tr -cd 'A-Za-z0-9' | tr A-Z a-z)"; ENT=/tmp/appex.entitlements; RES=out/work/bundle/res.json
+          for f in pipa/ipa/*.ipa; do [ -f "$f" ] && APPEX_SIGN="$PWD/ci/droid/appex-sign.sh" python3 -I ci/droid/appex.py inject "$RES" "$f" "$BID" "$ENT" | tee -a "$GITHUB_STEP_SUMMARY"; done
+          if [ -f "psim/$NAME.app.zip" ]; then
+            mkdir -p /tmp/sa && (cd /tmp/sa && unzip -q "$GITHUB_WORKSPACE/psim/$NAME.app.zip")
+            APPEX_SIM_ARCH=arm64 python3 -I ci/droid/appex.py inject "$RES" "/tmp/sa/$NAME.app" "$BID" "$ENT" | tee -a "$GITHUB_STEP_SUMMARY"
+            [ -f "$ENT" ] && ci/droid/appex-sign.sh "/tmp/sa/$NAME.app" "$ENT" > /dev/null 2>&1 || true
+            rm "psim/$NAME.app.zip" && (cd /tmp/sa && zip -qry "$GITHUB_WORKSPACE/psim/$NAME.app.zip" "$NAME.app")
+          fi
+          TAG="${{ inputs.tag }}"; [ -n "$TAG" ] || TAG="$NAME-droid-${{ github.run_number }}"
+          ipa=$(ls pipa/ipa/*.ipa 2>/dev/null | head -1); [ -n "$ipa" ] && gh release upload "$TAG" "$ipa" --clobber -R "${{ github.repository }}"
+      - uses: actions/upload-artifact@v4
+        with: { name: "sim-${{ env.NAME }}", path: psim, retention-days: 3, compression-level: 0 }
+
   # sim=later: the IPA is out, so the run can end (apk-lab hands it back) and a run of its own checks it in the Simulator
   # once a Mac is free (Apple-chip Macs can be queued for half an hour when other work holds them)
   later:
-    needs: [linux, build]
-    if: ${{ !cancelled() && inputs.sim == 'later' && inputs.build == 'linux' && needs.linux.result == 'success' && needs.linux.outputs.appex == '' && needs.build.result != 'skipped' && (inputs.ios || 'true') == 'true' }}
+    needs: [linux, build, extensions]
+    if: ${{ !cancelled() && inputs.sim == 'later' && inputs.build == 'linux' && needs.linux.result == 'success' && needs.build.result != 'skipped' && needs.extensions.result != 'failure' && (inputs.ios || 'true') == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: { actions: write, contents: read }
@@ -261,8 +296,8 @@ jobs:
     needs: [linux, build]
     # A push to main runs the Linux checks only: GitHub gives this account 5 Macs at once for every thread's runs,
     # and a Mac build on each push kept them queued (lab, Dec 14: median 20 min, 1 in 10 over 95 min). Send it by hand for a Mac.
-    # (sim=later: a run of its own does this, from_run; an app with iPhone extensions waits here for the Mac, which adds them)
-    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.build.result != 'cancelled' && github.event_name != 'push' && (inputs.ios || 'true') == 'true' && (inputs.sim != 'later' || inputs.build != 'linux' || needs.linux.outputs.appex != '') }}
+    # (sim=later: a run of its own does this, from_run)
+    if: ${{ !cancelled() && needs.linux.result == 'success' && needs.build.result != 'cancelled' && github.event_name != 'push' && (inputs.ios || 'true') == 'true' && (inputs.sim != 'later' || inputs.build != 'linux') }}
     # Apple-chip Macs: macos-26, as GitHub has been cancelling macos-15 Apple-chip jobs after 15 min queued for want of
     # capacity (Dec 14, from about 22:05Z) while macos-26 jobs start in seconds
     runs-on: ${{ inputs.runner || ((inputs.mac == 'arm' || inputs.build == 'linux') && 'macos-26' || 'macos-15-intel') }}
@@ -285,7 +320,7 @@ jobs:
       - uses: actions/download-artifact@v4
         if: env.BUILD == 'linux'
         continue-on-error: true
-        with: { name: "sim-${{ env.NAME }}", path: /tmp/psim }
+        with: { name: "${{ needs.linux.outputs.appex != '' && 'simbuild' || 'sim' }}-${{ env.NAME }}", path: /tmp/psim }
       - uses: actions/download-artifact@v4
         if: env.BUILD == 'linux'
         continue-on-error: true
