@@ -213,6 +213,19 @@ public final class HeadlessBackend implements Backend {
         }
         return false;
     }
+    /** one finger pressed at the first point, moved in steps to the second over ms milliseconds, and lifted there */
+    public boolean swipeXY(float X1, float Y1, float X2, float Y2, long ms) {
+        if (root == null) return false;
+        List<Object[]> hits = new ArrayList<Object[]>(); hitAll(root, 0, 0, X1, Y1, hits);
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            HNode n = (HNode) hits.get(i)[0]; float x = (Float) hits.get(i)[1], y = (Float) hits.get(i)[2];
+            lab.droid.Fingers f = new lab.droid.Fingers(); f.down(1, x, y);
+            if (!f.send(n.sink, lab.droid.Fingers.DOWN, 0) && i > 0) continue;
+            for (int k = 1; k <= 12; k++) { run(Math.max(1, ms / 12)); f.move(1, x + (X2 - X1) * k / 12f, y + (Y2 - Y1) * k / 12f); f.send(n.sink, lab.droid.Fingers.MOVE, 0); }
+            run(16); f.send(n.sink, lab.droid.Fingers.UP, 0); return true;
+        }
+        return false;
+    }
     private static void hitAll(HNode n, float ox, float oy, float X, float Y, List<Object[]> hits) {
         if (!n.visible) return;
         float ax = ox + n.x, ay = oy + n.y;
