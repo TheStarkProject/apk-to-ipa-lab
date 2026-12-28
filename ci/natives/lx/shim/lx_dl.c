@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <dlfcn.h>
+#include <pthread.h>
 #include <stdio.h>
 
 struct lx_exp { const char *name; void *addr; };
@@ -147,26 +148,56 @@ void lx_fault_install(void);
 static int32_t (*a32_start_hook)(void *, void *);
 void lx_set_a32_start(int32_t (*f)(void *, void *)) { a32_start_hook = f; }
 __attribute__((weak)) int32_t a32_lx_start(void *vm, void *env) { return a32_start_hook ? a32_start_hook(vm, env) : 0; }
+// One library's JNI_OnLoad, once, on the calling thread (env is that thread's).
+static void *onload_vm;
+static uint8_t *onload_done;
+static pthread_mutex_t onload_mu = PTHREAD_MUTEX_INITIALIZER;
+static int run_onload(void *env, long i) {
+  pthread_mutex_lock(&onload_mu);
+  if (onload_done[i]) { pthread_mutex_unlock(&onload_mu); return 0; }
+  onload_done[i] = 1;
+  pthread_mutex_unlock(&onload_mu);
+  int32_t (*f)(void *, void *) = (int32_t (*)(void *, void *))lib_sym(__lx_libs.lib[i], "JNI_OnLoad");
+  if (!f) return 0;
+  int32_t v = f(lxj_wrap_vm(onload_vm), NULL);
+  fprintf(stderr, "lx: JNI_OnLoad %s -> 0x%x\n", __lx_libs.lib[i]->name, v);
+  // a JNI_OnLoad that failed (androidx.graphics.path looks for android.graphics.Path.mNativePath, a Skia pointer
+  // this runtime doesn't have; CPU Info, Dec 16) can leave its exception pending: on Android only that library's
+  // loadLibrary would fail, so say which and clear it rather than end the whole app at launch
+  void **fn = *(void ***)env;
+  if (((uint8_t (*)(void *))fn[228])(env)) {   // ExceptionCheck
+    fprintf(stderr, "lx: JNI_OnLoad %s left an exception (cleared; that library's Java side may fail when used):\n", __lx_libs.lib[i]->name);
+    ((void (*)(void *))fn[16])(env);   // ExceptionDescribe (also clears it)
+    ((void (*)(void *))fn[17])(env);   // ExceptionClear
+  }
+  return 1;
+}
+static const char *base_name(const char *n) { const char *b = strrchr(n, '/'); return b ? b + 1 : n; }
+// Apps that load their libraries through Facebook's SoLoader (React Native, Fresco) need SoLoader.init to have run
+// before any JNI_OnLoad: fbjni's starts Java classes whose static set-up asks SoLoader's NativeLoader, and a class
+// whose set-up failed stays broken for good ("NativeLoader has not been initialized", Horus Dec 28). There each
+// JNI_OnLoad waits, as on Android, for the app's own System.loadLibrary / System.load of that library
+// (lab.natives.Natives -> Lx.loaded). LX_ONLOAD=start / =load overrides the choice.
+static int defer_onload(void) {
+  const char *e = getenv("LX_ONLOAD");
+  if (e && !strcmp(e, "start")) return 0;
+  if (e && !strcmp(e, "load")) return 1;
+  for (long i = 0; i < __lx_libs.n; i++) if (!strcmp(base_name(__lx_libs.lib[i]->name), "libfbjni.so")) return 1;
+  return 0;
+}
 int32_t Java_lab_natives_Lx_start0(void *env, void *cls) {
   (void)cls; void *vm = 0;
   lx_fault_install();   // after MobiVM's own handlers, which it passes faults on to
   ((int32_t (*)(void *, void **))((*(void ***)env)[219]))(env, &vm);   // GetJavaVM
+  onload_vm = vm;
+  if (!onload_done) onload_done = calloc(__lx_libs.n ? __lx_libs.n : 1, 1);
   lx_start();
   int32_t n = 0;
-  for (long i = 0; i < __lx_libs.n; i++) {
-    int32_t (*f)(void *, void *) = (int32_t (*)(void *, void *))lib_sym(__lx_libs.lib[i], "JNI_OnLoad");
-    if (!f) continue;
-    int32_t v = f(lxj_wrap_vm(vm), NULL); n++;
-    fprintf(stderr, "lx: JNI_OnLoad %s -> 0x%x\n", __lx_libs.lib[i]->name, v);
-    // a JNI_OnLoad that failed (androidx.graphics.path looks for android.graphics.Path.mNativePath, a Skia pointer
-    // this runtime doesn't have; CPU Info, Dec 16) can leave its exception pending: on Android only that library's
-    // loadLibrary would fail, so say which and clear it rather than end the whole app at launch
-    void **fn = *(void ***)env;
-    if (((uint8_t (*)(void *))fn[228])(env)) {   // ExceptionCheck
-      fprintf(stderr, "lx: JNI_OnLoad %s left an exception (cleared; that library's Java side may fail when used):\n", __lx_libs.lib[i]->name);
-      ((void (*)(void *))fn[16])(env);   // ExceptionDescribe (also clears it)
-      ((void (*)(void *))fn[17])(env);   // ExceptionClear
-    }
+  if (defer_onload()) {
+    for (long i = 0; i < __lx_libs.n; i++) n += lib_sym(__lx_libs.lib[i], "JNI_OnLoad") != NULL;
+    fprintf(stderr, "lx: the app loads its libraries through SoLoader: each JNI_OnLoad (%d) runs when the app loads that library\n", n);
+  } else {
+    for (long i = 0; i < __lx_libs.n; i++) n += run_onload(env, i);
   }
   fprintf(stderr, "lx: %ld translated libraries started\n", __lx_libs.n);
   // the app's 32-bit libraries (armeabi-v7a), recompiled by ci/natives/a32, when the app has them (a32lx.c)
@@ -175,6 +206,21 @@ int32_t Java_lab_natives_Lx_start0(void *env, void *cls) {
   for (long i = 0; i < __lx_libs.n; i++)
     fprintf(stderr, "lx: %s code at %p, data at %p\n", __lx_libs.lib[i]->name, (void *)__lx_libs.lib[i]->text, (void *)__lx_libs.lib[i]->data);
   return n;
+}
+// lab.natives.Lx.loaded(name): the app loaded library "name" (System.loadLibrary("x") or System.load(".../libx.so")):
+// its JNI_OnLoad, when it has one that hasn't run. 1 when one ran now.
+int32_t Java_lab_natives_Lx_loaded0(void *env, void *cls, void *jname) {
+  (void)cls; if (!onload_done || !jname) return 0;
+  void **fn = *(void ***)env;
+  const char *c = ((const char *(*)(void *, void *, void *))fn[169])(env, jname, NULL);   // GetStringUTFChars
+  if (!c) return 0;
+  char want[256]; const char *b = base_name(c);
+  if (!strncmp(b, "lib", 3) && strlen(b) > 3 && !strcmp(b + strlen(b) - 3, ".so")) snprintf(want, sizeof want, "%s", b);
+  else snprintf(want, sizeof want, "lib%s.so", b);
+  ((void (*)(void *, void *, const char *))fn[170])(env, jname, c);   // ReleaseStringUTFChars
+  for (long i = 0; i < __lx_libs.n; i++)
+    if (!strcmp(base_name(__lx_libs.lib[i]->name), want)) return run_onload(env, i);
+  return 0;
 }
 
 // /proc/self/maps as Android would show it for the translated libraries: engines find their own folder (and so their

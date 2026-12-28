@@ -58,8 +58,8 @@ ROUTES = {  # engine id -> (route kind, skill step, what to do); kinds follow th
     "godot": ("re-export", "E", "GDRE Tools recovers the project; export with the same Godot for iOS"),
     "renpy": ("run unchanged", "E", "game/ files on Ren'Py's iOS build (renios)"),
     "love": ("run unchanged", "E", "game.love on LOVE's iOS build"),
-    "rn": ("run unchanged", "E", "the JS bundle on an iPhone host app of the same React Native version"),
-    "flutter": ("re-export", "E", "build from source if open source; else rewrite (step R) with flutter_assets"),
+    "rn": ("run unchanged", "D", "the app's own Java and React Native's native libraries (Hermes or JSC), translated, on the Android-lite runtime (Linux bench yes; the iPhone build still closes at launch)"),
+    "flutter": ("run unchanged", "D", "the app's own compiled Dart and Flutter's engine, translated, on the Android-lite runtime"),
     "xamarin": ("re-export", "E", "recover the C# (ILSpy); shared screens rebuild for iOS, Android-only screens are the spec for step R"),
     "cocos2dx": ("run unchanged", "E", "readable scripts on the engine's iOS build; compiled-in C++ games are rewritten"),
     "cocos-creator": ("run unchanged", "E", "the JS game on Cocos' iOS build or a web build; encrypted .jsc means rewrite"),
@@ -363,8 +363,6 @@ def classify(root):
     r["tags"] = tags
     r["evidence"] = [e for e in ev if e]
     kind, step, what = ROUTES.get(r["engine_id"], ("rewrite", "R", "unknown engine: search for a runner first"))
-    if r["engine_id"] == "rn" and "rn-hermes" in tags:
-        what += " (Hermes: the host must use the exact matching Hermes version)"
     if r["engine_id"] in ("cocos2dx",) and "cocos-cpp" in tags:
         kind, step, what = "rewrite", "R", "C++ game compiled into the engine library: rewrite with its assets"
     if r["engine_id"] == "xamarin" and r.get("variant", "").startswith(".NET Android"):

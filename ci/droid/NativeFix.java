@@ -23,7 +23,7 @@ public class NativeFix {
         }
         boolean haveNatives = new File(rt, "lab/natives/Natives.class").isFile();
         Map<String, Set<String>> bridges = new HashMap<String, Set<String>>();   // stand-in class -> its static methods (name+desc)
-        int bodies = 0, loads = 0; Set<String> unbridged = new TreeSet<String>();
+        int bodies = 0, loads = 0, switches = 0, stacks = 0; Set<String> unbridged = new TreeSet<String>();
         for (Map.Entry<String, byte[]> f : files.entrySet()) {
             if (!f.getKey().endsWith(".class")) continue;
             ClassNode cn = new ClassNode(); new ClassReader(f.getValue()).accept(cn, 0);
@@ -45,12 +45,38 @@ public class NativeFix {
                     changed = true; bodies++;
                     continue;
                 }
+                // A tableswitch whose last case is Integer.MAX_VALUE: MobiVM's compiler walks its cases with
+                // "for (i = low; i <= high; i++)", which never ends there and fails with an index out of bounds
+                // (soot JTableSwitchStmt.getTarget; R8's hashCode switches in LessPass, Dec 28). The same switch as
+                // a lookupswitch compiles.
+                for (AbstractInsnNode i : m.instructions.toArray()) {
+                    if (!(i instanceof TableSwitchInsnNode)) continue;
+                    TableSwitchInsnNode t = (TableSwitchInsnNode) i;
+                    if (t.max != Integer.MAX_VALUE) continue;
+                    int n = t.labels.size(); int[] keys = new int[n];
+                    for (int k = 0; k < n; k++) keys[k] = (int) ((long) t.min + k);
+                    m.instructions.set(t, new LookupSwitchInsnNode(t.dflt, keys, t.labels.toArray(new LabelNode[0])));
+                    changed = true; switches++;
+                }
                 if (!haveNatives) continue;
                 for (AbstractInsnNode i : m.instructions.toArray()) {
-                    if (i.getOpcode() != Opcodes.INVOKESTATIC) continue;
+                    if (i.getOpcode() != Opcodes.INVOKESTATIC && i.getOpcode() != Opcodes.INVOKESPECIAL) continue;
                     MethodInsnNode mi = (MethodInsnNode) i;
                     if (mi.owner.equals("java/lang/System") && (mi.name.equals("loadLibrary") || mi.name.equals("load")) && mi.desc.equals("(Ljava/lang/String;)V")) {
                         mi.owner = "lab/natives/Natives"; changed = true; loads++;
+                    }
+                    // Android's file name for a library: iPhone's JDK says libX.dylib, and SoLoader (old React Native,
+                    // Piggy Budget, Dec 28) then looks for a file of that name among the app's libraries
+                    // a thread made with a stack size: MobiVM gives 448 KB where Android gives 1 MB when the app passes 0,
+                    // and React Native's JavaScript thread (Hermes, then JNI and reflection back into Java) ran off the end
+                    // of it in the Simulator (SIGBUS in rvmBoxInt: Read Me, AwakeOnLAN, Dec 28)
+                    if (mi.getOpcode() == Opcodes.INVOKESPECIAL && mi.owner.equals("java/lang/Thread") && mi.name.equals("<init>")
+                            && mi.desc.equals("(Ljava/lang/ThreadGroup;Ljava/lang/Runnable;Ljava/lang/String;J)V")) {
+                        m.instructions.insertBefore(mi, new MethodInsnNode(Opcodes.INVOKESTATIC, "lab/natives/Natives", "threadStack", "(J)J", false));
+                        changed = true; stacks++;
+                    }
+                    if (mi.owner.equals("java/lang/System") && mi.name.equals("mapLibraryName") && mi.desc.equals("(Ljava/lang/String;)Ljava/lang/String;")) {
+                        mi.owner = "lab/natives/Natives"; changed = true;
                     }
                 }
             }
@@ -62,7 +88,7 @@ public class NativeFix {
         }
         if (out.exists() && !out.delete()) throw new IOException("can't replace " + out);
         if (!tmp.renameTo(out)) throw new IOException("can't write " + out);
-        System.out.println("native methods given Java bodies: " + bodies + "; library loads routed: " + loads
+        System.out.println("native methods given Java bodies: " + bodies + "; library loads routed: " + loads + (switches > 0 ? "; switches up to MAX_VALUE made lookupswitches: " + switches : "") + (stacks > 0 ? "; threads given Android's stack size: " + stacks : "")
             + (unbridged.isEmpty() ? "" : "; native methods with no stand-in: " + unbridged.size()));
     }
     static Set<String> methods(File rt, String cls) {

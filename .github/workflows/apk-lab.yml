@@ -36,6 +36,7 @@ jobs:
       n: ${{ steps.what.outputs.n }}
       engine: ${{ steps.what.outputs.engine }}
       route: ${{ steps.what.outputs.route }}
+      mac: ${{ steps.what.outputs.mac }}
       tag: ${{ steps.what.outputs.tag }}
       droid_apk: ${{ steps.what.outputs.droid_apk }}
       web_url: ${{ steps.what.outputs.web_url }}
@@ -120,9 +121,11 @@ jobs:
           gh release upload inbox "dl/$N/$N.apk" --clobber -R "$REPO"
           OBB=""
           if [ -d bundle/obb ]; then (cd bundle/obb && zip -q0 "../../$N.obb.zip" *); gh release upload inbox "$N.obb.zip" --clobber -R "$REPO"; OBB="$N.obb.zip"; fi
-          DROID="inbox/$N.apk"
+          DROID="inbox/$N.apk"; MAC=intel   # the Simulator check runs translated native code only on an Apple-chip Mac
           case "$ENGINE" in
             native|native-compose) ROUTE=droid ;;   # Compose runs on the same runtime as views
+            flutter) ROUTE=droid; MAC=arm ;;         # Flutter: its engine and the app's compiled Dart, translated by ci/natives/lx, on the same runtime
+            # React Native runs on the Linux bench the same way, but its iPhone build still closes at launch (Dec 28): not routed yet
             web-cordova|web-capacitor|web-html5) ROUTE=web ;;
             godot) ROUTE=godot ;;          # Godot: recover the project, export the .pck, swap it into a prebuilt Godot shell
             gamemaker) ROUTE=gamemaker ;;  # GameMaker: the data file on the open-source Butterscotch runner
@@ -131,7 +134,7 @@ jobs:
           esac
           [ "${{ inputs.go }}" = true ] || ROUTE=none
           TAG="$N-ipa-${{ github.run_number }}"; [ "${{ github.run_attempt }}" = 1 ] || TAG="$TAG-a${{ github.run_attempt }}"
-          { echo "n=$N"; echo "engine=$ENGINE"; echo "route=$ROUTE"; echo "tag=$TAG"; echo "droid_apk=$DROID"; echo "obb=$OBB"; echo "fmt=$FMT"
+          { echo "n=$N"; echo "engine=$ENGINE"; echo "route=$ROUTE"; echo "mac=$MAC"; echo "tag=$TAG"; echo "droid_apk=$DROID"; echo "obb=$OBB"; echo "fmt=$FMT"
             echo "web_url=https://github.com/$REPO/releases/download/inbox/$N.apk"; } | tee -a "$GITHUB_OUTPUT"
 
   droid:
@@ -146,6 +149,7 @@ jobs:
       name: ${{ needs.detect.outputs.n }}
       ios: "true"
       wait: "30"
+      mac: ${{ needs.detect.outputs.mac || 'intel' }}
       tag: ${{ needs.detect.outputs.tag }}
       # the Simulator app and the IPA are compiled on two Linux machines at once, and the IPA comes back as soon as it is
       # made; the Simulator check then runs on its own once a Mac is free (Dec 28: about 50 min before, 20 after)
@@ -291,7 +295,7 @@ jobs:
                 echo "# No IPA for $N yet"
                 echo
                 echo "It is built with **$ENGINE**. The one-tap converter builds native Java/Kotlin apps, web apps"
-                echo "(Cordova, Capacitor, HTML5), Godot, GameMaker and LOVE games so far; the route for this engine is named above."
+                echo "(Cordova, Capacitor, HTML5), Flutter apps, Godot, GameMaker and LOVE games so far; the route for this engine is named above."
               else
                 echo "# ❌ $N: the IPA was not made"
                 echo

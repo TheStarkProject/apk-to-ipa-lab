@@ -34,6 +34,13 @@ public class CaseFix {
                 }
             }, ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         }
+        // service providers and interfaces (META-INF/services) are looked up by name too (kotlinx.coroutines' main
+        // dispatcher in Miroji, Dec 28: R8 had named it W6.a beside a w6.A, and the renamed copy wasn't found)
+        for (String n : files.keySet()) {
+            if (!n.startsWith("META-INF/services/") || n.endsWith("/")) continue;
+            strings.add(n.substring(18).replace('.', '/'));
+            for (String line : new String(files.get(n), "UTF-8").split("\n")) { String c = line.split("#", 2)[0].trim(); if (!c.isEmpty()) strings.add(c.replace('.', '/')); }
+        }
         Map<String, List<String>> byLower = new TreeMap<>();
         for (String c : classes) byLower.computeIfAbsent(c.toLowerCase(Locale.ROOT), k -> new ArrayList<>()).add(c);
         Set<String> taken = new HashSet<>(byLower.keySet());
@@ -61,6 +68,15 @@ public class CaseFix {
                     ClassReader cr = new ClassReader(b); ClassWriter cw = new ClassWriter(0);
                     cr.accept(new ClassRemapper(cw, r), 0); b = cw.toByteArray();
                     String c = name.substring(0, name.length() - 6); if (map.containsKey(c)) name = map.get(c) + ".class";
+                }
+                else if (name.startsWith("META-INF/services/") && !name.endsWith("/")) {   // the same renames in the service lists
+                    StringBuilder t = new StringBuilder();
+                    for (String line : new String(b, "UTF-8").split("\n", -1)) {
+                        String c = line.split("#", 2)[0].trim().replace('.', '/');
+                        t.append(map.containsKey(c) ? line.replace(c.replace('/', '.'), map.get(c).replace('/', '.')) : line).append('\n');
+                    }
+                    b = t.substring(0, t.length() - 1).getBytes("UTF-8");
+                    String iface = name.substring(18).replace('.', '/'); if (map.containsKey(iface)) name = "META-INF/services/" + map.get(iface).replace('/', '.');
                 }
                 out.putNextEntry(new ZipEntry(name)); out.write(b); out.closeEntry();
             }
