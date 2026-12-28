@@ -32,7 +32,7 @@ for ext in box2d freetype bullet; do
 done
 # MobiVM compiler and runtime
 curl -sSfL "$MAVEN/com/mobidevelop/robovm/robovm-dist/$RVM_VERSION/robovm-dist-$RVM_VERSION.tar.gz" | tar xz -C $B
-RVM=$B/robovm-$RVM_VERSION; python3 "$HERE/../droid/rvmbox.py" "$RVM"/lib/vm/ios/arm64*/librobovm-core.a | tee -a "$MD" || true   # MobiVM boxing near Integer.MAX_VALUE
+RVM=$B/robovm-$RVM_VERSION; python3 "$HERE/../droid/rvmbox.py" "$RVM"/lib/vm/ios/{arm64,arm64-simulator,x86_64-simulator}/librobovm-core.a | tee -a "$MD" || true   # MobiVM boxing near Integer.MAX_VALUE
 RCP="$RVM/lib/robovm-rt.jar:$RVM/lib/robovm-objc.jar:$RVM/lib/robovm-cocoatouch.jar"
 
 # 3. The game's core: everything but the Android side and libGDX's own classes (the Maven jars replace those)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fixes MobiVM's boxing of the cached small numbers (rvmBoxByte/Short/Int/Long in librobovm-core.a, arm64).
+"""Fixes MobiVM's boxing of the cached small numbers (rvmBoxByte/Short/Int/Long in librobovm-core.a, arm64; Int and Long on the Intel Simulator).
 
 MobiVM's C code looks a value up in the Integer/Long cache with a signed check on value+128: an int from
 0x7fffff80 to 0x7fffffff (Integer.MAX_VALUE included) wraps negative, passes the check, and is read far past
@@ -15,7 +15,17 @@ ADDS_W, ADDS_X, CMP_X = 0x31020028, 0xb1020028, 0xeb0a011f
 
 def word(d, i): return struct.unpack_from('<I', d, i)[0]
 
+X86_OLD, X86_NEW = bytes.fromhex('3b41107d0c89c0'), bytes.fromhex('3b4110730c89c0')   # cmpl 0x10(%rcx),%eax ; jge -> jae
+
+def fix_x86(path):   # Intel Simulator: rvmBoxInt and rvmBoxLong's signed jge becomes jae (the long's low-32-bit check stays)
+    d = open(path, 'rb').read(); n = d.count(X86_OLD) + d.count(X86_NEW)
+    if n != 2: print(f"MobiVM boxing fix: {path}: found {n} checks, not the 2 expected; left as it is"); return
+    if X86_OLD in d:
+        open(path, 'wb').write(d.replace(X86_OLD, X86_NEW))
+        print(f"MobiVM boxing fix: {path.split('/lib/vm/')[-1]}: {d.count(X86_OLD)} instructions changed")
+
 def fix(path):
+    if '/x86_64' in path: return fix_x86(path)
     d = bytearray(open(path, 'rb').read()); n = 0; done = 0
     i = 0
     while True:
