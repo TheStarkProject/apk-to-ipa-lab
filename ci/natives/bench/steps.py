@@ -7,6 +7,7 @@ for l in open(sys.argv[1], encoding="utf-8"):
     if l.startswith("#bench "): out.append(l[7:]); continue   # only the bench can (two fingers: "#bench two X1 Y1 X2 Y2 [ms]")
     if not l or l.startswith("#"): continue
     if w[0] == "wait": out.append(f"wait {int(float(w[1]) * 1000)}")
+    elif w[0] == "hold" and len(w) >= 4 and all(re.fullmatch(r"[\d.]+%", x) for x in w[1:3]): out.append(f"swipe {w[1]} {w[2]} {w[1]} {w[2]} {int(float(w[3]) * 1000)}")   # pressed that long, then lifted
     elif w[0] in ("tap", "hold") and len(w) >= 3 and all(re.fullmatch(r"[\d.]+%", x) for x in w[1:3]): out.append(f"tapxy {w[1]} {w[2]}")
     elif w[0] == "swipe" and len(w) >= 5 and all(re.fullmatch(r"[\d.]+%", x) for x in w[1:5]): out.append("swipe " + " ".join(w[1:5]))
     elif w[0] == "shot": out.append(f"shot {w[1]}")
