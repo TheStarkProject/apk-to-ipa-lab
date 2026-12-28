@@ -11,6 +11,17 @@ public final class Lx {
     private static native int start0();
     private static native void fbo0(int fbo);
     private static native long frames0();
+    private static native int loaded0(String name);
+    /**
+     * the app has just loaded one of its libraries (System.loadLibrary("x") or System.load(".../libx.so"), through
+     * {@link Natives}): in an app that loads them through SoLoader (React Native, Fresco), that library's JNI_OnLoad
+     * runs now, as on Android, instead of at start (lx_dl.c says why)
+     */
+    public static void loaded(String name) {
+        if (started < 0 || name == null) return;
+        if (noLoaded) return;
+        try { loaded0(name); } catch (UnsatisfiedLinkError e) { noLoaded = true; }   // an older shim
+    }
     /** how many frames translated code has put on the screen (0 when the app has none) */
     public static long framesShown() { if (started < 0) return 0; try { return frames0(); } catch (UnsatisfiedLinkError e) { return 0; } }
     /**
@@ -22,6 +33,7 @@ public final class Lx {
         try { fbo0(fbo); } catch (UnsatisfiedLinkError e) { started = -1; }
     }
     private static volatile int started = -2;
+    private static volatile boolean noLoaded;
     public static synchronized int start() {
         if (started != -2) return started;
         try { started = start0(); }
