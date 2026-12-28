@@ -124,7 +124,8 @@ jobs:
           DROID="inbox/$N.apk"; MAC=intel   # the Simulator check runs translated native code only on an Apple-chip Mac
           case "$ENGINE" in
             native|native-compose) ROUTE=droid ;;   # Compose runs on the same runtime as views
-            flutter|rn) ROUTE=droid; MAC=arm ;;      # Flutter and React Native: their own engines, translated by ci/natives/lx, on the same runtime
+            flutter) ROUTE=droid; MAC=arm ;;         # Flutter: its engine and the app's compiled Dart, translated by ci/natives/lx, on the same runtime
+            # React Native runs on the Linux bench the same way, but its iPhone build still closes at launch (Dec 28): not routed yet
             web-cordova|web-capacitor|web-html5) ROUTE=web ;;
             godot) ROUTE=godot ;;          # Godot: recover the project, export the .pck, swap it into a prebuilt Godot shell
             gamemaker) ROUTE=gamemaker ;;  # GameMaker: the data file on the open-source Butterscotch runner
@@ -285,7 +286,7 @@ jobs:
                 echo "# No IPA for $N yet"
                 echo
                 echo "It is built with **$ENGINE**. The one-tap converter builds native Java/Kotlin apps, web apps"
-                echo "(Cordova, Capacitor, HTML5), Flutter and React Native apps, Godot, GameMaker and LOVE games so far; the route for this engine is named above."
+                echo "(Cordova, Capacitor, HTML5), Flutter apps, Godot, GameMaker and LOVE games so far; the route for this engine is named above."
               else
                 echo "# ❌ $N: the IPA was not made"
                 echo
