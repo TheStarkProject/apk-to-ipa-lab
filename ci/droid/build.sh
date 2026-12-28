@@ -636,6 +636,17 @@ P
   # each tree-shaker mode gets its own compiled-class cache: a class compiled while the shaker cut methods from it
   # came back from the cache without them when the shaker was off (Bouncing Orb, Dec 22: Locale.getScript missing)
   RVMCACHE="$HOME/.robovm/cache"; [ "$TS" != aggressive ] && RVMCACHE="$HOME/.robovm/cache/ts-$TS"; mkdir -p "$RVMCACHE"
+  # the cache keeps app classes compiled against the runtime's classes as they were: when a runtime class gains or loses
+  # a field or a method, those places move, and a cached class reads the wrong field (Horse Poker, Dec 28: a String
+  # where its Map was, "String does not implement Map" at start-up). The shape of the runtime's classes (LayoutPrint.java)
+  # is kept beside the cache, and a new shape empties it (this mode's part only; method bodies don't count)
+  asm; mkdir -p "$W/layout"; jc -cp "$ASM" -d "$W/layout" "$HERE/LayoutPrint.java"
+  LAYOUT=$(java -cp "$ASM:$W/layout" LayoutPrint "$B/classes" "$RL/robovm-rt.jar" 2>/dev/null | grep -v "^Picked up" | cut -d' ' -f1)
+  if [ -n "$LAYOUT" ] && [ "$(cat "$RVMCACHE/lab-layout.txt" 2>/dev/null)" != "$LAYOUT" ]; then
+    [ -f "$RVMCACHE/lab-layout.txt" ] && say "compiled-class cache: the runtime's classes changed shape, so every class is compiled anew"
+    find "$RVMCACHE" -mindepth 1 -maxdepth 1 ! -name 'ts-*' -exec rm -rf {} + 2>/dev/null || true
+    echo "$LAYOUT" > "$RVMCACHE/lab-layout.txt"
+  fi
   JKEEP=""; [ -n "$LXLIBS" ] && JKEEP="<pattern>java.lang.*</pattern><pattern>java.util.*</pattern><pattern>java.io.*</pattern><pattern>java.text.*</pattern><pattern>java.nio.*</pattern><pattern>java.net.*</pattern><pattern>com.google.androidgamesdk.SwappyDisplayManager</pattern>"
   cat > "$B/robovm.xml" <<X
 <config>
