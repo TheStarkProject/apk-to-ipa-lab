@@ -355,6 +355,8 @@ headless() {
   rc=$?; kill $WATCH 2>/dev/null; set -e
   # the bench runs on a full JDK: list the Java classes the app's own code used that the iPhone's runtime lacks
   if [ -f "$W/resolve.log" ]; then
+    # BENCH_CLASSES (a regex, in the app's settings after "|"): which of those classes the run resolved, by whom
+    [ -n "${BENCH_CLASSES:-}" ] && { grep -E -- "$BENCH_CLASSES" "$W/resolve.log" | sed -E 's/^\[[^]]*\]//' | sort | uniq -c | sort -rn | head -300 > "$OUT/classes-seen.txt" || true; }
     python3 -I "$HERE/wide/jdkuse.py" "$W/resolve.log" "$W/app.jar" "$RL/robovm-rt.jar" "$OUT/headless/jdk-use.txt" 2>&1 | tee -a "$MD" || true
     rm -f "$W/resolve.log"
   fi
