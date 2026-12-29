@@ -273,17 +273,21 @@ static void metal_fit(id_ host, id_ l) {   // the CAMetalLayer covers its window
   MSG(void, id_, SEL, CGRect)(l, SEL_("setFrame:"), b); MSG(void, id_, SEL, double)(l, SEL_("setContentsScale:"), sc);
   MSG(void, id_, SEL)(cat, SEL_("commit"));
 }
-// made on the thread that asks (inside its own transaction, as storage() does): the main thread may be waiting for it
+// made on the thread that asks (the main thread may be waiting for it), inside one explicit transaction that is then
+// flushed: a layer touched on a thread with no run loop opens an implicit transaction that is never committed, and the
+// CAMetalLayer never reached the screen (Capybara drew 52 fps on Metal behind a black window, Dec 29)
+static void ca_flush(void) { MSG(void, id_, SEL)((id_)objc_getClass("CATransaction"), SEL_("flush")); }
 static void metal_make(struct lx_window *w) {
   if (w->metal) return;
   id_ cls = (id_)objc_getClass("CAMetalLayer"); if (!cls) return;
+  id_ cat = (id_)objc_getClass("CATransaction");
+  MSG(void, id_, SEL)(cat, SEL_("begin")); MSG(void, id_, SEL, char)(cat, SEL_("setDisableActions:"), 1);
   id_ l = MSG(id_, id_, SEL)(MSG(id_, id_, SEL)(cls, SEL_("alloc")), SEL_("init"));
   MSG(void, id_, SEL, char)(l, SEL_("setOpaque:"), 1);
   metal_fit(w->layer, l);
-  id_ cat = (id_)objc_getClass("CATransaction");
-  MSG(void, id_, SEL)(cat, SEL_("begin")); MSG(void, id_, SEL, char)(cat, SEL_("setDisableActions:"), 1);
   MSG(void, id_, SEL, id_)(w->layer, SEL_("addSublayer:"), l);
   MSG(void, id_, SEL)(cat, SEL_("commit"));
+  if (!pthread_main_np()) ca_flush();
   w->metal = l;
 }
 static void metal_refit(void *p) { struct lx_window *w = p; if (w->metal) metal_fit(w->layer, w->metal); }
@@ -600,6 +604,7 @@ static unsigned a_swap(void *d, void *s) {
   }
   unsigned r = eglSwapBuffers_A()(d, s);
   if (x) fps_tick();
+  if (x && !pthread_main_np()) ca_flush();   // ANGLE sets the layer's drawable size on this thread: send it on (see metal_make)
   if (x && x->w->metal) {   // the view changed size or scale: the Metal layer follows (ANGLE makes new buffers to match)
     CGRect hb = MSG(CGRect, id_, SEL)(x->w->layer, SEL_("bounds")), mb = MSG(CGRect, id_, SEL)(x->w->metal, SEL_("bounds"));
     double hs = MSG(double, id_, SEL)(x->w->layer, SEL_("contentsScale")), ms = MSG(double, id_, SEL)(x->w->metal, SEL_("contentsScale"));
