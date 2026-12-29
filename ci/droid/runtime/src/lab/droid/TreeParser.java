@@ -50,7 +50,7 @@ public final class TreeParser implements XmlResourceParser {
     public String getPositionDescription() { return where + " " + (getName() != null ? "<" + getName() + ">" : TYPES[cur().type]); }
     public int getLineNumber() { return -1; }
     public int getColumnNumber() { return -1; }
-    public String getNamespace() { return ""; }
+    public String getNamespace() { Ev e = cur(); if (e.type != START_TAG && e.type != END_TAG) return ""; Object n = e.node.get("ns"); return n == null ? "" : n.toString(); }
     public String getNamespace(String prefix) { return "android".equals(prefix) ? Attrs.NS_ANDROID : "app".equals(prefix) ? "http://schemas.android.com/apk/res-auto" : null; }
     public String getPrefix() { return null; }
     public boolean isEmptyElementTag() { return cur().type == START_TAG && pos + 1 < evs.size() && evs.get(pos + 1).type == END_TAG && evs.get(pos + 1).node == cur().node; }

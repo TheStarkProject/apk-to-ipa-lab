@@ -37,11 +37,26 @@ public final class Drawables {
         return Droid.res.colorOf(v);
     }
 
+    private static final ThreadLocal<Integer> ALIAS = new ThreadLocal<Integer>() { @Override protected Integer initialValue() { return 0; } };
     /** "@drawable/x", "@mipmap/x", "@color/x", "#rrggbb", "?attr/x" -> a new Drawable (null for @null) */
     public static Drawable from(String ref) {
         if (ref == null) return null;
         Object r = Droid.res.resolve(ref);
         if (r == null) {
+            // a drawable that is only an alias in values (<drawable name="x">@android:drawable/y</drawable>, or a colour):
+            // what it names (Privacy Friendly Ruler's menu icons, Dec 29)
+            if (ref.startsWith("@drawable/")) {
+                java.util.Map<String, Object> vals = Droid.res.values.get("drawable");
+                Object a = vals == null ? null : vals.get(ref.substring(10));
+                if (a instanceof String && !a.equals(ref) && ALIAS.get() < 8) {
+                    ALIAS.set(ALIAS.get() + 1);
+                    try {
+                        Drawable d = from((String) a);
+                        if (d == null && ((String) a).startsWith("@android:")) { Droid.missing("framework drawable " + a + " (from " + ref + ")"); d = new ColorDrawable(0); }
+                        return d;
+                    } finally { ALIAS.set(ALIAS.get() - 1); }
+                }
+            }
             // a platform drawable the app's resources don't carry, named directly or through a theme attribute
             String t = ref;
             String attr = null;
