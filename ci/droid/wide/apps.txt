@@ -3,7 +3,6 @@
 # GitHub release with an APK) | url:<direct link on the maker's own site> | page:<maker's download page>|<regex of the
 # APK link> (highest version wins) | special:<firefox|focus|torbrowser|signal> (version looked up on the maker's site).
 # Only free apps from the maker or an open app store; nothing paid, nothing from mirror sites.
-
 # --- the first survey's 31 apps (F-Droid) ---
 Notes fdroid:org.billthefarmer.notes
 Editor fdroid:org.billthefarmer.editor
@@ -36,7 +35,6 @@ Antimine fdroid:dev.lucanlm.antimine
 NewPipe fdroid:org.schabi.newpipe
 Feeder fdroid:com.nononsenseapps.feeder
 Mastodon fdroid:org.joinmastodon.android
-
 # --- browsers ---
 Firefox special:firefox
 FirefoxFocus special:focus
@@ -49,7 +47,6 @@ Cromite gh:uazo/cromite:arm64_ChromePublic.apk
 PrivacyBrowser fdroid:com.stoutner.privacybrowser.standard
 Lightning fdroid:acr.browser.lightning
 Orbot fdroid:org.torproject.android
-
 # --- messaging and calls ---
 Telegram url:https://telegram.org/dl/android/apk
 TelegramFOSS fdroid:org.telegram.messenger
@@ -70,7 +67,6 @@ Linphone fdroid:org.linphone
 Wire gh:wireapp/wire-android:*.apk
 FluffyChat fdroid:chat.fluffy.fluffychat
 Molly page:https://github.com/mollyim/mollyim-android/releases/latest|/mollyim/mollyim-android/releases/download/[^"]+/Molly-[0-9.]+-?[0-9]*\.apk
-
 # --- mail, calendar, office, notes ---
 ProtonMail url:https://proton.me/download/MailAndroid/ProtonMail-Android.apk
 Thunderbird fdroid:net.thunderbird.android
@@ -98,7 +94,6 @@ MoneyManagerEx fdroid:com.money.manager.ex
 Kiwix fdroid:org.kiwix.kiwixmobile
 Wikipedia fdroid:org.wikipedia
 AnyMemo fdroid:org.liberty.android.fantastischmemo
-
 # --- files, cloud, sync, backup ---
 Nextcloud fdroid:com.nextcloud.client
 ownCloud fdroid:com.owncloud.android
@@ -111,7 +106,6 @@ Immich gh:immich-app/immich:app-release.apk
 EnteAuth fdroid:io.ente.auth
 NeoBackup fdroid:com.machiav3lli.backup
 Seafile fdroid:com.seafile.seadroid2
-
 # --- security, VPN, passwords ---
 Bitwarden gh:bitwarden/android:com.x8bit.bitwarden.apk
 KeyguardBW gh:AChep/keyguard-app:*.apk
@@ -130,7 +124,6 @@ PasswordStore fdroid:dev.msfjarvis.aps
 v2rayNG gh:2dust/v2rayNG:*arm64-v8a.apk
 Shadowsocks gh:shadowsocks/shadowsocks-android:*arm64-v8a*.apk
 andOTP fdroid:org.shadowice.flocke.andotp
-
 # --- media: video, music, podcasts, radio ---
 VLC fdroid:org.videolan.vlc
 LibreTube fdroid:com.github.libretube
@@ -157,7 +150,6 @@ AudioRecorder fdroid:com.dimowner.audiorecorder
 Mihon gh:mihonapp/mihon:*arm64-v8a.apk
 Aniyomi gh:aniyomiorg/aniyomi:*arm64-v8a.apk
 Kotatsu fdroid:org.koitharu.kotatsu
-
 # --- social and news ---
 Fedilab fdroid:fr.gouv.etalab.mastodon
 Pachli fdroid:app.pachli
@@ -168,7 +160,6 @@ RedReader fdroid:org.quantumbadger.redreader
 ReadYou fdroid:me.ash.reader
 Flym fdroid:net.frju.flym
 GitNex fdroid:org.mian.gitnex
-
 # --- maps, travel, outdoors, health ---
 OrganicMaps fdroid:app.organicmaps
 OsmAnd fdroid:net.osmand.plus
@@ -183,7 +174,6 @@ Suntimes fdroid:com.forrestguice.suntimeswidget
 BreezyWeather fdroid:org.breezyweather
 openScale fdroid:com.health.openscale
 Gadgetbridge fdroid:nodomain.freeyourgadget.gadgetbridge
-
 # --- tools, launchers, keyboards, system ---
 Termux fdroid:com.termux
 AuroraStore fdroid:com.aurora.store
@@ -206,7 +196,6 @@ StocksWidget fdroid:com.github.premnirmal.tickerwidget
 ShaderEditor fdroid:de.markusfisch.android.shadereditor
 Gotify fdroid:com.github.gotify
 ntfy fdroid:io.heckel.ntfy
-
 # --- Fossify suite and other everyday apps ---
 FossifyClock fdroid:org.fossify.clock
 FossifyRecorder fdroid:org.fossify.voicerecorder
@@ -221,7 +210,6 @@ PFWeather fdroid:org.secuso.privacyfriendlyweather
 PFTodo fdroid:org.secuso.privacyfriendlytodolist
 PFSudoku fdroid:org.secuso.privacyfriendlysudoku
 Solitaire fdroid:de.tobiasbielefeld.solitaire
-
 # --- games ---
 ShatteredPD fdroid:com.shatteredpixel.shatteredpixeldungeon
 Unciv fdroid:com.unciv.app
@@ -242,7 +230,6 @@ Lemuroid fdroid:com.swordfish.lemuroid
 Dolphin page:https://dolphin-emu.org/download/|https://dl\.dolphin-emu\.org/releases/[0-9]+/dolphin-[0-9]+\.apk
 VectorPinball fdroid:com.dozingcatsoftware.bouncy
 OpenSudoku fdroid:org.moire.opensudoku
-
 # --- more everyday apps (F-Droid) ---
 AntennaPod fdroid:de.danoeh.antennapod
 Voice fdroid:de.ph1b.audiobook
@@ -261,7 +248,6 @@ SimpleKeyboard fdroid:rkr.simplekeyboard.inputmethod
 UnexpectedKeyboard fdroid:juloo.keyboard2
 OpenBoard fdroid:org.dslul.openboard.inputmethod.latin
 LastLauncher fdroid:io.github.subhamtyagi.lastlauncher
-
 # --- more apps straight from their makers ---
 Zoom url:https://zoom.us/client/latest/zoom.apk
 NordVPN url:https://downloads.nordcdn.com/apps/android/nordvpn-latest.apk
@@ -271,7 +257,6 @@ ProtonDrive url:https://proton.me/download/DriveAndroid/ProtonDrive.apk
 ProtonCalendar url:https://proton.me/download/CalendarAndroid/ProtonCalendar.apk
 BitwardenAuth gh:bitwarden/android:com.bitwarden.authenticator.apk
 RustDesk gh:rustdesk/rustdesk:*aarch64*.apk
-
 # --- round 26 additions (Dec 22): more everyday apps and a few games, all F-Droid ---
 Kvaesitso fdroid:de.mm20.launcher2.release
 Kore fdroid:org.xbmc.kore
@@ -301,7 +286,6 @@ Thunder fdroid:com.hjiangsu.thunder
 UnitConverter fdroid:com.physphil.android.unitconverterultimate
 Eternity fdroid:eu.toldi.infinityforlemmy
 SeriesGuide fdroid:com.battlelancer.seriesguide
-
 # --- Dec 29: a fresh batch never tried before (popular apps, from F-Droid or the makers' GitHub releases) ---
 ThreemaLibre fdroid:ch.threema.app.libre
 PocketCasts gh:Automattic/pocket-casts-android:*.apk
@@ -340,25 +324,25 @@ Symphony fdroid:io.github.zyrouge.symphony
 Xabber fdroid:com.xabber.android
 WordPress fdroid:org.wordpress.android
 # Fresh 50 (Dec 29): popular free apps the translator had never seen, run before any fix aimed at them
-GnuCash fdroid:org.gnucash.android
-ZXingScanner fdroid:com.google.zxing.client.android
+# GnuCash fdroid:org.gnucash.android   (no download there, Dec 29)
+# ZXingScanner fdroid:com.google.zxing.client.android   (no download there, Dec 29)
 Notepad fdroid:com.farmerbb.notepad
 Taskbar fdroid:com.farmerbb.taskbar
 OpenTasks fdroid:org.dmfs.tasks
 Forecastie fdroid:cz.martykan.forecastie
-GeometricWeather fdroid:wangdaye.com.geometricweather
+# GeometricWeather fdroid:wangdaye.com.geometricweather   (no download there, Dec 29)
 EteSync fdroid:com.etesync.syncadapter
-FBReader fdroid:org.geometerplus.zlibrary.ui.android
+# FBReader fdroid:org.geometerplus.zlibrary.ui.android   (no download there, Dec 29)
 ImagePipe fdroid:de.kaffeemitkoffein.imagepipe
 ScrambledExif fdroid:com.jarsilio.android.scrambledeggsif
-Materialistic fdroid:io.github.hidroh.materialistic
+# Materialistic fdroid:io.github.hidroh.materialistic   (no download there, Dec 29)
 VanillaMusic fdroid:ch.blinkenlights.android.vanilla
-Timber fdroid:naman14.timber
-RetroMusic izzy:code.name.monkey.retromusic
+# Timber fdroid:naman14.timber   (no download there, Dec 29)
+# RetroMusic izzy:code.name.monkey.retromusic   (no download there, Dec 29)
 AppleFlinger fdroid:com.gitlab.ardash.appleflinger.android
 Lexica fdroid:com.serwylo.lexica
 PixelWheels fdroid:com.agateau.tinywheels.android
-Blockinger fdroid:org.blockinger.game
+# Blockinger fdroid:org.blockinger.game   (no download there, Dec 29)
 CalculatorPP fdroid:org.solovyev.android.calculator
 Equate fdroid:com.llamacorp.equate
 PFPedometer fdroid:org.secuso.privacyfriendlyactivitytracker
@@ -380,16 +364,39 @@ MPV fdroid:is.xyz.mpv
 Drip fdroid:com.drip
 Cashew gh:jameskokoska/Cashew:*.apk
 KitchenOwl fdroid:com.tombursch.kitchenowl
-QuranAndroid fdroid:com.quran.labs.androidquran
+# QuranAndroid fdroid:com.quran.labs.androidquran   (no download there, Dec 29)
 URLCheck fdroid:com.trianguloy.urlchecker
 SecondScreen fdroid:com.farmerbb.secondscreen.free
-Mull fdroid:us.spotco.fennec_dos
-Twidere fdroid:org.mariotaku.twidere
-Podcini fdroid:ac.mdiq.podcini.R
+# Mull fdroid:us.spotco.fennec_dos   (no download there, Dec 29)
+# Twidere fdroid:org.mariotaku.twidere   (no download there, Dec 29)
+# Podcini fdroid:ac.mdiq.podcini.R   (no download there, Dec 29)
 NextcloudCookbook fdroid:de.micmun.android.nextcloudcookbook
 YTDLnis fdroid:com.deniscerri.ytdl
 Notesnook gh:streetwriters/notesnook:*.apk
-SimpleGallery fdroid:com.simplemobiletools.gallery.pro
+# SimpleGallery fdroid:com.simplemobiletools.gallery.pro   (no download there, Dec 29)
 # spares, in case some of the 50 have no download
-SimpleDraw fdroid:com.simplemobiletools.draw.pro
-OpenLauncher fdroid:com.benny.openlauncher
+# SimpleDraw fdroid:com.simplemobiletools.draw.pro   (no download there, Dec 29)
+# OpenLauncher fdroid:com.benny.openlauncher   (no download there, Dec 29)
+# Fresh 50, top-up (Dec 29): 15 of the first picks had no download, so 22 more never-seen apps
+AxetAudioRecorder fdroid:com.github.axet.audiorecorder
+AxetBookReader fdroid:com.github.axet.bookreader
+PermissionManagerX fdroid:com.mirfatif.permissionmanagerx
+ExodusPrivacy fdroid:org.eu.exodus_privacy.exodusprivacy
+WoWeather fdroid:org.woheller69.weather
+GPSCockpit fdroid:org.woheller69.gpscockpit
+Goodtime fdroid:com.apps.adrcotfas.goodtime
+TermuxAPI fdroid:com.termux.api
+Coffee fdroid:com.github.muellerma.coffee
+JustNotes fdroid:com.alaskalinuxuser.justnotes
+Tuner fdroid:org.billthefarmer.tuner
+Crossword fdroid:org.billthefarmer.crossword
+PFPasswordGen fdroid:org.secuso.privacyfriendlypasswordgenerator
+PFBreakReminder fdroid:org.secuso.privacyfriendlybreakreminder
+PF2048 fdroid:org.secuso.privacyfriendly2048
+PFMinesweeper fdroid:org.secuso.privacyfriendlyminesweeper
+PFNetMonitor fdroid:org.secuso.privacyfriendlynetmonitor
+QuickWeather fdroid:com.ominous.quickweather
+WaveUp fdroid:com.jarsilio.android.waveup
+Iceraven gh:fork-maintainers/iceraven-browser:*arm64*.apk
+AFotoFinder fdroid:de.k3b.android.androFotoFinder
+SimpleAlarm fdroid:com.better.alarm
