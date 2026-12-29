@@ -502,8 +502,10 @@ ios() {
   sed 's/\bIosGlBase\b/IosGlBaseM/g; s/@Library("OpenGLES")/@Library("LabGL")/' "$IG/IosGlBase.java" > "$GLM/IosGlBaseM.java"
   sed 's/\bIosGlBase\b/IosGlBaseM/g; s/\bIosGl\b/IosGlM/g; s/@Library("OpenGLES")/@Library("LabGL")/' "$IG/IosGl.java" > "$GLM/IosGlM.java"
   jc -source 8 -target 8 -bootclasspath "$RL/robovm-rt.jar" -cp "$RL/robovm-objc.jar:$RL/robovm-cocoatouch.jar" -d "$B/classes" \
-     $(find "$HERE/runtime/src" "$HERE/runtime/ios" "$W/glm" -name '*.java') $(ads_src)
-  [ -f "$B/classes/lab/droid/ios/Main.class" ] || { say "runtime didn't compile"; exit 1; }
+     $(find "$HERE/runtime/src" "$HERE/runtime/ios" "$W/glm" -name '*.java') $(ads_src) > "$W/ios-javac.txt"
+  cat "$W/ios-javac.txt"
+  # the compiler's first errors go in the report, which the results branch keeps (the run's own log is out of reach)
+  [ -f "$B/classes/lab/droid/ios/Main.class" ] || { say "runtime didn't compile:"; grep -A3 "error:" "$W/ios-javac.txt" | head -40 | tee -a "$MD"; exit 1; }
   ads_strip "$B/classes"
   fills "$B/classes"
   autostub "$B/classes"

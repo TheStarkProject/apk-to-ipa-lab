@@ -304,7 +304,19 @@ public class PackageManager {
         }
         return l;
     }
-    public ResolveInfo resolveActivity(Intent intent, int flags) { List<ResolveInfo> l = queryIntentActivities(intent, flags); return l.isEmpty() ? null : l.get(0); }
+    public ResolveInfo resolveActivity(Intent intent, int flags) {
+        List<ResolveInfo> l = queryIntentActivities(intent, flags);
+        if (!l.isEmpty()) return l.get(0);
+        // a phone always has a home screen; apps read who it is (SecondScreen, Dec 29): on iPhone, SpringBoard
+        if (Intent.ACTION_MAIN.equals(intent.getAction()) && intent.getCategories() != null && intent.getCategories().contains(Intent.CATEGORY_HOME)) {
+            ResolveInfo r = new ResolveInfo(); r.activityInfo = new ActivityInfo();
+            r.activityInfo.packageName = "com.apple.springboard"; r.activityInfo.name = "com.apple.springboard.HomeScreen";
+            r.activityInfo.exported = true; r.activityInfo.enabled = true;
+            r.activityInfo.applicationInfo = new ApplicationInfo(); r.activityInfo.applicationInfo.packageName = "com.apple.springboard";
+            return r;
+        }
+        return null;
+    }
     public List<ResolveInfo> queryIntentServices(Intent intent, int flags) {
         List<ResolveInfo> l = lab$query(intent, "service", flags);
         String pkg = intent.getPackage() != null ? intent.getPackage() : intent.getComponent() != null ? intent.getComponent().getPackageName() : null;

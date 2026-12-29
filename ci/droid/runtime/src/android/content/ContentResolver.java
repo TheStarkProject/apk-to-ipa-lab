@@ -28,6 +28,14 @@ public class ContentResolver {
     public final ContentProviderClient acquireUnstableContentProviderClient(Uri uri) { return acquireContentProviderClient(uri); }
     public final ContentProviderClient acquireUnstableContentProviderClient(String authority) { return acquireContentProviderClient(authority); }
     private static ContentResolver sInstance;
+    // system sync (sync adapters): iPhone has none, so there are no adapters and nothing is ever syncable or synced
+    public static SyncAdapterType[] getSyncAdapterTypes() { return new SyncAdapterType[0]; }
+    public static int getIsSyncable(android.accounts.Account a, String authority) { return 0; }
+    public static void setIsSyncable(android.accounts.Account a, String authority, int syncable) {}
+    public static void requestSync(android.accounts.Account a, String authority, android.os.Bundle extras) {}
+    public static void cancelSync(android.accounts.Account a, String authority) {}
+    public static boolean isSyncActive(android.accounts.Account a, String authority) { return false; }
+    public static boolean isSyncPending(android.accounts.Account a, String authority) { return false; }
     public static ContentResolver lab$get() { if (sInstance == null) sInstance = new ContentResolver(); return sInstance; }
     public final InputStream openInputStream(Uri uri) throws FileNotFoundException {
         if ("file".equals(uri.getScheme())) return new FileInputStream(uri.getPath());
