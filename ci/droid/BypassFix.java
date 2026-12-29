@@ -37,6 +37,20 @@ public final class BypassFix {
             InsnList l = new InsnList();
             Type r = Type.getReturnType(m.desc);
             int stack = 2;
+            if (clinit) {
+                // its collections still start empty: app code reads them directly (SecondScreen adds to
+                // org.lsposed.hiddenapibypass.i.f, a HashSet of exempted names, Dec 29)
+                for (FieldNode f : cn.fields) {
+                    if ((f.access & Opcodes.ACC_STATIC) == 0) continue;
+                    String impl = f.desc.equals("Ljava/util/Set;") || f.desc.equals("Ljava/util/HashSet;") ? "java/util/HashSet"
+                        : f.desc.equals("Ljava/util/List;") || f.desc.equals("Ljava/util/ArrayList;") || f.desc.equals("Ljava/util/Collection;") ? "java/util/ArrayList"
+                        : f.desc.equals("Ljava/util/Map;") || f.desc.equals("Ljava/util/HashMap;") ? "java/util/HashMap" : null;
+                    if (impl == null) continue;
+                    l.add(new TypeInsnNode(Opcodes.NEW, impl)); l.add(new InsnNode(Opcodes.DUP));
+                    l.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, impl, "<init>", "()V", false));
+                    l.add(new FieldInsnNode(Opcodes.PUTSTATIC, cn.name, f.name, f.desc));
+                }
+            }
             switch (clinit ? Type.VOID : r.getSort()) {
                 case Type.VOID: l.add(new InsnNode(Opcodes.RETURN)); break;
                 case Type.BOOLEAN: l.add(new InsnNode(Opcodes.ICONST_1)); l.add(new InsnNode(Opcodes.IRETURN)); break;
