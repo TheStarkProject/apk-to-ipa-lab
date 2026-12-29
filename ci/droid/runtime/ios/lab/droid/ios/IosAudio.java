@@ -378,16 +378,55 @@ final class IosAudio implements Audio {
         }
     }
 
-    /** MobiVM's MTAudioProcessingTap.create files the callbacks under their id only after MTAudioProcessingTapCreate
-     *  returns, but Apple calls the tap's init callback inside that call, which then finds nothing and throws a
-     *  NullPointerException (Media Check, Dec 29): file them under the id create is about to take, beforehand */
-    static void primeTap(org.robovm.apple.mediatoolbox.MTAudioProcessingTap.Callbacks cb) throws Exception {
+    /** MobiVM's MTAudioProcessingTap binding can't be used as it is: its create files the callbacks under their id only
+     *  after MTAudioProcessingTapCreate returns, though Apple calls the init callback inside it, and its process callback
+     *  takes Apple's flags (a plain number) for a struct pointer and reads it after every block, so the first block of
+     *  sound ended in a NullPointerException on Apple's audio thread and the app died (Media Check, Dec 29). So the tap is
+     *  made here: the binding's init, prepare, unprepare and finalize callbacks (filed under their id beforehand), and a
+     *  process callback of our own with the flags as a number. */
+    static final java.util.concurrent.ConcurrentHashMap<Long, FxTap> TAPS = new java.util.concurrent.ConcurrentHashMap<Long, FxTap>();
+    static org.robovm.apple.mediatoolbox.MTAudioProcessingTap makeTap(FxTap fx) throws Exception {
         Class<?> c = org.robovm.apple.mediatoolbox.MTAudioProcessingTap.class;
-        java.lang.reflect.Field fi = c.getDeclaredField("callbackId"), fm = c.getDeclaredField("callbacks");
-        fi.setAccessible(true); fm.setAccessible(true);
-        Object m = fm.get(null);
-        long id = ((java.util.concurrent.atomic.AtomicLong) fi.get(null)).get();
-        synchronized (m) { ((org.robovm.objc.LongMap<Object>) m).put(id, cb); }
+        // never true: keeps the binding's own create, and the struct and native call it uses, from MobiVM's tree shaker
+        if (fx == null) return org.robovm.apple.mediatoolbox.MTAudioProcessingTap.create(null, org.robovm.apple.mediatoolbox.MTAudioProcessingTapCreationFlags.ostEffects);
+        long id = ((java.util.concurrent.atomic.AtomicLong) field(c, "callbackId")).getAndIncrement();
+        Object m = field(c, "callbacks");
+        synchronized (m) { ((org.robovm.objc.LongMap<Object>) m).put(id, fx); }
+        org.robovm.rt.bro.ptr.FunctionPtr proc = new org.robovm.rt.bro.ptr.FunctionPtr(IosAudio.class.getDeclaredMethod("tapProcess",
+            org.robovm.apple.mediatoolbox.MTAudioProcessingTap.class, long.class, int.class, org.robovm.apple.coreaudio.AudioBufferList.class,
+            org.robovm.rt.bro.ptr.MachineSizedSIntPtr.class, org.robovm.rt.bro.ptr.IntPtr.class));
+        // the callbacks struct's class is package-private in MobiVM: reached by reflection like the rest
+        Class<?> sc = Class.forName("org.robovm.apple.mediatoolbox.MTAudioProcessingTapCallbacksStruct");
+        Class<?> fp = org.robovm.rt.bro.ptr.FunctionPtr.class;
+        java.lang.reflect.Constructor<?> k = sc.getDeclaredConstructor(int.class, long.class, fp, fp, fp, fp, fp);
+        k.setAccessible(true);
+        Object cb = k.newInstance(0, id,
+            new org.robovm.rt.bro.ptr.FunctionPtr((java.lang.reflect.Method) field(c, "cbInit")), new org.robovm.rt.bro.ptr.FunctionPtr((java.lang.reflect.Method) field(c, "cbFinalize")),
+            new org.robovm.rt.bro.ptr.FunctionPtr((java.lang.reflect.Method) field(c, "cbPrepare")), new org.robovm.rt.bro.ptr.FunctionPtr((java.lang.reflect.Method) field(c, "cbUnprepare")), proc);
+        org.robovm.apple.mediatoolbox.MTAudioProcessingTap.MTAudioProcessingTapPtr out = new org.robovm.apple.mediatoolbox.MTAudioProcessingTap.MTAudioProcessingTapPtr();
+        java.lang.reflect.Method create = c.getDeclaredMethod("create", org.robovm.apple.corefoundation.CFAllocator.class, sc,
+            org.robovm.apple.mediatoolbox.MTAudioProcessingTapCreationFlags.class, org.robovm.apple.mediatoolbox.MTAudioProcessingTap.MTAudioProcessingTapPtr.class);
+        create.setAccessible(true);
+        org.robovm.apple.corefoundation.OSStatus st = (org.robovm.apple.corefoundation.OSStatus) create.invoke(null, null, cb,
+            org.robovm.apple.mediatoolbox.MTAudioProcessingTapCreationFlags.ostEffects, out);
+        org.robovm.apple.corefoundation.OSStatusException.throwIfNecessary(st);
+        org.robovm.apple.mediatoolbox.MTAudioProcessingTap tap = out.get();
+        TAPS.put(tap.getHandle(), fx);
+        return tap;
+    }
+    static Object field(Class<?> c, String name) throws Exception {
+        java.lang.reflect.Field f = c.getDeclaredField(name); f.setAccessible(true); return f.get(null);
+    }
+    @org.robovm.rt.bro.annotation.Callback
+    static void tapProcess(org.robovm.apple.mediatoolbox.MTAudioProcessingTap tap, @org.robovm.rt.bro.annotation.MachineSizedSInt long frames, int flags,
+                           org.robovm.apple.coreaudio.AudioBufferList list, org.robovm.rt.bro.ptr.MachineSizedSIntPtr framesOut, org.robovm.rt.bro.ptr.IntPtr flagsOut) {
+        long n = 0; int fl = 0;
+        try {
+            FxTap fx = tap == null ? null : TAPS.get(tap.getHandle());
+            if (fx != null) { n = fx.process(tap, frames, null, list); fl = (int) fx.outFlags.get().value(); }
+        } catch (Throwable t) { n = 0; }
+        if (framesOut != null) framesOut.set(n);
+        if (flagsOut != null) flagsOut.set(fl);
     }
 
     static final class IPlayer implements Player {
@@ -410,8 +449,7 @@ final class IosAudio implements Audio {
                     NSArray<AVAssetTrack> tr = item.getAsset().getTracksWithType(AVMediaType.Audio);
                     if (tr == null || tr.isEmpty()) { Droid.log("av: MediaPlayer sound effects: no sound track to change (stream or video only)"); return; }
                     fx = new FxTap(fxSession);
-                    primeTap(fx);
-                    tap = org.robovm.apple.mediatoolbox.MTAudioProcessingTap.create(fx, org.robovm.apple.mediatoolbox.MTAudioProcessingTapCreationFlags.ostEffects);
+                    tap = makeTap(fx);
                     AVMutableAudioMixInputParameters ip = new AVMutableAudioMixInputParameters(tr.get(0));
                     ip.setAudioTapProcessor(tap);
                     AVMutableAudioMix mix = new AVMutableAudioMix();
@@ -483,6 +521,7 @@ final class IosAudio implements Audio {
             sink = null;
             released = true; playing = false; p.pause();
             if (watcher != null) { AudioFx.unwatch(watcher); watcher = null; }
+            if (tap != null) TAPS.remove(tap.getHandle());
             if (obs != null) { NSNotificationCenter.getDefaultCenter().removeObserver(obs); obs = null; }
         }
     }
