@@ -17,8 +17,12 @@ public final class NsdServiceInfo implements Parcelable {
     public void setServiceType(String s) { mType = s; }
     public InetAddress getHost() { return mHost; }
     public void setHost(InetAddress h) { mHost = h; }
-    public List<InetAddress> getHostAddresses() { return mHost == null ? Collections.<InetAddress>emptyList() : Collections.singletonList(mHost); }
-    public void setHostAddresses(List<InetAddress> l) { mHost = l == null || l.isEmpty() ? null : l.get(0); }
+    private List<InetAddress> mHosts = Collections.emptyList(); private String mHostName;
+    public List<InetAddress> getHostAddresses() { return !mHosts.isEmpty() ? mHosts : mHost == null ? Collections.<InetAddress>emptyList() : Collections.singletonList(mHost); }
+    public void setHostAddresses(List<InetAddress> l) { mHosts = l == null ? Collections.<InetAddress>emptyList() : new ArrayList<InetAddress>(l); mHost = mHosts.isEmpty() ? null : mHosts.get(0); }
+    /** (lab) the host's Bonjour name (printer.local.) */
+    public void lab$hostName(String h) { mHostName = h; }
+    public String getHostname() { return mHostName; }
     public int getPort() { return mPort; }
     public void setPort(int p) { mPort = p; }
     public android.net.Network getNetwork() { return mNetwork; }

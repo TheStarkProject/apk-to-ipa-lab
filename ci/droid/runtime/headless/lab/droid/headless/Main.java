@@ -78,12 +78,26 @@ public final class Main {
                 if (cmd.equals("wait")) { be.run(Long.parseLong(p[1])); res = "ok"; }
                 else if (cmd.equals("waitfor")) { long lim = System.currentTimeMillis() + Long.parseLong(p[1]); String sel = s.substring(s.indexOf(' ', 8) + 1); while (be.find(sel) == null && System.currentTimeMillis() < lim) be.run(100); res = be.find(sel) != null ? "ok" : "gave up after " + p[1] + " ms"; }   // up to that many real ms
                 else if (PERF && cmd.equals("tap")) { long b0 = be.busyNs, t0 = System.nanoTime(); Droid.perfSelfTop(0); HNode n = be.find(s.substring(4)); boolean done = n != null && be.tapAt(n); long tap = System.nanoTime() - t0; be.run(400); res = (done ? "ok" : "FAIL") + " (tap " + tap / 1000000 + " ms, then " + (be.busyNs - b0) / 1000000 + " ms of main-thread work; " + Droid.perfSelfTop(6) + ")"; if (!done) ok = false; }
+                else if (cmd.equals("trytap")) { HNode n = be.find(s.substring(7)); res = n != null && be.tapAt(n) ? "ok" : "not there (fine)"; be.run(400); }   // a dialog that may or may not show
                 else if (cmd.equals("tap") || cmd.equals("long")) { String sel = s.substring(cmd.length() + 1); HNode n = be.find(sel); if (n == null) { res = "FAIL (not found)"; ok = false; } else { HNode ln = n; while (ln != null && ln.onLong == null) ln = ln.up(); boolean done = cmd.equals("long") ? (ln != null && run(ln.onLong)) : be.tapAt(n); res = done ? "ok" : "FAIL (nothing handles a tap there)"; if (!done) ok = false; } be.run(400); }
                 else if (cmd.equals("tapxy")) { boolean done = be.tapXY(at(p[1], be.screenWidth()), at(p[2], be.screenHeight())); res = done ? "ok" : "FAIL (nothing handles a tap there)"; if (!done) ok = false; be.run(400); }
                 else if (cmd.equals("two")) { String[] q = s.split(" "); boolean done = be.twoXY(at(q[1], be.screenWidth()), at(q[2], be.screenHeight()), at(q[3], be.screenWidth()), at(q[4], be.screenHeight()), q.length > 5 ? Long.parseLong(q[5]) : 1500); res = done ? "ok" : "FAIL (nothing handles a touch there)"; if (!done) ok = false; be.run(300); }
                 else if (cmd.equals("swipe")) { String[] q = s.split(" "); boolean done = be.swipeXY(at(q[1], be.screenWidth()), at(q[2], be.screenHeight()), at(q[3], be.screenWidth()), at(q[4], be.screenHeight()), q.length > 5 ? Long.parseLong(q[5]) : 250); res = done ? "ok" : "FAIL (nothing handles a touch there)"; if (!done) ok = false; be.run(300); }
                 else if (cmd.equals("type")) { HNode n = be.find(p[1]); res = n != null && be.type(n, p.length > 2 ? p[2] : "") ? "ok" : "FAIL"; if (!res.equals("ok")) ok = false; be.run(200); }
                 else if (cmd.equals("keys")) { res = keys(be, s.length() > 5 ? s.substring(5) : ""); if (!res.startsWith("ok")) ok = false; be.run(300); }
+                else if (cmd.equals("notifytap") || cmd.equals("notifyswipe")) { res = HeadlessNotes.tap(s.substring(cmd.length() + 1), cmd.equals("notifyswipe")); if (!res.equals("ok")) ok = false; be.run(600); }
+                else if (cmd.equals("sms")) {   // "sms FROM | BODY": a text from an unknown sender, as Messages asks the app's spam filter
+                    String[] fb = s.substring(4).split("\\|", 2); final String[] v = { "no answer" };
+                    lab.droid.SmsFilter.verdict(fb[0].trim(), fb.length > 1 ? fb[1].trim() : "", new lab.droid.Features.Done<Integer>() { public void done(Integer r) { v[0] = r == lab.droid.SmsFilter.JUNK ? "junk" : "allowed"; } });
+                    be.run(1500); res = v[0]; lab.droid.Droid.log("headless: spam filter: " + v[0] + " for " + fb[0].trim());
+                }
+                else if (cmd.equals("pad")) {   // "pad connect", "pad A" (press and let go), "pad stick X Y": a game controller
+                    if (p[1].equals("connect")) lab.droid.Gamepads.connected(10, "Xbox Wireless Controller", 1, true);
+                    else if (p[1].equals("stick")) { String[] q = s.trim().split("\\s+"); float[] ax = new float[48]; ax[0] = Float.parseFloat(q[2]); ax[1] = Float.parseFloat(q[3]); lab.droid.Gamepads.axes(10, ax); }
+                    else { int code = p[1].equals("A") ? 96 : p[1].equals("B") ? 97 : p[1].equals("X") ? 99 : 100; lab.droid.Gamepads.button(10, code, true); be.run(80); lab.droid.Gamepads.button(10, code, false); }
+                    be.run(300); res = "ok";
+                }
+                else if (cmd.equals("tile")) { res = lab.droid.Tiles.link("lab://lab-tile?n=" + p[1]) ? "ok" : "FAIL"; be.run(800); }   // a Control Center control tapped
                 else if (cmd.equals("push")) { res = HeadlessExtras.testPush(s.substring(5)) ? "ok" : "FAIL (the app never registered for push)"; if (!res.equals("ok")) ok = false; be.run(400); }
                 else if (cmd.equals("back")) { be.back(); be.run(400); res = "ok"; }
                 else if (cmd.equals("rotate")) { be.setOrientation(p[1]); Droid.requestLayout(); be.run(200); res = "ok"; }

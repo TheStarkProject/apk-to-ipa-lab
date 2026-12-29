@@ -309,7 +309,8 @@ public class Window {
     public void addFlags(int flags) { setFlags(flags, flags); }
     public void clearFlags(int flags) { setFlags(0, flags); }
     public void addPrivateFlags(int f) {}
-    void lab$applyAttrs() {}
+    void lab$applyAttrs() { if (mAttrs.screenBrightness != lab$brightness) { lab$brightness = mAttrs.screenBrightness; lab.droid.Features.brightness(lab$brightness); } }
+    private float lab$brightness = -1;
     public void setLayout(int width, int height) { mAttrs.width = width; mAttrs.height = height; lab$applyAttrs(); }
     public void setGravity(int gravity) { mAttrs.gravity = gravity; lab$applyAttrs(); }
     public void setType(int type) { mAttrs.type = type; }
@@ -357,7 +358,7 @@ public class Window {
     public boolean superDispatchTouchEvent(MotionEvent e) { return mDecor.dispatchTouchEvent(e); }
     public boolean superDispatchKeyEvent(KeyEvent e) { return mDecor != null && mDecor.dispatchKeyEvent(e); }
     public boolean superDispatchKeyShortcutEvent(KeyEvent e) { return false; }
-    public boolean superDispatchGenericMotionEvent(MotionEvent e) { return false; }
+    public boolean superDispatchGenericMotionEvent(MotionEvent e) { return mDecor != null && mDecor.dispatchGenericMotionEvent(e); }
     public boolean superDispatchTrackballEvent(MotionEvent e) { return false; }
     public boolean isFloating() { return false; }
     public boolean isShortcutDispatchEnabled() { return false; }

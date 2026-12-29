@@ -1,0 +1,15 @@
+# Pixel Wheels (F-Droid com.agateau.tinywheels.android, libGDX): a game controller connects and drives the menus.
+wait 5000
+shot 01-launch
+pad connect
+wait 1000
+pad A
+wait 1500
+shot 02-after-A
+pad stick 0 1
+wait 500
+pad stick 0 0
+pad A
+wait 1500
+shot 03-after-down-A
+dump 03-after-down-A

@@ -514,6 +514,7 @@ final class IosAudio implements Audio {
                 sink = (IosAv.ISink) s;
                 if (sink == null) return;
                 if (layer == null) { layer = new AVPlayerLayer(p); layer.setVideoGravity(AVLayerVideoGravity.ResizeAspect); }
+                IosPip.video(layer, null);
                 sink.put(layer);
                 int[] z = videoSize(); if (z != null) sink.setContentSize(z[0], z[1]);
             } });

@@ -56,10 +56,14 @@ public final class Links implements Extensions.IntentHandler {
             return false;
         }
         if (ex() == null) return false;
+        if ((act.equals(Intent.ACTION_INSERT) || act.equals(Intent.ACTION_EDIT) || act.equals("android.intent.action.INSERT_OR_EDIT")) && event(i)) { addEvent(i, requestCode, from); return true; }
         if (act.equals(Intent.ACTION_VIEW) || act.equals("android.intent.action.EDIT")) return view(i, requestCode, from);
         if (act.equals(Intent.ACTION_SEND) || act.equals("android.intent.action.SEND_MULTIPLE")) { share(i); return true; }
         if (act.equals(Intent.ACTION_SENDTO)) { sendTo(i); return true; }
         if (act.equals(Intent.ACTION_DIAL) || act.equals("android.intent.action.CALL")) { open(i.getData() == null ? "tel:" : i.getData().toString()); return true; }
+        if (act.equals(android.app.KeyguardManager.LAB_CONFIRM)) { confirm(i, requestCode, from); return true; }
+        if (act.equals("android.speech.action.RECOGNIZE_SPEECH") || act.equals("android.speech.action.WEB_SEARCH")) { dictate(i, requestCode, from, act.endsWith("WEB_SEARCH")); return true; }
+        if (act.equals(Intent.ACTION_PICK) && contacts(i)) { pickContact(i, requestCode, from); return true; }
         if (act.equals(Intent.ACTION_GET_CONTENT) || act.equals(Intent.ACTION_OPEN_DOCUMENT) || act.equals(Intent.ACTION_PICK)
                 || act.equals("android.provider.action.PICK_IMAGES")) { pick(i, requestCode, from); return true; }
         if (act.equals("android.media.action.IMAGE_CAPTURE") || act.equals("android.media.action.VIDEO_CAPTURE")
@@ -98,8 +102,8 @@ public final class Links implements Extensions.IntentHandler {
             String q = u.getQueryParameter("q"); if (q == null) q = u.getSchemeSpecificPart().replaceFirst("^q=", "");
             open("https://maps.apple.com/?daddr=" + enc(q)); return true;
         }
-        if (scheme.equals("tel") || scheme.equals("mailto") || scheme.equals("sms") || scheme.equals("facetime")) { open(s); return true; }
-        if (scheme.equals("smsto") || scheme.equals("mms") || scheme.equals("mmsto")) { open("sms:" + u.getSchemeSpecificPart()); return true; }
+        if (scheme.equals("tel") || scheme.equals("mailto") || scheme.equals("facetime")) { open(s); return true; }
+        if (scheme.equals("smsto") || scheme.equals("mms") || scheme.equals("mmsto") || scheme.equals("sms")) { sms(s, i); return true; }
         if (scheme.equals("file") || scheme.equals("content")) {   // "open with": hand the file to another app
             File f = toFile(u, i.getType()); if (f == null) return false;
             ex().share(null, null, Collections.singletonList(f)); return true;
@@ -162,12 +166,70 @@ public final class Links implements Extensions.IntentHandler {
             CharSequence body = i.getCharSequenceExtra(Intent.EXTRA_TEXT); if (body != null) b.append(sep).append("body=").append(enc(body.toString()));
             open(b.toString()); return;
         }
-        if (s.startsWith("smsto:") || s.startsWith("sms:")) {
-            String n = s.substring(s.indexOf(':') + 1);
-            String body = i.getStringExtra("sms_body");
-            open("sms:" + n + (body != null ? "&body=" + enc(body) : "")); return;
-        }
+        if (s.startsWith("smsto:") || s.startsWith("sms:") || s.startsWith("mmsto:") || s.startsWith("mms:")) { sms(s, i); return; }
         open(s);
+    }
+
+    // ---- unlocking, dictation, contacts and calendar (lab.droid.Features) ----
+    static void confirm(Intent i, final int req, final Activity from) {
+        String t = i.getStringExtra("title"), d = i.getStringExtra("description");
+        String reason = t != null && d != null ? t + ". " + d : t != null ? t : d != null ? d : "Confirm it's you";
+        Features.platform.unlock(reason, null, true, new Features.Done<Object[]>() { public void done(Object[] r) {
+            result(from, req, (Integer) r[0] == 0 ? Activity.RESULT_OK : Activity.RESULT_CANCELED, null);
+        }});
+    }
+    static void dictate(final Intent i, final int req, final Activity from, final boolean search) {
+        String lang = i.getStringExtra("android.speech.extra.LANGUAGE"), prompt = i.getStringExtra("android.speech.extra.PROMPT");
+        final int max = i.getIntExtra("android.speech.extra.MAX_RESULTS", 5);
+        Features.platform.dictate(lang, prompt, new Features.Done<String[]>() { public void done(String[] texts) {
+            if (texts == null || texts.length == 0) { result(from, req, Activity.RESULT_CANCELED, null); return; }
+            if (search && req < 0) { open("https://www.google.com/search?q=" + enc(texts[0])); return; }
+            ArrayList<String> list = new ArrayList<String>(); float[] conf = new float[Math.min(max, texts.length)];
+            for (int k = 0; k < conf.length; k++) { list.add(texts[k]); conf[k] = k == 0 ? 0.9f : 0.5f; }
+            Intent r = new Intent(); r.putStringArrayListExtra("android.speech.extra.RESULTS", list); r.putExtra("android.speech.extra.CONFIDENCE_SCORES", conf);
+            result(from, req, Activity.RESULT_OK, r);
+        }});
+    }
+    static boolean contacts(Intent i) {
+        String t = i.getType(), d = i.getData() == null ? "" : i.getData().toString();
+        return d.contains("com.android.contacts") || d.startsWith("content://contacts") || t != null && (t.contains("/contact") || t.contains("phone_v2") || t.contains("email_v2") || t.contains("postal-address") || t.contains("/person"));
+    }
+    static void pickContact(Intent i, final int req, final Activity from) {
+        String t = i.getType(), d = i.getData() == null ? "" : i.getData().toString();
+        final String want = (t != null && t.contains("phone")) || d.contains("phones") ? "phone" : (t != null && t.contains("email")) || d.contains("emails") ? "email"
+            : (t != null && t.contains("postal")) || d.contains("postals") ? "postal" : "contact";
+        Features.platform.pickContact(want, new Features.Done<List<String[]>>() { public void done(List<String[]> rows) {
+            if (rows == null || rows.isEmpty()) { result(from, req, Activity.RESULT_CANCELED, null); return; }
+            Intent r = new Intent(); r.setData(ContactsProvider.get().picked(rows, want)); r.addFlags(1);
+            result(from, req, Activity.RESULT_OK, r);
+        }});
+    }
+    static boolean event(Intent i) {
+        String t = i.getType(), d = i.getData() == null ? "" : i.getData().toString();
+        return d.startsWith("content://com.android.calendar/events") || t != null && t.endsWith("/event");
+    }
+    static void addEvent(Intent i, final int req, final Activity from) {
+        long b = i.getLongExtra("beginTime", -1), e = i.getLongExtra("endTime", -1);
+        if (b < 0) { b = (System.currentTimeMillis() / 3600000 + 1) * 3600000; }
+        if (e < b) e = b + 3600000;
+        boolean all = i.getBooleanExtra("allDay", false);
+        Features.platform.addEvent(i.getStringExtra("title"), b, e, all, i.getStringExtra("eventLocation"), i.getStringExtra("description"), new Features.Done<Boolean>() { public void done(Boolean ok) {
+            result(from, req, ok != null && ok ? Activity.RESULT_OK : Activity.RESULT_CANCELED, null);
+        }});
+    }
+
+    /** a text to write: the Messages compose sheet inside the app (Messages itself where there is no sheet) */
+    static void sms(final String s, Intent i) {
+        String n = s.substring(s.indexOf(':') + 1); int q = n.indexOf('?'); String query = q >= 0 ? n.substring(q + 1) : ""; if (q >= 0) n = n.substring(0, q);
+        n = Uri.decode(n);
+        String body = i == null ? null : i.getStringExtra("sms_body");
+        if (body == null && i != null && i.getCharSequenceExtra(Intent.EXTRA_TEXT) != null) body = i.getCharSequenceExtra(Intent.EXTRA_TEXT).toString();
+        if (body == null && query.startsWith("body=")) body = Uri.decode(query.substring(5));
+        final String fb = body, fn = n;
+        final String[] to = n.isEmpty() ? new String[0] : n.split("[,;]");
+        Features.platform.composeSms(to, body, new Features.Done<Integer>() { public void done(Integer r) {
+            if (r != null && r < 0) open("sms:" + fn + (fb != null ? "&body=" + enc(fb) : ""));
+        }});
     }
 
     // ---- pickers and camera (results come back through onActivityResult, as on Android) ----
@@ -180,7 +242,6 @@ public final class Links implements Extensions.IntentHandler {
         boolean videos = type != null && type.startsWith("video/") || d.contains("video/media") || i.getAction().equals("android.provider.action.PICK_IMAGES") && (type == null || type.startsWith("video/") || type.equals("*/*"));
         if (mimes != null) for (String m : mimes) { if (m.startsWith("image/")) images = true; else if (m.startsWith("video/")) videos = true; }
         boolean onlyMedia = (images || videos) && (mimes == null || allMedia(mimes)) && (type == null || type.startsWith("image/") || type.startsWith("video/") || type.equals("*/*") && mimes != null);
-        if (d.contains("contacts")) { Droid.missing("pick a contact"); toast("Picking contacts isn't supported yet"); result(from, req, Activity.RESULT_CANCELED, null); return; }
         Extras.Done<List<File>> done = new Extras.Done<List<File>>() { public void done(List<File> fs) {
             if (fs == null || fs.isEmpty()) { result(from, req, Activity.RESULT_CANCELED, null); return; }
             Intent r = new Intent(); r.setData(Uri.fromFile(fs.get(0)));

@@ -1,0 +1,29 @@
+name: droid-featcheck
+# iPhone's own features in the Android-lite runtime (notification taps, buttons and replies, haptics, alarms, jobs and
+# WorkManager, Face ID, texting, contacts, calendar, speech, brightness, printing), tested with ci/droid/featcheck: an
+# ordinary app built by Gradle with the AndroidX libraries real apps use. route-droid builds it (apk: featcheck), runs
+# it on the Linux test bench with ci/droid/steps/FeatCheck.txt, then in the iPhone Simulator with ci/sim/steps/FeatCheck.txt.
+on:
+  workflow_dispatch:
+    inputs:
+      ios: { default: "true", description: "also build for iPhone and run it in the Simulator" }
+  push:
+    branches: [droid-features]
+    paths: [".github/workflows/droid-featcheck.yml", "ci/droid/**", "ci/sim/steps/FeatCheck.txt"]
+permissions:
+  contents: write
+  actions: write   # route-droid can start its Simulator check as a run of its own
+concurrency:
+  group: droid-featcheck-${{ github.event_name }}   # a push keeps a Simulator run that waits for a Mac
+  cancel-in-progress: true
+jobs:
+  route:
+    uses: ./.github/workflows/route-droid.yml
+    with:
+      apk: featcheck
+      name: FeatCheck
+      ios: ${{ inputs.ios || 'true' }}
+      wait: "40"
+      mac: arm
+      tag: FeatCheck-droid-featcheck-${{ github.run_number }}
+    secrets: inherit
