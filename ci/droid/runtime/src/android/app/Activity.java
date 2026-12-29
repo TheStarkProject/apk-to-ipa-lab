@@ -19,7 +19,10 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
 
     private Application mApplication;
     private Intent mIntent;
-    private Activity mCaller;
+    // the screen that started this one, until either closes: kept longer, every screen held the one before it, back to
+    // the first (AntennaPod on iPhone, Dec 29: 14 closed screens and 7,800 pictures still in memory after 40 minutes)
+    private Activity mCaller; private String mCallerClass;
+    public final void lab$dropCaller() { mCaller = null; }
     private int mRequestCode = -1, mResultCode = RESULT_CANCELED, mOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private Intent mResultData;
     private Window mWindow;
@@ -37,7 +40,7 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     // ---- runtime entry points ----
     public final void attach(Application app, Intent intent, Activity caller, int requestCode) {
         attachBaseContext(app);
-        mApplication = app; mIntent = intent; mCaller = caller; mRequestCode = requestCode;
+        mApplication = app; mIntent = intent; mCaller = caller; mRequestCode = requestCode; mCallerClass = caller == null ? null : caller.getClass().getName();
         Map<String, Object> info = lab$info();
         String theme = Res.str(info.get("theme")); if (theme == null) theme = Res.str(Droid.res.manifest.get("theme"));
         if (theme != null) { int id = Droid.res.refId(theme); if (id != 0) setTheme(id); }
@@ -94,11 +97,11 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
         return false;
     }
     /** the activity being created, for SurfaceView: its surface waits for the same threads as the focus does */
-    private static volatile Activity sCreating;
-    public static boolean lab$threadsSettling() { Activity a = sCreating; try { return a != null && !a.mFocused && a.lab$settling(); } catch (Throwable t) { return false; } }
+    private static volatile java.lang.ref.WeakReference<Activity> sCreating;   // weak: a closed screen goes
+    public static boolean lab$threadsSettling() { java.lang.ref.WeakReference<Activity> w = sCreating; Activity a = w == null ? null : w.get(); try { return a != null && !a.mFocused && a.lab$settling(); } catch (Throwable t) { return false; } }
     public final void performCreate() {
         try { mThreadsBefore = lab$threads(); } catch (Throwable t) { mThreadsBefore = null; }
-        sCreating = this;
+        sCreating = new java.lang.ref.WeakReference<Activity>(this);
         Bundle saved = sRecreateState.remove(mIntent);
         for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityPreCreated(this, saved);
         onCreate(saved);
@@ -275,8 +278,8 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     public String getLocalClassName() { String c = getClass().getName(), p = getPackageName(); return c.startsWith(p + ".") ? c.substring(p.length() + 1) : c; }
     /** who started this screen: on iPhone nothing outside the app does, so there is no referrer */
     public android.net.Uri getReferrer() { return null; }
-    public String getCallingPackage() { return mCaller == null ? null : getPackageName(); }
-    public ComponentName getCallingActivity() { return mCaller == null ? null : mCaller.getComponentName(); }
+    public String getCallingPackage() { return mCallerClass == null ? null : getPackageName(); }
+    public ComponentName getCallingActivity() { return mCallerClass == null ? null : new ComponentName(getPackageName(), mCallerClass); }
     /** as Android: the task's root is its first activity that isn't finishing (a screen that starts the next and then
      *  finishes leaves the new one as root: Session's landing screen checks this) */
     public boolean isTaskRoot() { for (Activity a : new java.util.ArrayList<Activity>(Droid.stack)) if (!a.isFinishing()) return a == this; return false; }

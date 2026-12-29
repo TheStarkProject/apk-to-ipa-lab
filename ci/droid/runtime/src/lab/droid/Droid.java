@@ -370,7 +370,8 @@ public final class Droid {
         stack.remove(idx);
         guard("destroy", new Runnable() { public void run() { a.performDestroy(); } });
         Leaks.finished(a);
-        if (!wasTop) return;
+        for (Activity o : stack) if (o.caller() == a) o.lab$dropCaller();   // a result can't go to a closed screen
+        if (!wasTop) { a.lab$dropCaller(); return; }
         final Activity under = top();
         if (under == null && onLastClosed != null) { onLastClosed.run(); return; }   // a share sheet: its activity closing ends the share
         if (under == null) {   // iPhone apps don't quit: start again from the launcher
@@ -384,7 +385,9 @@ public final class Droid {
             launch(i, -1, null); return;
         }
         if (pendingLaunches == 0) show(under);
-        if (a.requestCode() >= 0 && a.caller() == under)
+        final boolean toUnder = a.requestCode() >= 0 && a.caller() == under;
+        a.lab$dropCaller();
+        if (toUnder)
             guard("onActivityResult", new Runnable() { public void run() { under.deliverResult(a.requestCode(), a.resultCode(), a.resultData()); } });
         if (pendingLaunches == 0) guard("resume", new Runnable() { public void run() { under.performResume(); } });
     }
