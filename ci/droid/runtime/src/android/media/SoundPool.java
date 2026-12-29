@@ -64,7 +64,7 @@ public class SoundPool {
         final int id = mNextSound++;
         final Sound s = new Sound(); s.path = f.getAbsolutePath();
         mSounds.put(id, s);
-        final Audio.Player p = Droid.be.audio().openPlayer(s.path);
+        final Audio.Player p = lab.droid.Ogg.player(Droid.be.audio(), s.path);
         p.prepare(new Runnable() { public void run() {
             synchronized (SoundPool.this) { if (mReleased || mSounds.get(id) != s) { p.release(); return; } s.loaded = true; s.idle = p; }
             notifyLoad(id, 0);
@@ -91,7 +91,7 @@ public class SoundPool {
         if (s == null || !s.loaded || mReleased) return 0;
         while (mStreams.size() >= mMax) end(mStreams.get(0));
         Audio.Player p = s.idle; s.idle = null;
-        if (p == null) p = Droid.be.audio().openPlayer(s.path);   // plays as soon as it has loaded
+        if (p == null) p = lab.droid.Ogg.player(Droid.be.audio(), s.path);   // plays as soon as it has loaded
         else p.seek(0);
         final Stream st = new Stream(mNextStream++, soundId, p);
         mStreams.add(st);

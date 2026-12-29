@@ -331,7 +331,12 @@ public class MainActivity extends Activity {
             final android.media.SoundPool sp = new android.media.SoundPool.Builder().setMaxStreams(2)
                 .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).build()).build();
             cleanup.add(new Runnable() { public void run() { sp.release(); } });
+            final int[] ogg = { -1 };
             sp.setOnLoadCompleteListener(new android.media.SoundPool.OnLoadCompleteListener() { public void onLoadComplete(android.media.SoundPool p, int id, int status) {
+                if (id == ogg[0]) {   // an Ogg Vorbis effect, as games ship them (iPhone's players can't read Ogg themselves)
+                    say("soundpool: ogg loaded in " + (SystemClock.uptimeMillis() - t0) + " ms, status " + status + ", plays " + (status == 0 && p.play(id, 1f, 1f, 1, 0, 1f) != 0));
+                    return;
+                }
                 say("soundpool: loaded in " + (SystemClock.uptimeMillis() - t0) + " ms, status " + status);
                 if (status != 0) return;
                 long t1 = SystemClock.uptimeMillis();
@@ -340,6 +345,7 @@ public class MainActivity extends Activity {
                 say("soundpool: two plays started in " + (SystemClock.uptimeMillis() - t1) + " ms, streams " + (a != 0) + " " + (b != 0));
             }});
             sp.load(this, R.raw.clip, 1);
+            ogg[0] = sp.load(this, R.raw.beep, 1);
         } catch (Throwable t) { say("soundpool crashed: " + t); }
         next(new Runnable() { public void run() { audioFx(); } }, 2500);
     }
