@@ -324,13 +324,13 @@ public class MainActivity extends Activity {
         next(new Runnable() { public void run() { soundPool(); } }, 7500);
     }
 
-    /** the same Ogg file through MediaPlayer, the way games play their music: decoded while it plays */
+    /** an Ogg tune through MediaPlayer, the way games play their music: decoded while it plays (a file of its own: SoundPool has already turned beep.ogg into a WAV) */
     private void oggMusic() {
         try {
             final long t0 = SystemClock.uptimeMillis();
             final android.media.MediaPlayer m = new android.media.MediaPlayer();
             cleanup.add(new Runnable() { public void run() { m.release(); } });
-            android.content.res.AssetFileDescriptor fd = getResources().openRawResourceFd(R.raw.beep);
+            android.content.res.AssetFileDescriptor fd = getResources().openRawResourceFd(R.raw.tune);
             m.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
             m.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() { public void onCompletion(android.media.MediaPlayer mp) {
                 say("mediaplayer: ogg played to the end " + (SystemClock.uptimeMillis() - t0) + " ms after start, duration " + mp.getDuration() + " ms");
