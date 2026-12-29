@@ -16,4 +16,8 @@ shot page-3
 tap 88% 95%
 wait 8
 shot home
+# the VPN can take a few minutes to come up on a slow Simulator (its block lists download first)
+wait 150
+shot later
+memory in-app
 vpnlog
