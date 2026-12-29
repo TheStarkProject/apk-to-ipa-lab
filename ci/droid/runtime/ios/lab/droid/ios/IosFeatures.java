@@ -354,13 +354,13 @@ final class IosFeatures extends Features.Platform {
 
     // ---- print ----
     @Override public void print(final String jobName, final File file, final Features.Done<Boolean> done) {
-        main(new Runnable() { public void run() {
+        main(new Runnable() { public void run() { x.whenFree(new Runnable() { public void run() {
             if (!UIPrintInteractionController.isPrintingAvailable()) { done.done(false); return; }
             UIPrintInteractionController pc = UIPrintInteractionController.getSharedPrintController();
             UIPrintInfo info = new UIPrintInfo(new NSDictionary<NSString, NSObject>()); info.setJobName(jobName == null ? "Document" : jobName); info.setOutputType(UIPrintInfoOutputType.General);
             pc.setPrintInfo(info); pc.setPrintingItem(new NSURL(file));
             pc.present(true, new VoidBlock3<UIPrintInteractionController, Boolean, NSError>() { public void invoke(UIPrintInteractionController c, final Boolean ok, NSError e) { main(new Runnable() { public void run() { done.done(ok); } }); } });
-        }});
+        }}); }});
     }
     @Override public boolean alarmClock(long wallMs, String title) { return IosAlarm.set(wallMs, title); }
 }
