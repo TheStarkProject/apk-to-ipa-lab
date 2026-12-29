@@ -27,66 +27,88 @@ final class IWeb implements NWeb {
         this.be = be;
         WKWebViewConfiguration cfg = new WKWebViewConfiguration();
         ucc = new WKUserContentController();
-        ucc.addScriptMessageHandler(new WKScriptMessageHandlerAdapter() {
-            @Override public void didReceiveScriptMessage(WKUserContentController c, WKScriptMessage m) {
-                if (sink == null || m.getBody() == null) return;
-                try {
-                    org.json.JSONObject o = new org.json.JSONObject(m.getBody().toString());
-                    sink.console(o.optInt("l"), o.optString("m"));
-                } catch (Throwable t) { Droid.log("web console: " + m.getBody()); }
-            }
-        }, "lab");
+        final java.lang.ref.WeakReference<IWeb> me = new java.lang.ref.WeakReference<IWeb>(this);   // (see Nav and Ui below)
+        ucc.addScriptMessageHandler(new Console(me), "lab");
         // console.log and friends reach the app's WebChromeClient (or the log), as on Android
         ucc.addUserScript(new WKUserScript("(function(){var L={log:0,info:0,warn:1,error:2,debug:3};Object.keys(L).forEach(function(k){var f=console[k];console[k]=function(){try{window.webkit.messageHandlers.lab.postMessage(JSON.stringify({l:L[k],m:Array.prototype.map.call(arguments,function(x){try{return typeof x==='object'?JSON.stringify(x):String(x);}catch(e){return String(x);}}).join(' ')}));}catch(e){}if(f)f.apply(console,arguments);};});})();", WKUserScriptInjectionTime.AtDocumentStart, false));
         cfg.setUserContentController(ucc);
         web = new WKWebView(host.getBounds(), cfg);
         web.setAutoresizingMask(UIViewAutoresizing.with(UIViewAutoresizing.FlexibleWidth, UIViewAutoresizing.FlexibleHeight));
         web.setAllowsLinkPreview(false);
-        web.setNavigationDelegate(new WKNavigationDelegateAdapter() {
-            @Override public void decidePolicyForNavigationAction(WKWebView w, WKNavigationAction a, VoidBlock1<WKNavigationActionPolicy> decide) {
-                NSURL u = a.getRequest() == null ? null : a.getRequest().getURL();
-                String url = u == null ? "" : u.getAbsoluteString(), scheme = u == null || u.getScheme() == null ? "" : u.getScheme().toLowerCase();
-                boolean mine = appLoad; appLoad = false;
-                boolean web = scheme.equals("http") || scheme.equals("https") || scheme.equals("file") || scheme.equals("about") || scheme.equals("data") || scheme.equals("blob");
-                if (!mine && sink != null && sink.override(url, a.getNavigationType() == WKNavigationType.LinkActivated)) { decide.invoke(WKNavigationActionPolicy.Cancel); return; }
-                // mailto:, tel:, market: and the like leave the page, as Android's WebView would hand them to the system
-                if (!web) { be.openUrl(url); decide.invoke(WKNavigationActionPolicy.Cancel); return; }
-                decide.invoke(WKNavigationActionPolicy.Allow);
-            }
-            @Override public void didStartProvisionalNavigation(WKWebView w, WKNavigation n) { progress = 10; if (sink != null) { sink.started(url()); sink.progress(10); } }
-            @Override public void didFinishNavigation(WKWebView w, WKNavigation n) {
-                progress = 100;
-                if (sink != null) { sink.progress(100); String t = w.getTitle(); if (t != null && t.length() > 0) sink.title(t); sink.finished(url()); }
-            }
-            @Override public void didFailProvisionalNavigation(WKWebView w, WKNavigation n, NSError e) { fail(e); }
-            @Override public void didFailNavigation(WKWebView w, WKNavigation n, NSError e) { fail(e); }
-        });
-        web.setUIDelegate(new WKUIDelegateAdapter() {
-            @Override public void runJavaScriptAlertPanel(WKWebView w, String msg, WKFrameInfo f, final Runnable done) {
-                if (sink != null && sink.dialog(0, url(), msg, null, new Answer() { public void answer(boolean ok, String t) { done.run(); } })) return;
-                ask(msg, false, null, new Answer() { public void answer(boolean ok, String t) { done.run(); } });
-            }
-            @Override public void runJavaScriptConfirmPanel(WKWebView w, String msg, WKFrameInfo f, final VoidBooleanBlock done) {
-                Answer a = new Answer() { public void answer(boolean ok, String t) { done.invoke(ok); } };
-                if (sink != null && sink.dialog(1, url(), msg, null, a)) return;
-                ask(msg, true, null, a);
-            }
-            @Override public void runJavaScriptTextInputPanel(WKWebView w, String msg, String def, WKFrameInfo f, final VoidBlock1<NSString> done) {
-                if (msg != null && msg.startsWith(BRIDGE)) {
-                    String r = null;
-                    try {
-                        org.json.JSONObject o = new org.json.JSONObject(msg.substring(BRIDGE.length()));
-                        if (sink != null) r = sink.bridge(o.optString("o"), o.optString("m"), o.optJSONArray("a") == null ? "[]" : o.optJSONArray("a").toString());
-                    } catch (Throwable t) { Droid.report("JavaScript interface call", t); }
-                    done.invoke(r == null ? null : new NSString(r));
-                    return;
-                }
-                Answer a = new Answer() { public void answer(boolean ok, String t) { done.invoke(ok ? new NSString(t == null ? "" : t) : null); } };
-                if (sink != null && sink.dialog(2, url(), msg, def, a)) return;
-                ask(msg, true, def == null ? "" : def, a);
-            }
-        });
+        web.setNavigationDelegate(new Nav(me));
+        web.setUIDelegate(new Ui(me));
         host.addSubview(web);
+    }
+
+    // WebKit keeps its delegates and the page's message handler for as long as the web view lives, and MobiVM keeps their
+    // Java side with them: holding this IWeb (and through it the Android WebView and its screen) kept every closed screen
+    // with a web view in memory (Dec 29). So they reach it through a weak reference and do nothing once it has gone.
+    private void scriptMessage(WKScriptMessage m) {
+        if (sink == null || m.getBody() == null) return;
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(m.getBody().toString());
+            sink.console(o.optInt("l"), o.optString("m"));
+        } catch (Throwable t) { Droid.log("web console: " + m.getBody()); }
+    }
+    private void navDecide(WKWebView w, WKNavigationAction a, VoidBlock1<WKNavigationActionPolicy> decide) {
+        NSURL u = a.getRequest() == null ? null : a.getRequest().getURL();
+        String url = u == null ? "" : u.getAbsoluteString(), scheme = u == null || u.getScheme() == null ? "" : u.getScheme().toLowerCase();
+        boolean mine = appLoad; appLoad = false;
+        boolean web = scheme.equals("http") || scheme.equals("https") || scheme.equals("file") || scheme.equals("about") || scheme.equals("data") || scheme.equals("blob");
+        if (!mine && sink != null && sink.override(url, a.getNavigationType() == WKNavigationType.LinkActivated)) { decide.invoke(WKNavigationActionPolicy.Cancel); return; }
+        // mailto:, tel:, market: and the like leave the page, as Android's WebView would hand them to the system
+        if (!web) { be.openUrl(url); decide.invoke(WKNavigationActionPolicy.Cancel); return; }
+        decide.invoke(WKNavigationActionPolicy.Allow);
+    }
+    private void navStarted() { progress = 10; if (sink != null) { sink.started(url()); sink.progress(10); } }
+    private void navFinished(WKWebView w) {
+        progress = 100;
+        if (sink != null) { sink.progress(100); String t = w.getTitle(); if (t != null && t.length() > 0) sink.title(t); sink.finished(url()); }
+    }
+    private void alert(String msg, final Runnable done) {
+        if (sink != null && sink.dialog(0, url(), msg, null, new Answer() { public void answer(boolean ok, String t) { done.run(); } })) return;
+        ask(msg, false, null, new Answer() { public void answer(boolean ok, String t) { done.run(); } });
+    }
+    private void confirm(String msg, final VoidBooleanBlock done) {
+        Answer a = new Answer() { public void answer(boolean ok, String t) { done.invoke(ok); } };
+        if (sink != null && sink.dialog(1, url(), msg, null, a)) return;
+        ask(msg, true, null, a);
+    }
+    private void prompt(String msg, String def, final VoidBlock1<NSString> done) {
+        if (msg != null && msg.startsWith(BRIDGE)) {
+            String r = null;
+            try {
+                org.json.JSONObject o = new org.json.JSONObject(msg.substring(BRIDGE.length()));
+                if (sink != null) r = sink.bridge(o.optString("o"), o.optString("m"), o.optJSONArray("a") == null ? "[]" : o.optJSONArray("a").toString());
+            } catch (Throwable t) { Droid.report("JavaScript interface call", t); }
+            done.invoke(r == null ? null : new NSString(r));
+            return;
+        }
+        Answer a = new Answer() { public void answer(boolean ok, String t) { done.invoke(ok ? new NSString(t == null ? "" : t) : null); } };
+        if (sink != null && sink.dialog(2, url(), msg, def, a)) return;
+        ask(msg, true, def == null ? "" : def, a);
+    }
+    // (static classes: an anonymous one would hold this IWeb all the same)
+    static final class Console extends WKScriptMessageHandlerAdapter {
+        private final java.lang.ref.WeakReference<IWeb> me;
+        Console(java.lang.ref.WeakReference<IWeb> me) { this.me = me; }
+        @Override public void didReceiveScriptMessage(WKUserContentController c, WKScriptMessage m) { IWeb w = me.get(); if (w != null) w.scriptMessage(m); }
+    }
+    static final class Nav extends WKNavigationDelegateAdapter {
+        private final java.lang.ref.WeakReference<IWeb> me;
+        Nav(java.lang.ref.WeakReference<IWeb> me) { this.me = me; }
+        @Override public void decidePolicyForNavigationAction(WKWebView w, WKNavigationAction a, VoidBlock1<WKNavigationActionPolicy> decide) { IWeb x = me.get(); if (x == null) { decide.invoke(WKNavigationActionPolicy.Cancel); return; } x.navDecide(w, a, decide); }
+        @Override public void didStartProvisionalNavigation(WKWebView w, WKNavigation n) { IWeb x = me.get(); if (x != null) x.navStarted(); }
+        @Override public void didFinishNavigation(WKWebView w, WKNavigation n) { IWeb x = me.get(); if (x != null) x.navFinished(w); }
+        @Override public void didFailProvisionalNavigation(WKWebView w, WKNavigation n, NSError e) { IWeb x = me.get(); if (x != null) x.fail(e); }
+        @Override public void didFailNavigation(WKWebView w, WKNavigation n, NSError e) { IWeb x = me.get(); if (x != null) x.fail(e); }
+    }
+    static final class Ui extends WKUIDelegateAdapter {
+        private final java.lang.ref.WeakReference<IWeb> me;
+        Ui(java.lang.ref.WeakReference<IWeb> me) { this.me = me; }
+        @Override public void runJavaScriptAlertPanel(WKWebView w, String msg, WKFrameInfo f, final Runnable done) { IWeb x = me.get(); if (x == null) { done.run(); return; } x.alert(msg, done); }
+        @Override public void runJavaScriptConfirmPanel(WKWebView w, String msg, WKFrameInfo f, final VoidBooleanBlock done) { IWeb x = me.get(); if (x == null) { done.invoke(false); return; } x.confirm(msg, done); }
+        @Override public void runJavaScriptTextInputPanel(WKWebView w, String msg, String def, WKFrameInfo f, final VoidBlock1<NSString> done) { IWeb x = me.get(); if (x == null) { done.invoke(null); return; } x.prompt(msg, def, done); }
     }
     private static final String BRIDGE = "lab:bridge:";
 

@@ -410,23 +410,13 @@ final class INode extends Node {
     private void makeField() {
         if (multiline()) {
             area = new UITextView(); area.setBackgroundColor(UIColor.clear()); area.setTextContainerInset(UIEdgeInsets.Zero()); area.getTextContainer().setLineFragmentPadding(0);
-            area.setDelegate(new UITextViewDelegateAdapter() {
-                @Override public void didChange(UITextView tv) { text = tv.getText(); if (onChange != null) onChange.run(); }
-                @Override public void didBeginEditing(UITextView tv) { if (owner != null) owner.lab$nativeFocused(); }
-            });
+            area.setDelegate(new AreaWatch(this));
             view.addSubview(area);
         } else {
             field = new UITextField(); field.setBorderStyle(UITextBorderStyle.None);
-            field.addOnEditingChangedListener(new UIControl.OnEditingChangedListener() {
-                @Override public void onEditingChanged(UIControl c) { text = field.getText(); if (onChange != null) onChange.run(); }
-            });
-            field.setDelegate(new UITextFieldDelegateAdapter() {
-                @Override public void didBeginEditing(UITextField tf) { if (owner != null) owner.lab$nativeFocused(); }
-                @Override public boolean shouldReturn(UITextField tf) {
-                    if (owner instanceof android.widget.TextView) ((android.widget.TextView) owner).lab$editorAction();
-                    tf.resignFirstResponder(); return true;
-                }
-            });
+            FieldWatch fw = new FieldWatch(this);
+            field.addOnEditingChangedListener(fw);
+            field.setDelegate(fw);
             view.addSubview(field);
         }
         styleField();
@@ -685,21 +675,47 @@ final class INode extends Node {
         @Override public void touchesCancelled(NSSet<UITouch> t, UIEvent e) { if (n.wantsTouches()) n.ended(t, true); else super.touchesCancelled(t, e); }
     }
 
+    // UIKit delegates and control targets made in Java are kept by MobiVM for as long as the object they serve lives,
+    // and that object lives as long as they can reach its Java side: a delegate that held its node held the whole screen
+    // for good (every list and scroll view, so every closed screen with one, Dec 29). So they hold the node weakly;
+    // the node itself lives as long as its Android view.
+    static final class ScrollWatch extends UIScrollViewDelegateAdapter {
+        private final java.lang.ref.WeakReference<INode> ref;
+        ScrollWatch(INode n) { ref = new java.lang.ref.WeakReference<INode>(n); }
+        private static void user(UIScrollView s, boolean on) { if (s instanceof Scroll) ((Scroll) s).userScrolling = on; }
+        @Override public void willBeginDragging(UIScrollView s) { user(s, true); INode n = ref.get(); if (n != null) n.be.hideKeyboard(); }
+        @Override public void didEndDecelerating(UIScrollView s) { user(s, false); }
+        @Override public void didEndDragging(UIScrollView s, boolean decelerate) { if (!decelerate) user(s, false); }
+        @Override public void didScroll(UIScrollView s) {
+            INode n = ref.get(); if (n == null) return;
+            float d = n.d(); CGPoint o = s.getContentOffset();
+            n.sx = Math.round((float) o.getX() * d); n.sy = Math.round((float) o.getY() * d);
+            if (n.owner != null) n.owner.lab$nativeScrolled(n.sx, n.sy);
+        }
+    }
+    static final class AreaWatch extends UITextViewDelegateAdapter {
+        private final java.lang.ref.WeakReference<INode> ref;
+        AreaWatch(INode n) { ref = new java.lang.ref.WeakReference<INode>(n); }
+        @Override public void didChange(UITextView tv) { INode n = ref.get(); if (n == null) return; n.text = tv.getText(); if (n.onChange != null) n.onChange.run(); }
+        @Override public void didBeginEditing(UITextView tv) { INode n = ref.get(); if (n != null && n.owner != null) n.owner.lab$nativeFocused(); }
+    }
+    static final class FieldWatch extends UITextFieldDelegateAdapter implements UIControl.OnEditingChangedListener {
+        private final java.lang.ref.WeakReference<INode> ref;
+        FieldWatch(INode n) { ref = new java.lang.ref.WeakReference<INode>(n); }
+        @Override public void onEditingChanged(UIControl c) { INode n = ref.get(); if (n == null) return; n.text = ((UITextField) c).getText(); if (n.onChange != null) n.onChange.run(); }
+        @Override public void didBeginEditing(UITextField tf) { INode n = ref.get(); if (n != null && n.owner != null) n.owner.lab$nativeFocused(); }
+        @Override public boolean shouldReturn(UITextField tf) {
+            INode n = ref.get();
+            if (n != null && n.owner instanceof android.widget.TextView) ((android.widget.TextView) n.owner).lab$editorAction();
+            tf.resignFirstResponder(); return true;
+        }
+    }
     /** ScrollView / HorizontalScrollView: UIKit scrolling, position reported back to the Android view */
     static final class Scroll extends UIScrollView {
         final INode n; boolean userScrolling;
         Scroll(final INode n) {
             super(new CGRect(0, 0, 1, 1)); this.n = n;
-            setDelegate(new UIScrollViewDelegateAdapter() {
-                @Override public void willBeginDragging(UIScrollView s) { userScrolling = true; n.be.hideKeyboard(); }
-                @Override public void didEndDecelerating(UIScrollView s) { userScrolling = false; }
-                @Override public void didEndDragging(UIScrollView s, boolean decelerate) { if (!decelerate) userScrolling = false; }
-                @Override public void didScroll(UIScrollView s) {
-                    float d = n.d(); CGPoint o = s.getContentOffset();
-                    n.sx = Math.round((float) o.getX() * d); n.sy = Math.round((float) o.getY() * d);
-                    if (n.owner != null) n.owner.lab$nativeScrolled(n.sx, n.sy);
-                }
-            });
+            setDelegate(new ScrollWatch(n));
         }
         @Override public boolean touchesShouldCancelInContentView(UIView v) { return true; }
     }

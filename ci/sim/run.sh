@@ -379,7 +379,8 @@ PYREP
         away)   # another app to the front (Settings), as pressing Home or switching apps does: this one goes to the background
           RUN "away (Settings to the front)" xcrun simctl launch "$UDID" com.apple.Preferences;;
         back)   # this app to the front again (no restart: the same process, if iOS kept it)
-          bp=$(pgrep -nx "$EXE"); RUN "back" xcrun simctl launch "$UDID" "$BID"; sleep 1
+          # (asked twice, 2 s apart: once in a while the Simulator answers the first and leaves the other app in front)
+          bp=$(pgrep -nx "$EXE"); RUN "back" xcrun simctl launch "$UDID" "$BID"; sleep 2; timeout 60 xcrun simctl launch "$UDID" "$BID" > /dev/null 2>&1; sleep 1
           np=$(pgrep -nx "$EXE"); if [ -n "$bp" ] && [ "$bp" = "$np" ]; then echo "  back: the same process ($bp), not restarted" >> "$OUT/sim.md"
           else echo "  back: the app was started afresh (pid ${bp:-none} -> ${np:-none})" >> "$OUT/sim.md"; fi;;
         update)   # a newer version of the same app installed over it, as the App Store or a sideloading app does
