@@ -174,7 +174,7 @@ public class MainActivity extends Activity {
             c.drawColor((int) (0xFF000000L | (rounds * 2654435761L & 0xFFFFFF)));
             c.drawText("round " + rounds, 20, 128, pt); bm.recycle();
             // another screen opened (it closes itself)
-            if (rounds % 4 == 0) startActivity(new Intent(MainActivity.this, PageActivity.class).putExtra("round", rounds));
+            if (rounds % 4 == 0) startActivity(new Intent(MainActivity.this, pageKind()).putExtra("round", rounds));
             // a scratch row and file
             if (rounds % 10 == 0) scratch();
             if (rounds % 25 == 0) {
@@ -183,6 +183,13 @@ public class MainActivity extends Activity {
             }
             h.postDelayed(this, 250);
         } });
+    }
+    /** LAB_CHURN=bisect: the screens take turns (rows + timer, plain text, rows) so the leak check shows which kind stays */
+    static Class<?> pageKind() {
+        String m = null; try { m = System.getenv("LAB_CHURN"); } catch (Throwable t) { }
+        if (!"bisect".equals(m)) return PageActivity.class;
+        int k = (rounds / 4) % 3;
+        return k == 0 ? PageActivity.class : k == 1 ? PagePlain.class : PageList.class;
     }
     void scratch() {
         try {
