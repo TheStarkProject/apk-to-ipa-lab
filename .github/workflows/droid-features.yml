@@ -1,0 +1,83 @@
+name: droid-features
+# Which Android features the wide survey's apps (ci/droid/wide/apps.txt) use: quick settings tiles, shortcuts, autofill,
+# background work, biometrics, NFC, Bluetooth and so on, read from each app's manifest and dex (ci/droid/features/scan.py).
+# Ranked to branch r-droid-features, so the iPhone mappings are built most-used first. Only reads the apps; runs nothing.
+on:
+  workflow_dispatch:
+    inputs:
+      only: { default: "", description: "space-separated app names (empty = all of apps.txt)" }
+permissions:
+  contents: write
+concurrency:
+  group: droid-features
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    outputs:
+      chunks: ${{ steps.r.outputs.chunks }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        env: { ONLY: "${{ inputs.only }}" }
+        run: |
+          python3 -I ci/droid/wide/resolve.py ci/droid/wide/apps.txt resolved.json resolve.md $ONLY
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          ok = json.load(open("resolved.json"))["ok"]
+          g = [ok[i:i + 25] for i in range(0, len(ok), 25)]
+          print("chunks=" + json.dumps([{"i": i, "apps": json.dumps(x)} for i, x in enumerate(g)]))
+          PY
+  scan:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        chunk: ${{ fromJSON(needs.resolve.outputs.chunks) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - name: Tools
+        run: |
+          gh release download -R iBotPeaches/Apktool -p 'apktool_*.jar' -O /tmp/apktool.jar --clobber
+          ci/bundle/tools.sh > /dev/null
+      - name: Scan this share of the apps
+        env: { APPS: "${{ matrix.chunk.apps }}" }
+        run: |
+          mkdir -p out
+          echo "$APPS" > /tmp/chunk.json
+          n=$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' /tmp/chunk.json)
+          for i in $(seq 0 $((n - 1))); do
+            eval "$(python3 -c 'import json,shlex,sys; a=json.load(open(sys.argv[1]))[int(sys.argv[2])]; print("NAME=%s URL=%s" % (shlex.quote(a["name"]), shlex.quote(a["url"])))' /tmp/chunk.json $i)"
+            T=/tmp/s/$NAME; rm -rf "$T"; mkdir -p "$T"
+            curl -sSfL --retry 3 --max-time 900 -A "Mozilla/5.0 (X11; Linux x86_64) apk-to-ipa-lab-survey" -o "$T/input" "$URL" || { echo "$NAME: download failed"; continue; }
+            python3 -I ci/bundle/bundle.py "$T/input" "$T/b" > /dev/null 2>&1 && [ -f "$T/b/app.apk" ] || { echo "$NAME: bundle failed"; continue; }
+            timeout 600 java -jar /tmp/apktool.jar d -s -f --no-assets -o "$T/d" "$T/b/app.apk" > /dev/null 2>&1 || { echo "$NAME: decode failed"; continue; }
+            python3 -I ci/droid/features/scan.py "$T/d" "$T/b/app.apk" "$NAME" >> out/features-${{ matrix.chunk.i }}.json || echo "$NAME: scan failed"
+            rm -rf "$T"
+          done
+          wc -l out/*.json
+      - uses: actions/upload-artifact@v4
+        with: { name: "features-${{ matrix.chunk.i }}", path: out, retention-days: 7 }
+  rank:
+    needs: scan
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "features-*", path: /tmp/a }
+      - name: Rank and publish to branch r-droid-features
+        run: |
+          python3 -I ci/droid/features/rank.py /tmp/a > /tmp/features.md
+          cat /tmp/features.md >> "$GITHUB_STEP_SUMMARY"
+          cat /tmp/a/*/*.json > /tmp/apps.json
+          git config user.name lab-bot && git config user.email lab-bot@users.noreply.github.com
+          git checkout --orphan r-droid-features && git rm -rfq . && rm -rf ci
+          cp /tmp/features.md README.md && cp /tmp/apps.json apps.json
+          git add README.md apps.json && git commit -qm "features ${{ github.run_number }}" && git push -f origin r-droid-features

@@ -10,7 +10,7 @@ import org.objectweb.asm.tree.*;
  * the rest of the app's Application.onCreate never ran. A class whose static fields are the library's own (artMethodSize,
  * artMethodBias, methodsOffset, artOffset: R8 keeps them as they are read by name) gets the stand-in's behaviour: no
  * static setup, and each static method answers at once (true for the exemption calls, an empty list, or nothing).
- * Run once on every class by CtorFix.
+ * Classes in the library's package under a shrunk name get the same. Run once on every class by CtorFix.
  */
 public final class BypassFix {
     static final Set<String> MARK = new HashSet<String>(Arrays.asList("artMethodSize", "artMethodBias", "methodsOffset", "artOffset", "artFieldSize", "artFieldBias"));
@@ -24,7 +24,10 @@ public final class BypassFix {
                 return null;
             }
         }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        if (hits[0] < 4) return b;
+        // or any class R8 renamed inside the library's own package (Taskbar's org.lsposed.hiddenapibypass.k, Dec 29)
+        String name = new ClassReader(b).getClassName();
+        boolean ownPkg = name.startsWith("org/lsposed/hiddenapibypass/") && !name.equals("org/lsposed/hiddenapibypass/HiddenApiBypass");
+        if (hits[0] < 4 && !ownPkg) return b;
         ClassNode cn = new ClassNode();
         new ClassReader(b).accept(cn, ClassReader.SKIP_FRAMES);
         for (MethodNode m : cn.methods) {
@@ -34,6 +37,20 @@ public final class BypassFix {
             InsnList l = new InsnList();
             Type r = Type.getReturnType(m.desc);
             int stack = 2;
+            if (clinit) {
+                // its collections still start empty: app code reads them directly (SecondScreen adds to
+                // org.lsposed.hiddenapibypass.i.f, a HashSet of exempted names, Dec 29)
+                for (FieldNode f : cn.fields) {
+                    if ((f.access & Opcodes.ACC_STATIC) == 0) continue;
+                    String impl = f.desc.equals("Ljava/util/Set;") || f.desc.equals("Ljava/util/HashSet;") ? "java/util/HashSet"
+                        : f.desc.equals("Ljava/util/List;") || f.desc.equals("Ljava/util/ArrayList;") || f.desc.equals("Ljava/util/Collection;") ? "java/util/ArrayList"
+                        : f.desc.equals("Ljava/util/Map;") || f.desc.equals("Ljava/util/HashMap;") ? "java/util/HashMap" : null;
+                    if (impl == null) continue;
+                    l.add(new TypeInsnNode(Opcodes.NEW, impl)); l.add(new InsnNode(Opcodes.DUP));
+                    l.add(new MethodInsnNode(Opcodes.INVOKESPECIAL, impl, "<init>", "()V", false));
+                    l.add(new FieldInsnNode(Opcodes.PUTSTATIC, cn.name, f.name, f.desc));
+                }
+            }
             switch (clinit ? Type.VOID : r.getSort()) {
                 case Type.VOID: l.add(new InsnNode(Opcodes.RETURN)); break;
                 case Type.BOOLEAN: l.add(new InsnNode(Opcodes.ICONST_1)); l.add(new InsnNode(Opcodes.IRETURN)); break;
