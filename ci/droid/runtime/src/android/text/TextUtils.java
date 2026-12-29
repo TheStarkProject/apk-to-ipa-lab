@@ -91,7 +91,7 @@ public class TextUtils {
         } }
         return mode;
     }
-    public static int getLayoutDirectionFromLocale(Locale l) { return 0; }
+    public static int getLayoutDirectionFromLocale(Locale l) { return l != null && lab.droid.Droid.rtlLanguage(l.getLanguage()) ? 1 : 0; }
     public static String listEllipsize(android.content.Context c, List<CharSequence> elements, String sep, TextPaint p, float avail, int more) { return join(sep, elements); }
     public static CharSequence makeSafeForPresentation(String s, int maxChars, float ellipsizeDip, int flags) { return s; }
     public static boolean nullIfEmpty(String s) { return isEmpty(s); }

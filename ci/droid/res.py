@@ -198,6 +198,14 @@ class Builder:
                 png = self.vector_png(t, name, path, tr)
                 ttint = getattr(self, "_vector_tint", None)
                 self.drawables[dkey] = ({"file": png, "d": 3, "vector": True, "tree": self.vector_tree(t, name, tr), **({"animated": True} if tr["tag"] == "animated-vector" else {}), **({"tint": ttint, "tintDefault": self.resolve_color(ttint) or "#de000000"} if ttint else {})}) if png else tr
+                # android:autoMirrored (back arrows, "next" chevrons): a mirrored copy for right-to-left screens
+                if png and str(tr.get("attrs", {}).get("android:autoMirrored", "")).lower() == "true":
+                    try:
+                        from PIL import Image
+                        rtl = png[:-4] + "-rtl.png"
+                        with Image.open(os.path.join(self.out, png)) as im: im.transpose(Image.FLIP_LEFT_RIGHT).save(os.path.join(self.out, rtl))
+                        self.drawables[dkey]["fileRtl"] = rtl
+                    except Exception as e: self.notes.append(f"mirrored {name}: {e!r}")
             else:
                 self.drawables[dkey] = tr
         elif t in ("drawable", "mipmap") and ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
@@ -497,6 +505,53 @@ class Builder:
         # colour selectors live in drawables (res/color/*.xml) so values.color lookups can fall back to them
         return have_public
 
+    def languages(self):
+        """Other languages' texts (values-ar, values-pt-rBR, values-b+sr+Latn...): strings, plurals and string arrays of
+        names the app's own default texts have, one file per language (lang/TAG.json, TAG as BCP 47: ar, pt-BR, sr-Latn),
+        read by the runtime only for the language the phone is set to. Returns {TAG: number of texts}."""
+        resdir = os.path.join(self.src, "res")
+        if not os.path.isdir(resdir): return {}
+        base = {t: self.values.get(t, {}) for t in ("string", "plurals", "array")}
+        old = {"iw": "he", "in": "id", "ji": "yi"}
+        found = {}
+        for d in sorted(os.listdir(resdir)):
+            t, quals = qualifiers(d)
+            if t != "values" or not quals: continue
+            lang = region = script = None; api = 0; other = False
+            for q in quals:
+                if re.match(r"^[a-z]{2,3}$", q) and lang is None: lang = q
+                elif re.match(r"^r[A-Z]{2}$", q) and lang and region is None: region = q[1:]
+                elif q.startswith("b+"):
+                    bits = q[2:].split("+"); lang = bits[0]
+                    for x in bits[1:]:
+                        if re.match(r"^[A-Z][a-z]{3}$", x): script = x
+                        elif re.match(r"^([A-Z]{2}|\d{3})$", x): region = x
+                elif re.match(r"^v(\d+)$", q): api = int(q[1:])
+                else: other = True
+            if not lang or other or api > 34: continue
+            tag = "-".join(x for x in (old.get(lang, lang), script, region) if x)
+            found.setdefault(tag, []).append((api, d))
+        saved = (self.values, self.styles, dict(self.ids), dict(self.next))
+        out = {}
+        try:
+            for tag, folders in sorted(found.items()):
+                self.values, self.styles = {}, {}
+                for api, d in sorted(folders):
+                    for f in sorted(os.listdir(os.path.join(resdir, d))):
+                        if f.endswith(".xml") and f != "public.xml": self.values_file(os.path.join(resdir, d, f), api)
+                keep_ = {t: {n: v for n, v in self.values.get(t, {}).items() if n in base[t]} for t in base}
+                keep_ = {t: m for t, m in keep_.items() if m}
+                n = sum(len(m) for m in keep_.values())
+                if not n: continue
+                os.makedirs(os.path.join(self.out, "lang"), exist_ok=True)
+                with open(os.path.join(self.out, "lang", tag + ".json"), "w", encoding="utf-8") as fh:
+                    json.dump(keep_, fh, ensure_ascii=False, separators=(",", ":"))
+                out[tag] = n
+        finally:
+            self.values, self.styles = saved[0], saved[1]
+            self.ids.clear(); self.ids.update(saved[2]); self.next.clear(); self.next.update(saved[3])
+        return out
+
     def manifest(self):
         p = os.path.join(self.src, "AndroidManifest.xml")
         root = ET.parse(p).getroot()
@@ -521,6 +576,7 @@ class Builder:
             m["application"] = full(app.get(NS_A + "name"))
             m["label"] = app.get(NS_A + "label"); m["usesCleartextTraffic"] = app.get(NS_A + "usesCleartextTraffic"); m["theme"] = app.get(NS_A + "theme"); m["themeParents"] = chain(app.get(NS_A + "theme"))
             m["icon"] = app.get(NS_A + "icon") or app.get(NS_A + "roundIcon")
+            m["supportsRtl"] = app.get(NS_A + "supportsRtl")   # "true": screens mirror in Arabic, Hebrew, Persian, Urdu
             acts, launcher, receivers, meta, components, links = {}, None, {}, {}, {}, []
             for el in app:
                 tag = el.tag; nm = el.get(NS_A + "name")
@@ -594,6 +650,12 @@ def main():
     b = Builder(src, out)
     have_public = b.run()
     man = b.manifest()
+    langs = b.languages()
+    total = sum(len(b.values.get(t, {})) for t in ("string", "plurals", "array")) or 1
+    # the languages the app itself is translated into (most of its texts), for iOS's list of the app's languages;
+    # a library's few translated words (AndroidX's "Navigate up") still show in any language, as on Android
+    man["languages"] = sorted(t for t, n in langs.items() if n >= 0.5 * total)
+    if langs: b.notes.append(f"other languages: {len(langs)} ({len(man['languages'])} with most of the app's texts)")
     if os.path.isdir(os.path.join(src, "assets")):
         shutil.copytree(os.path.join(src, "assets"), os.path.join(out, "assets"), dirs_exist_ok=True)
     andr = android_ids(jar)

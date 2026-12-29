@@ -43,6 +43,8 @@ public class RelativeLayout extends ViewGroup {
         public int getRule(int verb) { return rules[verb]; }
         public int[] getRules() { return rules; }
         int r(int a, int b) { return rules[a] != 0 ? rules[a] : rules[b]; }
+        /** right to left: the start/end rule first (start is the right side), then the left/right one */
+        int rr(int a, int b) { return rules[b] != 0 ? rules[b] : rules[a]; }
     }
 
     public RelativeLayout(Context c) { super(c); }
@@ -84,16 +86,22 @@ public class RelativeLayout extends ViewGroup {
 
     private void place(List<View> kids, int widthSpec, int heightSpec, int myW, int myH, boolean wKnown, boolean hKnown) {
         int pl = getPaddingLeft(), pt = getPaddingTop();
+        boolean rtl = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
+        int hg = Gravity.getAbsoluteGravity(mGravity, getLayoutDirection()) & Gravity.HORIZONTAL_GRAVITY_MASK;
         for (View c : kids) {
             LayoutParams lp = (LayoutParams) c.getLayoutParams();
             int L = -1, R = -1, T = -1, B = -1;
             View a;
-            if ((a = sibling(lp.r(LEFT_OF, START_OF))) != null) R = ((LayoutParams) a.getLayoutParams()).pl - ((LayoutParams) a.getLayoutParams()).leftMargin - lp.rightMargin;
-            if ((a = sibling(lp.r(RIGHT_OF, END_OF))) != null) L = ((LayoutParams) a.getLayoutParams()).pr + ((LayoutParams) a.getLayoutParams()).rightMargin + lp.leftMargin;
-            if ((a = sibling(lp.r(ALIGN_LEFT, ALIGN_START))) != null) L = ((LayoutParams) a.getLayoutParams()).pl + lp.leftMargin;
-            if ((a = sibling(lp.r(ALIGN_RIGHT, ALIGN_END))) != null) R = ((LayoutParams) a.getLayoutParams()).pr - lp.rightMargin;
-            if (lp.r(ALIGN_PARENT_LEFT, ALIGN_PARENT_START) != 0) L = pl + lp.leftMargin;
-            if (lp.r(ALIGN_PARENT_RIGHT, ALIGN_PARENT_END) != 0 && wKnown) R = myW - getPaddingRight() - lp.rightMargin;
+            // right to left, "start" is the right side: toStartOf a sibling puts the child left of it, and so on
+            int leftOf = rtl ? lp.rr(LEFT_OF, END_OF) : lp.r(LEFT_OF, START_OF), rightOf = rtl ? lp.rr(RIGHT_OF, START_OF) : lp.r(RIGHT_OF, END_OF);
+            int alL = rtl ? lp.rr(ALIGN_LEFT, ALIGN_END) : lp.r(ALIGN_LEFT, ALIGN_START), alR = rtl ? lp.rr(ALIGN_RIGHT, ALIGN_START) : lp.r(ALIGN_RIGHT, ALIGN_END);
+            int paL = rtl ? lp.rr(ALIGN_PARENT_LEFT, ALIGN_PARENT_END) : lp.r(ALIGN_PARENT_LEFT, ALIGN_PARENT_START), paR = rtl ? lp.rr(ALIGN_PARENT_RIGHT, ALIGN_PARENT_START) : lp.r(ALIGN_PARENT_RIGHT, ALIGN_PARENT_END);
+            if ((a = sibling(leftOf)) != null) R = ((LayoutParams) a.getLayoutParams()).pl - ((LayoutParams) a.getLayoutParams()).leftMargin - lp.rightMargin;
+            if ((a = sibling(rightOf)) != null) L = ((LayoutParams) a.getLayoutParams()).pr + ((LayoutParams) a.getLayoutParams()).rightMargin + lp.leftMargin;
+            if ((a = sibling(alL)) != null) L = ((LayoutParams) a.getLayoutParams()).pl + lp.leftMargin;
+            if ((a = sibling(alR)) != null) R = ((LayoutParams) a.getLayoutParams()).pr - lp.rightMargin;
+            if (paL != 0) L = pl + lp.leftMargin;
+            if (paR != 0 && wKnown) R = myW - getPaddingRight() - lp.rightMargin;
             if ((a = sibling(lp.rules[ABOVE])) != null) B = ((LayoutParams) a.getLayoutParams()).pt - ((LayoutParams) a.getLayoutParams()).topMargin - lp.bottomMargin;
             if ((a = sibling(lp.rules[BELOW])) != null) T = ((LayoutParams) a.getLayoutParams()).pb + ((LayoutParams) a.getLayoutParams()).bottomMargin + lp.topMargin;
             if ((a = sibling(lp.rules[ALIGN_TOP])) != null) T = ((LayoutParams) a.getLayoutParams()).pt + lp.topMargin;
@@ -109,8 +117,8 @@ public class RelativeLayout extends ViewGroup {
             boolean cH = lp.rules[CENTER_IN_PARENT] != 0 || lp.rules[CENTER_HORIZONTAL] != 0, cV = lp.rules[CENTER_IN_PARENT] != 0 || lp.rules[CENTER_VERTICAL] != 0;
             if (L < 0 && R < 0) {
                 if (cH && wKnown) L = (myW - w) / 2;
-                else if ((mGravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.CENTER_HORIZONTAL && wKnown) L = (myW - w) / 2;
-                else if ((mGravity & Gravity.HORIZONTAL_GRAVITY_MASK) == Gravity.RIGHT && wKnown) L = myW - getPaddingRight() - lp.rightMargin - w;
+                else if (hg == Gravity.CENTER_HORIZONTAL && wKnown) L = (myW - w) / 2;
+                else if (hg == Gravity.RIGHT && wKnown) L = myW - getPaddingRight() - lp.rightMargin - w;
                 else L = pl + lp.leftMargin;
                 R = L + w;
             } else if (L < 0) L = R - w;

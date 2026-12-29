@@ -79,7 +79,7 @@ public class MediaPlayer {
     private Audio.Player open() {
         if (mSrc == null) throw new IllegalStateException("no data source");
         if (mP == null) {
-            mP = Droid.be.audio().openPlayer(mSrc);
+            mP = lab.droid.Ogg.player(Droid.be.audio(), mSrc, true);
             mP.setVolume(mVol); mP.setLooping(mLooping); mP.setSpeed(mSpeed);
             if (mSink != null) mP.setVideo(mSink);
             mP.setFxSession(mSession);
