@@ -244,6 +244,10 @@ public final class Res {
         if (name.equals("colorControlHighlight")) return "#1F000000";
         if (name.equals("colorControlActivated")) return "?android:attr/colorAccent";
         if (name.equals("colorForeground")) return "#FF000000";
+        // the bars' colours, as the framework's Material themes give them (Material Files reads statusBarColor as a
+        // drawable for its navigation drawer, Dec 29)
+        if (name.equals("statusBarColor")) return themeAttr("colorPrimaryDark");
+        if (name.equals("navigationBarColor")) return "#FF000000";
         if (name.equals("textColorPrimaryInverse")) return "@android:color/primary_text_dark";
         if (name.equals("textAppearanceLarge")) return "@android:style/TextAppearance.Large";
         if (name.equals("textAppearanceMedium")) return "@android:style/TextAppearance.Medium";
