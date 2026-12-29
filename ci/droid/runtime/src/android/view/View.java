@@ -1162,7 +1162,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
         }
     }
     public void sendAccessibilityEventUnchecked(android.view.accessibility.AccessibilityEvent e) { if (lab$a11yDelegate != null) lab$a11yDelegate.sendAccessibilityEventUnchecked(this, e); else lab$sendA11yUnchecked(e); }
-    void lab$sendA11y(int type) {}
+    void lab$sendA11y(int type) { lab.droid.Droid.a11yContentChanged(); }
     void lab$sendA11yUnchecked(android.view.accessibility.AccessibilityEvent e) {}
     public boolean dispatchPopulateAccessibilityEvent(android.view.accessibility.AccessibilityEvent e) { return lab$a11yDelegate != null ? lab$a11yDelegate.dispatchPopulateAccessibilityEvent(this, e) : lab$dispatchPopulateA11y(e); }
     boolean lab$dispatchPopulateA11y(android.view.accessibility.AccessibilityEvent e) { onPopulateAccessibilityEvent(e); return false; }

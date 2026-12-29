@@ -28,6 +28,28 @@ public final class IosBackend implements Backend {
             if (c != null) System.setProperty("lab.region", c);
         } catch (Throwable t) { System.err.println("droid: languages not read: " + t); }
     }
+    private static boolean readerWatched;
+    private static long axPosted;
+    /** VoiceOver on or off (DROID_SCREEN_READER=1 says on, for the lab's Simulator checks): Android's AccessibilityManager
+     *  follows it, and an app's virtual accessibility tree (Flutter, Compose) is offered to it (INode.virtualAx) */
+    static void screenReader() {
+        if (readerWatched) return; readerWatched = true;
+        final boolean forced = "1".equals(System.getenv("DROID_SCREEN_READER"));
+        Droid.a11yHook = new Runnable() { public void run() {
+            INode.AXGEN++;
+            long now = System.currentTimeMillis(); if (now - axPosted < 300) return; axPosted = now;   // at most a few times a second
+            DispatchQueue.getMainQueue().after(300, TimeUnit.MILLISECONDS, new Runnable() { public void run() {
+                INode.AXGEN++;
+                try { UIAccessibilityGlobals.postNotification(UIAccessibilityNotification.LayoutChangedNotification, null); } catch (Throwable t) { }
+            } });
+        } };
+        try {
+            Droid.setScreenReader(forced || UIAccessibilityGlobals.isVoiceOverRunning());
+            UIAccessibility.Notifications.observeVoiceOverStatusChanged(new Runnable() { public void run() {
+                Droid.setScreenReader(forced || UIAccessibilityGlobals.isVoiceOverRunning()); INode.AXGEN++;
+            } });
+        } catch (Throwable t) { Droid.log("droid: screen reader state not read: " + t); }
+    }
     IosBackend(UIViewController vc, UIView content) {
         this.vc = vc; this.content = content;
         keyboard = vc instanceof UIInputViewController;
@@ -35,6 +57,7 @@ public final class IosBackend implements Backend {
         bundle = new File(Ext.appBundle(), "droid");   // an extension reads the app's own files
         data = Ext.dataDir();
         IosPerf.start(); heat();
+        screenReader();
         NSNotificationCenter.getDefaultCenter().addObserver(new NSString("NSProcessInfoThermalStateDidChangeNotification"), null, NSOperationQueue.getMainQueue(), new org.robovm.objc.block.VoidBlock1<NSNotification>() { public void invoke(NSNotification n) { heat(); } });
         // test builds only (droid/lab-health.txt): the class itself isn't touched otherwise, as loading it binds the C
         // library by name (0.8 s on the main thread before the first frame, AntennaPod on a CI Simulator, Dec 28)

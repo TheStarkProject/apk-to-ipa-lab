@@ -98,6 +98,18 @@ public final class Droid {
 
     /** screens mirror (right to left): the app allows it (android:supportsRtl) and the phone's language is written right to left */
     public static boolean rtl;
+    /** a screen reader is on (VoiceOver; DROID_SCREEN_READER=1 for tests): AccessibilityManager says enabled */
+    public static volatile boolean screenReader;
+    /** the platform's "the screen reader's view changed" (set by the iPhone backend) */
+    public static Runnable a11yHook;
+    /** an app told accessibility something changed (a virtual tree's content, a window): the screen reader looks again */
+    public static void a11yContentChanged() { Runnable h = a11yHook; if (screenReader && h != null) try { h.run(); } catch (Throwable t) { } }
+    /** the screen reader turned on or off: apps that listen (Flutter turns its accessibility tree on) hear it */
+    public static void setScreenReader(final boolean on) {
+        if (on == screenReader) return;
+        screenReader = on; log("droid: screen reader " + (on ? "on" : "off"));
+        if (be != null) be.post(new Runnable() { public void run() { android.view.accessibility.AccessibilityManager.lab$changed(on); } }, 0);
+    }
     /** the app allows mirrored screens (android:supportsRtl="true"); without it every screen is left to right */
     public static boolean rtlAllowed;
     /** some view chose its own direction (android:layoutDirection): directions are then worked out view by view */
