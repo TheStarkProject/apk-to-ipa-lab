@@ -538,7 +538,7 @@ if [ -s "$OUT/mem.txt" ]; then
   python3 -I - "$OUT/mem.txt" <<'PYMEM' | tee "$OUT/mem-summary.txt" >> "$OUT/sim.md"
 import sys, statistics
 v = [int(l.split()[1]) for l in open(sys.argv[1]) if len(l.split()) >= 2 and l.split()[1].isdigit()]
-if len(v) >= 24:   # two minutes or more
+if len(v) >= 120:   # ten minutes or more: a shorter run is mostly start-up
     mins = len(v) * 5 / 60
     # the first two minutes are start-up (caches filling); then the first and last five minutes, as medians
     w = min(60, max(6, len(v) // 6)); a = v[24:24 + w] or v[:w]; b = v[-w:]
@@ -547,7 +547,7 @@ if len(v) >= 24:   # two minutes or more
     print(f"memory over {mins:.0f} min: {v[0]} MB at the start, {ma:.0f} MB after start-up, {mb:.0f} MB at the end, peak {max(v)} MB; "
           f"growth {per10:+.1f} MB per 10 min after start-up ({'steady' if abs(per10) < 5 else 'GROWING' if per10 > 0 else 'falling'})")
 else:
-    print(f"memory: {len(v)} samples ({v[-1] if v else 0} MB at the end): too short a run to see a trend")
+    print(f"memory over {len(v) * 5 / 60:.0f} min: {v[-1] if v else 0} MB at the end, peak {max(v) if v else 0} MB (too short a run to see a trend)")
 PYMEM
 fi
 nc=$(cat "$OUT"/sim-console*.log 2>/dev/null | grep -ac "droid-crash: ")
