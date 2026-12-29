@@ -1,7 +1,7 @@
 name: droid-leftovers
 # A few named apps from the wide survey (ci/droid/leftovers/apps.txt) through the Linux bench, each kept whole
 # (translated jar + prepared bundle, as round.txt's probe: does) in the artifact, so a fix can be tried off the runner.
-# Unlike droid-wide it publishes to no branch and doesn't cancel a wide round.
+# Results go to branch r-droid-leftovers (this sandbox can't download artifacts); it doesn't cancel a wide round.
 on:
   workflow_dispatch:
     inputs:
@@ -9,7 +9,7 @@ on:
   push:
     paths: [ci/droid/leftovers/apps.txt]
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: droid-leftovers-${{ github.ref }}
   cancel-in-progress: true
@@ -52,3 +52,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: leftovers, path: results, retention-days: 7 }
+      - name: Publish to branch r-droid-leftovers
+        if: always()
+        run: |
+          [ -d results ] || exit 0
+          git config user.name lab-bot && git config user.email lab-bot@users.noreply.github.com
+          mv results /tmp/results && (cd /tmp/results && find . -type f -size +90M -exec split -b 90M {} {}.part- \; -exec rm {} \;)
+          git checkout -q --orphan r-droid-leftovers && git rm -rfq . && rm -rf ci .github
+          cp -r /tmp/results/. . && git add -A && git commit -qm "droid leftovers ${{ github.run_number }}" && git push -f origin r-droid-leftovers
