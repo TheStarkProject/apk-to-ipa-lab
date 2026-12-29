@@ -378,25 +378,25 @@ Notesnook gh:streetwriters/notesnook:*.apk
 # SimpleDraw fdroid:com.simplemobiletools.draw.pro   (no download there, Dec 29)
 # OpenLauncher fdroid:com.benny.openlauncher   (no download there, Dec 29)
 # Fresh 50, top-up (Dec 29): 15 of the first picks had no download, so 22 more never-seen apps
-AxetAudioRecorder fdroid:com.github.axet.audiorecorder
-AxetBookReader fdroid:com.github.axet.bookreader
+# AxetAudioRecorder fdroid:com.github.axet.audiorecorder   (no download there, Dec 29)
+# AxetBookReader fdroid:com.github.axet.bookreader   (no download there, Dec 29)
 PermissionManagerX fdroid:com.mirfatif.permissionmanagerx
 ExodusPrivacy fdroid:org.eu.exodus_privacy.exodusprivacy
-WoWeather fdroid:org.woheller69.weather
+# WoWeather fdroid:org.woheller69.weather   (no download there, Dec 29)
 GPSCockpit fdroid:org.woheller69.gpscockpit
 Goodtime fdroid:com.apps.adrcotfas.goodtime
 TermuxAPI fdroid:com.termux.api
 Coffee fdroid:com.github.muellerma.coffee
-JustNotes fdroid:com.alaskalinuxuser.justnotes
+# JustNotes fdroid:com.alaskalinuxuser.justnotes   (no download there, Dec 29)
 Tuner fdroid:org.billthefarmer.tuner
 Crossword fdroid:org.billthefarmer.crossword
 PFPasswordGen fdroid:org.secuso.privacyfriendlypasswordgenerator
-PFBreakReminder fdroid:org.secuso.privacyfriendlybreakreminder
+# PFBreakReminder fdroid:org.secuso.privacyfriendlybreakreminder   (no download there, Dec 29)
 PF2048 fdroid:org.secuso.privacyfriendly2048
 PFMinesweeper fdroid:org.secuso.privacyfriendlyminesweeper
-PFNetMonitor fdroid:org.secuso.privacyfriendlynetmonitor
+# PFNetMonitor fdroid:org.secuso.privacyfriendlynetmonitor   (no download there, Dec 29)
 QuickWeather fdroid:com.ominous.quickweather
 WaveUp fdroid:com.jarsilio.android.waveup
 Iceraven gh:fork-maintainers/iceraven-browser:*arm64*.apk
-AFotoFinder fdroid:de.k3b.android.androFotoFinder
+# AFotoFinder fdroid:de.k3b.android.androFotoFinder   (no download there, Dec 29)
 SimpleAlarm fdroid:com.better.alarm
