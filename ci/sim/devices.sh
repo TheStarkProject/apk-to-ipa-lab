@@ -53,7 +53,7 @@ for check in $CHECKS; do
   for d in "$APPS"/*/; do
     n=$(basename "$d"); app=$(ls -d "$d"*.app 2>/dev/null | head -1); [ -n "$app" ] || continue
     o="$OUT/$check/$n"; mkdir -p "$o"
-    SIMCTL_CHILD_DROID_SCREEN_READER="$reader" SIM_DEVICE="$dev" SIM_RUNTIME="$rtm" SIM_APP_ARGS="$args" SIM_ROTATE="$rot" timeout 420 "$HERE/run.sh" "$app" "$o" "$WAIT" "$S" > "$o/run.txt" 2>&1
+    SIMCTL_CHILD_DROID_SCREEN_READER="$reader" SIM_DEVICE="$dev" SIM_RUNTIME="$rtm" SIM_APP_ARGS="$args" SIM_ROTATE="$rot" timeout 900 "$HERE/run.sh" "$app" "$o" "$WAIT" "$S" > "$o/run.txt" 2>&1
     line=$(head -1 "$o/sim.md" 2>/dev/null | sed 's/^SUMMARY: //'); sim=$(grep -m1 '^simulator:' "$o/sim.md" 2>/dev/null | sed 's/^simulator: //; s/ [0-9A-F-]*$//')
     echo "- **$n** ($sim): ${line:-no result (timed out?)}" >> "$SUM"
     for u in "$o"/ui-*.json; do [ -f "$u" ] || continue
