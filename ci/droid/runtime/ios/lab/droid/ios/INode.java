@@ -421,6 +421,21 @@ final class INode extends Node {
         } }, 2000);
     }
     private INode this_() { return this; }
+    // A closed screen's UIViews that UIKit or MobiVM still holds (MobiVM keeps a Java-made view's Java side while UIKit
+    // retains it: AntennaPod's settings screen stayed through a text field's view, Dec 29) point at an empty, hidden node
+    // from 3 s after the screen closed, so they no longer hold the screen
+    private static INode DEAD;
+    static void forget(final INode root) {
+        root.be.post(new Runnable() { public void run() {
+            if (root.parent != null) return;   // back on screen after all
+            if (DEAD == null) { DEAD = new INode(root.be, "view", null); DEAD.visible = false; }
+            cut(root);
+        } }, 3000);
+    }
+    private static void cut(INode n) {
+        if (n.view instanceof Paint) ((Paint) n.view).n = DEAD; else if (n.view instanceof Scroll) ((Scroll) n.view).n = DEAD;
+        for (int i = 0; i < n.kids.size(); i++) cut((INode) n.kids.get(i));
+    }
     static int releases, rebuilds;   // (Leaks' look)
     /** Leaks' look at a closed screen's views: how many are in a superview, kept by MobiVM, released (main thread) */
     static String probe(Object activity) {
@@ -703,7 +718,7 @@ final class INode extends Node {
 
     /** the painted view */
     static final class Paint extends UIView {
-        final INode n;
+        INode n;   // DEAD once its screen has closed (forget)
         Paint(INode n) { super(new CGRect(0, 0, 1, 1)); this.n = n; }
         @Override public void draw(CGRect rect) {
             if (Droid.perf) {
@@ -830,7 +845,7 @@ final class INode extends Node {
     }
     /** ScrollView / HorizontalScrollView: UIKit scrolling, position reported back to the Android view */
     static final class Scroll extends UIScrollView {
-        final INode n; boolean userScrolling;
+        INode n; boolean userScrolling;   // n: DEAD once its screen has closed (forget)
         Scroll(final INode n) {
             super(new CGRect(0, 0, 1, 1)); this.n = n;
             // the runtime mirrors right-to-left screens itself; left to UIKit, a Hebrew or Arabic phone also moved the

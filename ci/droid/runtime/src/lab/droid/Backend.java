@@ -9,6 +9,9 @@ public interface Backend {
     /** kinds: view, label, button, edit, image, scroll, hscroll, check, switch, radio, progress, hprogress, seek, canvas */
     NView create(String kind, android.view.View owner);
     void setRoot(NView root);
+    /** a closed screen's views, a few seconds after it closed: the platform's own views that something still holds
+     *  (a text field the keyboard kept) must no longer reach the screen */
+    void forget(NView root);
     float density();
     /** usable screen size in pixels (inside the notch and home bar) */
     int screenWidth();

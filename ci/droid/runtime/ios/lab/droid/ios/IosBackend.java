@@ -221,6 +221,7 @@ public final class IosBackend implements Backend {
     public File dataDir() { return data; }
     public File bundleDir() { return bundle; }
     public void setOnBack(Runnable r) { back = r; }
+    public void forget(NView r) { if (r instanceof INode) INode.forget((INode) r); }
     public void log(String line) { Foundation.log("%@", new NSString(line)); }
 
     public float[] measureText(String text, float sizePx, int font, int maxW, int maxLines) { return Painter.measure(text, sizePx, font, maxW, maxLines, WIDTH); }
