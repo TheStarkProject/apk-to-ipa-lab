@@ -1,0 +1,60 @@
+name: device-check
+# Converted apps on other screens, iOS versions and languages: small iPhone, iPad, turned sideways, the oldest iOS the
+# Mac has, started in another language (Arabic and Hebrew read right to left), and what the screen reader finds on each
+# screen. ONE Mac, the apps one after another (ci/sim/devices.sh), so other work keeps its Macs.
+# The apps are the Simulator apps (artifacts sim-NAME) of an earlier run: natives-batch with mac=none builds them on Linux.
+# Results: artifact device-check (summary.md first).
+run-name: "Device check: ${{ inputs.checks }}"
+on:
+  workflow_dispatch:
+    inputs:
+      run: { description: "the run whose Simulator apps (sim-NAME artifacts) are checked", required: true }
+      apps: { default: "", description: "names separated by spaces (blank: every sim-NAME of that run)" }
+      checks: { default: "phone rotate ar se ipad oldest", description: "phone, rotate, se, ipad, oldest, or a language code (ar, he, ja ...): ci/sim/devices.sh says what each is" }
+      wait: { default: "15", description: "seconds to watch each app before its steps" }
+      runner: { default: "macos-26", description: "the kind of Mac (Linux-built Simulator apps need an Apple-chip one)" }
+      older: { default: "", description: "an older iOS to download first for the oldest check, e.g. 16.4 (blank: only what the Mac has)" }
+permissions:
+  contents: read
+  actions: read
+concurrency: { group: device-check, cancel-in-progress: false }
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  check:
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 170
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: ci/sim }
+      - name: The apps
+        env: { RUN: "${{ inputs.run }}", ONLY: "${{ inputs.apps }}" }
+        run: |
+          mkdir -p apps
+          gh api "repos/${{ github.repository }}/actions/runs/$RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name|startswith("sim-")) | "\(.id) \(.name)"' |
+          while read -r id name; do n=${name#sim-}
+            [ -z "$ONLY" ] || [[ " $ONLY " == *" $n "* ]] || continue
+            mkdir -p "apps/$n" /tmp/z && gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > /tmp/z/a.zip \
+              && (cd /tmp/z && rm -rf x && mkdir x && cd x && unzip -q ../a.zip && cd "$GITHUB_WORKSPACE/apps/$n" && unzip -q /tmp/z/x/"$n".app.zip) \
+              && echo "got $n" || echo "could not get $n"
+          done
+          ls apps
+      - name: The input tool (AXe)
+        run: |
+          mkdir -p /tmp/axe && cd /tmp/axe && gh release download -R cameroncooke/AXe -p '*.tar.gz' --clobber && for t in *.tar.gz; do tar xzf "$t"; done
+          ab=$(find /tmp/axe -type f -name axe -perm -u+x | head -1); "$ab" --version; dirname "$ab" >> "$GITHUB_PATH"
+      - name: An older iOS
+        if: ${{ inputs.older != '' }}
+        env: { V: "${{ inputs.older }}" }
+        run: |
+          timeout 1800 xcodebuild -downloadPlatform iOS -buildVersion "$V" 2>&1 | tail -5 || echo "iOS $V couldn't be downloaded here"
+          xcrun simctl list runtimes
+      - name: Check
+        env: { CHECKS: "${{ inputs.checks }}", WAIT: "${{ inputs.wait }}" }
+        run: |
+          chmod +x ci/sim/*.sh
+          ci/sim/devices.sh apps out "$CHECKS" "${WAIT:-15}" || true
+          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: device-check, path: "out", retention-days: 7, if-no-files-found: ignore }
