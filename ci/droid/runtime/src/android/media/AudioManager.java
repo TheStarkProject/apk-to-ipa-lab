@@ -43,7 +43,8 @@ public class AudioManager {
     public boolean isMicrophoneMute() { return false; }
     public void setMicrophoneMute(boolean m) {}
     public boolean isVolumeFixed() { return false; }
-    public int generateAudioSessionId() { return ++sSession; }
+    public int generateAudioSessionId() { return lab$newSession(); }
+    public static synchronized int lab$newSession() { return ++sSession; }
     public String getParameters(String keys) { return ""; }
     public void setParameters(String kv) {}
     public String getProperty(String key) { return PROPERTY_OUTPUT_SAMPLE_RATE.equals(key) ? "48000" : PROPERTY_OUTPUT_FRAMES_PER_BUFFER.equals(key) ? "256" : null; }

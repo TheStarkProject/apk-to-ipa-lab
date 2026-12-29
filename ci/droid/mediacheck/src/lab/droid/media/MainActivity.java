@@ -170,6 +170,16 @@ public class MainActivity extends Activity {
                         mp.setDataSource(MainActivity.this, clip());
                         mp.setOnPreparedListener(new MediaPlayer.OnPreparedListener() { public void onPrepared(MediaPlayer m) {
                             say("mediaplayer: video " + m.getVideoWidth() + "x" + m.getVideoHeight() + ", ready in " + (SystemClock.uptimeMillis() - t0) + " ms");
+                            // effects on the player's own session, as music apps do (the iPhone build logs the level they give)
+                            try {
+                                final android.media.audiofx.Equalizer eq = new android.media.audiofx.Equalizer(0, m.getAudioSessionId());
+                                eq.setBandLevel((short) 1, (short) 600);
+                                final android.media.audiofx.LoudnessEnhancer le = new android.media.audiofx.LoudnessEnhancer(m.getAudioSessionId());
+                                le.setTargetGain(600);
+                                eq.setEnabled(true); le.setEnabled(true);
+                                cleanup.add(new Runnable() { public void run() { eq.release(); le.release(); } });
+                                say("mediaplayer: effects on session " + m.getAudioSessionId() + ", enabled " + (eq.getEnabled() && le.getEnabled()));
+                            } catch (Throwable t) { say("mediaplayer effects crashed: " + t); }
                             m.start(); } });
                         mp.prepareAsync();
                     } catch (Throwable t) { say("mediaplayer crashed: " + t); }
@@ -314,6 +324,23 @@ public class MainActivity extends Activity {
         next(new Runnable() { public void run() { soundPool(); } }, 7500);
     }
 
+    /** an Ogg tune through MediaPlayer, the way games play their music: decoded while it plays (a file of its own: SoundPool has already turned beep.ogg into a WAV) */
+    private void oggMusic() {
+        try {
+            final long t0 = SystemClock.uptimeMillis();
+            final android.media.MediaPlayer m = new android.media.MediaPlayer();
+            // released when it ends, not by the next check: the bench's clock can run ahead of the sound
+            android.content.res.AssetFileDescriptor fd = getResources().openRawResourceFd(R.raw.tune);
+            m.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+            m.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() { public void onCompletion(android.media.MediaPlayer mp) {
+                say("mediaplayer: ogg played to the end " + (SystemClock.uptimeMillis() - t0) + " ms after start, duration " + mp.getDuration() + " ms");
+                mp.release();
+            }});
+            m.setOnPreparedListener(new android.media.MediaPlayer.OnPreparedListener() { public void onPrepared(android.media.MediaPlayer mp) { mp.start(); } });
+            m.prepareAsync();
+        } catch (Throwable t) { say("mediaplayer ogg crashed: " + t); }
+    }
+
     /** short sounds: load, how soon the first play starts, and a second play while the first still sounds */
     private void soundPool() {
         try {
@@ -321,7 +348,13 @@ public class MainActivity extends Activity {
             final android.media.SoundPool sp = new android.media.SoundPool.Builder().setMaxStreams(2)
                 .setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_GAME).build()).build();
             cleanup.add(new Runnable() { public void run() { sp.release(); } });
+            final int[] ogg = { -1 };
             sp.setOnLoadCompleteListener(new android.media.SoundPool.OnLoadCompleteListener() { public void onLoadComplete(android.media.SoundPool p, int id, int status) {
+                if (id == ogg[0]) {   // an Ogg Vorbis effect, as games ship them (iPhone's players can't read Ogg themselves)
+                    say("soundpool: ogg loaded in " + (SystemClock.uptimeMillis() - t0) + " ms, status " + status + ", plays " + (status == 0 && p.play(id, 1f, 1f, 1, 0, 1f) != 0));
+                    oggMusic();
+                    return;
+                }
                 say("soundpool: loaded in " + (SystemClock.uptimeMillis() - t0) + " ms, status " + status);
                 if (status != 0) return;
                 long t1 = SystemClock.uptimeMillis();
@@ -330,6 +363,7 @@ public class MainActivity extends Activity {
                 say("soundpool: two plays started in " + (SystemClock.uptimeMillis() - t1) + " ms, streams " + (a != 0) + " " + (b != 0));
             }});
             sp.load(this, R.raw.clip, 1);
+            ogg[0] = sp.load(this, R.raw.beep, 1);
         } catch (Throwable t) { say("soundpool crashed: " + t); }
         next(new Runnable() { public void run() { audioFx(); } }, 2500);
     }

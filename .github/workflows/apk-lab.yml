@@ -126,6 +126,7 @@ jobs:
             native|native-compose) ROUTE=droid ;;   # Compose runs on the same runtime as views
             flutter) ROUTE=droid; MAC=arm ;;         # Flutter: its engine and the app's compiled Dart, translated by ci/natives/lx, on the same runtime
             rn) ROUTE=droid; MAC=arm ;;              # React Native: Hermes/JSC and its native libraries, translated the same way (Dec 28: 4 of 5 test apps run in the Simulator)
+            libgdx) ROUTE=droid; MAC=arm ;;          # libGDX (Antimine, Pixel Wheels): the app's Java on the same runtime, libGDX's native code translated by lx
             web-cordova|web-capacitor|web-html5) ROUTE=web ;;
             godot) ROUTE=godot ;;          # Godot: recover the project, export the .pck, swap it into a prebuilt Godot shell
             gamemaker) ROUTE=gamemaker ;;  # GameMaker: the data file on the open-source Butterscotch runner

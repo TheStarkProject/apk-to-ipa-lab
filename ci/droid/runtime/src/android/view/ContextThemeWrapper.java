@@ -20,5 +20,6 @@ public class ContextThemeWrapper extends ContextWrapper {
     }
     @Override public void setTheme(int resid) { mThemeResource = resid; super.setTheme(resid); }
     public int lab$themeRes() { return mThemeResource; }
+    @Override public int getThemeResId() { return mThemeResource != 0 ? mThemeResource : super.getThemeResId(); }
     protected void onApplyThemeResource(Resources.Theme theme, int resid, boolean first) {}
 }

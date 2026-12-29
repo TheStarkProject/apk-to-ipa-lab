@@ -6,8 +6,8 @@ import lab.droid.Droid;
 
 /** Android's audio effects (equalizer, bass boost, virtualizer, loudness enhancer). Their settings are kept and read back,
  *  and while an effect is switched on it changes the sound of AudioTrack playback on its audio session (ExoPlayer, games,
- *  most music players; session 0 means everything the app plays): see lab.droid.AudioFx. MediaPlayer playback (AVPlayer
- *  on the iPhone) is not changed yet. */
+ *  most music players; session 0 means everything the app plays) and of MediaPlayer playback on its session (AVPlayer
+ *  on the iPhone, through an audio processing tap): see lab.droid.AudioFx. */
 public class AudioEffect {
     public static final int SUCCESS = 0, ERROR = -1, ALREADY_EXISTS = -2, ERROR_NO_INIT = -3, ERROR_BAD_VALUE = -4, ERROR_INVALID_OPERATION = -5,
         ERROR_NO_MEMORY = -6, ERROR_DEAD_OBJECT = -7;
@@ -54,7 +54,6 @@ public class AudioEffect {
         mFx = kind >= 0 ? AudioFx.add(audioSession, kind) : null;
         synchronized (AudioEffect.class) {
             mId = sNextId++;
-            if (!sSaid) { sSaid = true; Droid.missing("audio effects (" + name + "): AudioTrack sound is filtered; MediaPlayer (AVPlayer) sound is not changed yet"); }
         }
     }
     /** the subclasses call this after changing a setting, so playing tracks pick it up on their next block */

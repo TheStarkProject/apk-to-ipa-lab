@@ -70,6 +70,41 @@ void lx_backtrace(const char *why) {
   }
 }
 
+// the registers at a fault in translated code, each named as library text or data + offset where it points there, with
+// the two words it points at when they can be read: a pointer whose object reads as zeros tells a missed relocation
+// or an overwrite apart from a pointer gone wrong (Kakuro's Flutter drawing found an object with no vtable, Dec 29)
+static int peek(uintptr_t a, uint64_t out[2]) {
+#ifdef __APPLE__
+  vm_size_t got = 0;
+  return a && !(a & 7) && vm_read_overwrite(mach_task_self(), (vm_address_t)a, 16, (vm_address_t)out, &got) == KERN_SUCCESS && got == 16;
+#else
+  (void)a; (void)out; return 0;
+#endif
+}
+__attribute__((unused)) static void regs(const unsigned long long *x, uintptr_t sp) {
+  for (int i = 0; i < 31; i++) {
+    uintptr_t v = (uintptr_t)x[i]; char b[256], w[96] = ""; uint64_t m[2];
+    if (peek(v, m)) snprintf(w, sizeof w, " -> [%llx %llx]", (unsigned long long)m[0], (unsigned long long)m[1]);
+    struct lx_lib *L = NULL, *D = NULL;
+    for (long k = 0; k < __lx_libs.n; k++) { struct lx_lib *M = __lx_libs.lib[k];
+      if (v >= (uintptr_t)M->data && v - (uintptr_t)M->data < (16u << 20) && (!D || M->data > D->data)) D = M; }
+    L = lib_at(v);
+    if (L && (!D || L->text > D->data)) snprintf(b, sizeof b, "lx:   x%d %lx = %s text+0x%lx%s\n", i, (unsigned long)v, base(L->name), (unsigned long)(v - (uintptr_t)L->text), w);
+    else if (D) snprintf(b, sizeof b, "lx:   x%d %lx = %s data+0x%lx%s\n", i, (unsigned long)v, base(D->name), (unsigned long)(v - (uintptr_t)D->data), w);
+    else snprintf(b, sizeof b, "lx:   x%d %lx%s\n", i, (unsigned long)v, w);
+    say(b);
+  }
+  char b[96]; snprintf(b, sizeof b, "lx:   sp %lx\n", (unsigned long)sp); say(b);
+  int shown = 0;   // return addresses into translated code on the stack (code without frame pointers breaks the chain)
+  for (uintptr_t p = sp; p < sp + 4096 && shown < 16; p += 8) { uint64_t m[2];
+    if (!peek(p, m)) break;
+    uintptr_t v = (uintptr_t)m[0] & 0x0000000fffffffffULL;
+    if ((v & 3) || !lib_at(v)) continue;
+    uint32_t insn = *(uint32_t *)(v - 4);
+    if ((insn & 0xFC000000u) == 0x94000000u || (insn & 0xFFFFFC1Fu) == 0xD63F0000u) { where("stack", v); shown++; }
+  }
+}
+
 static struct sigaction prev[32];
 static const int sigs[] = { SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP, SIGABRT };
 
@@ -84,9 +119,9 @@ static void fault(int sig, siginfo_t *si, void *ucv) {
   ucontext_t *uc = (ucontext_t *)ucv;
 #ifdef __darwin_arm_thread_state64_get_pc
   uintptr_t pc = (uintptr_t)__darwin_arm_thread_state64_get_pc(uc->uc_mcontext->__ss), lr = (uintptr_t)__darwin_arm_thread_state64_get_lr(uc->uc_mcontext->__ss),
-            fp = (uintptr_t)__darwin_arm_thread_state64_get_fp(uc->uc_mcontext->__ss);
+            fp = (uintptr_t)__darwin_arm_thread_state64_get_fp(uc->uc_mcontext->__ss), sp = (uintptr_t)__darwin_arm_thread_state64_get_sp(uc->uc_mcontext->__ss);
 #else
-  uintptr_t pc = (uintptr_t)uc->uc_mcontext->__ss.__pc, lr = (uintptr_t)uc->uc_mcontext->__ss.__lr, fp = (uintptr_t)uc->uc_mcontext->__ss.__fp;
+  uintptr_t pc = (uintptr_t)uc->uc_mcontext->__ss.__pc, lr = (uintptr_t)uc->uc_mcontext->__ss.__lr, fp = (uintptr_t)uc->uc_mcontext->__ss.__fp, sp = (uintptr_t)uc->uc_mcontext->__ss.__sp;
 #endif
   if (sig != SIGABRT) {
     static int told32;
@@ -109,6 +144,7 @@ static void fault(int sig, siginfo_t *si, void *ucv) {
       if (ret) where("from", ret);
       if (next <= fp) break; fp = next;
     }
+    regs((const unsigned long long *)uc->uc_mcontext->__ss.__x, sp);
     sigaction(sig, &(struct sigaction){ .sa_handler = SIG_DFL }, NULL);   // returning re-runs the faulting instruction
     return;
   }

@@ -8,15 +8,16 @@ run-name: "Device check: ${{ inputs.checks }}"
 on:
   workflow_dispatch:
     inputs:
-      run: { description: "the run whose Simulator apps (sim-NAME artifacts) are checked", required: true }
+      run: { description: "the run (or runs, separated by spaces) whose Simulator apps (sim-NAME artifacts) are checked", required: true }
       apps: { default: "", description: "names separated by spaces (blank: every sim-NAME of that run)" }
       checks: { default: "phone rotate ar se ipad oldest", description: "phone, rotate, se, ipad, oldest, or a language code (ar, he, ja ...): ci/sim/devices.sh says what each is" }
       wait: { default: "15", description: "seconds to watch each app before its steps" }
       runners: { default: "macos-26 xcode-27 macos-15", description: "kinds of Apple-chip Mac to ask for at once (GitHub's are short): the first to start does the work, the others stop at once" }
       older: { default: "", description: "an older iOS to download first for the oldest check, e.g. 16.4 (blank: only what the Mac has)" }
+      tries: { default: "1", description: "set by the run itself: how many times the Macs were asked for (GitHub drops a request after about 15 minutes)" }
 permissions:
   contents: write
-  actions: read
+  actions: write
 concurrency: { group: device-check, cancel-in-progress: false }   # one check at a time
 env:
   GH_TOKEN: ${{ github.token }}
@@ -28,6 +29,23 @@ jobs:
       - id: k
         env: { R: "${{ inputs.runners }}" }
         run: echo "kinds=$(python3 -c "import json,os; print(json.dumps((os.environ['R'] or 'macos-26 xcode-27 macos-15').split()))")" >> "$GITHUB_OUTPUT"
+  # GitHub drops a Mac request that waits about 15 minutes: when no Mac has taken the check by then, the same check is
+  # asked for again (a new run, which waits for this one), up to 8 times
+  reask:
+    needs: plan
+    runs-on: ubuntu-latest
+    steps:
+      - env: { TRIES: "${{ inputs.tries || '1' }}" }
+        run: |
+          for i in $(seq 1 26); do
+            gh api "repos/${{ github.repository }}/git/matching-refs/claims/devcheck/${{ github.run_id }}" --jq length | grep -qv '^0$' && { echo "a Mac took it"; exit 0; }
+            sleep 30
+          done
+          [ "$TRIES" -ge 8 ] && { echo "no Mac after $TRIES tries: giving up"; exit 1; }
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/device-check.yml/dispatches" -f ref="${{ github.ref_name }}" \
+            -f "inputs[run]=${{ inputs.run }}" -f "inputs[apps]=${{ inputs.apps }}" -f "inputs[checks]=${{ inputs.checks }}" -f "inputs[wait]=${{ inputs.wait }}" \
+            -f "inputs[runners]=${{ inputs.runners }}" -f "inputs[older]=${{ inputs.older }}" -f "inputs[tries]=$((TRIES + 1))"
+          echo "no Mac yet: asked again (try $((TRIES + 1)))"
   check:
     needs: plan
     strategy: { fail-fast: false, matrix: { runner: "${{ fromJSON(needs.plan.outputs.kinds) }}" } }
@@ -49,7 +67,7 @@ jobs:
         env: { RUN: "${{ inputs.run }}", ONLY: "${{ inputs.apps }}" }
         run: |
           mkdir -p apps
-          gh api "repos/${{ github.repository }}/actions/runs/$RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name|startswith("sim-")) | "\(.id) \(.name)"' |
+          for r in $RUN; do gh api "repos/${{ github.repository }}/actions/runs/$r/artifacts?per_page=100" --jq '.artifacts[] | select(.name|startswith("sim-")) | "\(.id) \(.name)"'; done |
           while read -r id name; do n=${name#sim-}
             [ -z "$ONLY" ] || [[ " $ONLY " == *" $n "* ]] || continue
             mkdir -p "apps/$n" /tmp/z && gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > /tmp/z/a.zip \
@@ -80,7 +98,7 @@ jobs:
         run: |
           [ -d out ] || exit 0
           cd out && { [ -d .git ] || { git init -q && git checkout -q -b "r-devices-${{ github.run_id }}"; }; } && git add -A \
-            && git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "device check ${{ github.run_id }}" \
+            && { git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "device check ${{ github.run_id }}" || true; } \
             && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" HEAD:"refs/heads/r-devices-${{ github.run_id }}" && echo "results: branch r-devices-${{ github.run_id }}"
       - uses: actions/upload-artifact@v4
         if: ${{ always() && steps.claim.outputs.go == '1' }}

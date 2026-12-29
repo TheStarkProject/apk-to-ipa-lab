@@ -45,9 +45,13 @@ public class PackageManager {
         android.os.Bundle b = lab$bundle(Res.map(Droid.res.manifest.get("metaData")));
         // Flutter: Skia's OpenGL ES renderer, which draws here (Parti, HalfDot, Shorey), rather than Impeller, Flutter's
         // newer one, which needs Vulkan (absent) and otherwise tries an OpenGL ES 3 path (Drausible drew one blank frame
-        // on the bench, Dec 28). The app's own choice wins; LAB_FLUTTER_IMPELLER=1 leaves Flutter's default.
-        if (!b.containsKey("io.flutter.embedding.android.EnableImpeller") && !"1".equals(System.getenv("LAB_FLUTTER_IMPELLER")) && lab$flutter())
-            b.putBoolean("io.flutter.embedding.android.EnableImpeller", false);
+        // on the bench, Dec 28). The app's own choice wins; LAB_FLUTTER_IMPELLER=1 (or DROID_FLUTTER_IMPELLER=1, which a
+        // Simulator steps file can set) leaves Flutter's default, and DROID_FLUTTER_IMPELLER=gles asks Impeller for OpenGL ES.
+        String imp = System.getenv("DROID_FLUTTER_IMPELLER"); if (imp == null) imp = System.getenv("LAB_FLUTTER_IMPELLER");
+        if (!b.containsKey("io.flutter.embedding.android.EnableImpeller") && lab$flutter()) {
+            if ("gles".equals(imp)) { b.putBoolean("io.flutter.embedding.android.EnableImpeller", true); b.putString("io.flutter.embedding.android.ImpellerBackend", "opengles"); }
+            else if (!"1".equals(imp)) b.putBoolean("io.flutter.embedding.android.EnableImpeller", false);
+        }
         return b;
     }
     private static int lab$flutter = -1;
@@ -155,6 +159,12 @@ public class PackageManager {
         p.versionCode = Res.parseInt(String.valueOf(Droid.res.manifest.get("versionCode") == null ? "1" : Droid.res.manifest.get("versionCode")));
         p.applicationInfo = lab$appInfo(); p.firstInstallTime = p.lastUpdateTime = System.currentTimeMillis();
         p.signatures = new Signature[] { Signature.lab$app() }; p.signingInfo = new SigningInfo(p.signatures);
+        if ((flags & GET_PERMISSIONS) != 0) {   // the manifest's uses-permission list (Conversations checks it holds READ_CONTACTS)
+            Object l = Droid.res.manifest.get("permissions");
+            List<String> ps = new ArrayList<String>(); if (l instanceof List) for (Object o : (List<?>) l) if (o != null) ps.add(String.valueOf(o));
+            p.requestedPermissions = ps.toArray(new String[0]); p.requestedPermissionsFlags = new int[ps.size()];
+            for (int i = 0; i < ps.size(); i++) p.requestedPermissionsFlags[i] = 1 | (lab.droid.Permissions.granted(ps.get(i)) ? 2 : 0);   // REQUESTED, GRANTED
+        }
         return p;
     }
     public PackageInfo getPackageInfo(String packageName, PackageInfoFlags flags) throws NameNotFoundException { return getPackageInfo(packageName, (int) flags.v); }

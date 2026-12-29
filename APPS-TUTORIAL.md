@@ -206,7 +206,7 @@ on your own free GitHub Actions minutes.
 
 1. Sign in to [github.com](https://github.com) (a free account is fine).
 2. Open **github.com/duckyisc00l/apk-to-ipa-lab** and press **Fork**, keep the name **apk-to-ipa-lab**, and press
-   **Create fork**. Keep it public (public repos get free Actions minutes).
+   **Create fork**. Keep it public (public repos get free Actions minutes). Mind that in a public copy, the apps you send and the IPAs it builds are public downloads too, so send only apps you're allowed to share, or keep your copy private (fewer free Actions minutes).
 3. In your fork, open the **Actions** tab and press **I understand my workflows, go ahead and enable them**.
 4. Make a token: in the Windows or Linux app, press the cog at the top right to open **Settings**, and press
    **Make a token on GitHub**

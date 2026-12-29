@@ -15,51 +15,58 @@ public final class SafeParcel {
     /** a parsed object: each field's start position and size, read lazily from the parcel */
     public static final class R {
         final Parcel p; final Map<Integer, int[]> f = new LinkedHashMap<Integer, int[]>();
+        /** where the object ends: every read of a field puts the parcel back here, so what follows the object in the
+         *  parcel (a callback in an AIDL call, the next argument) is read from the right place */
+        final int end;
+        /** where field reads leave the parcel: this object's end, or for a nested object the outermost one's */
+        int home;
         R(Parcel p) {
             this.p = p;
             int h = p.readInt();
             int size = (h >>> 16) == 0xFFFF ? p.readInt() : h >>> 16;
             if ((h & 0xFFFF) != OBJECT) throw new BadParcelableException("not a SafeParcelable: " + Integer.toHexString(h));
-            int end = p.dataPosition() + size;
+            end = p.dataPosition() + size;
             while (p.dataPosition() < end) {
                 int fh = p.readInt();
                 int fs = (fh >>> 16) == 0xFFFF ? p.readInt() : fh >>> 16;
                 f.put(fh & 0xFFFF, new int[] { p.dataPosition(), fs });
                 p.setDataPosition(p.dataPosition() + fs);
             }
-            p.setDataPosition(end);
+            p.setDataPosition(end); home = end;
         }
+        private R in(R outer) { home = outer.home; return this; }
         public boolean has(int id) { return f.containsKey(id); }
+        private void back() { p.setDataPosition(home); }
         private boolean at(int id) { int[] x = f.get(id); if (x == null) return false; p.setDataPosition(x[0]); return true; }
-        public int i(int id, int def) { return at(id) ? p.readInt() : def; }
-        public long l(int id, long def) { return at(id) ? (f.get(id)[1] >= 8 ? p.readLong() : p.readInt()) : def; }
-        public boolean b(int id, boolean def) { return at(id) ? p.readInt() != 0 : def; }
-        public float fl(int id, float def) { return at(id) ? p.readFloat() : def; }
-        public double d(int id, double def) { return at(id) ? p.readDouble() : def; }
-        public String s(int id) { return at(id) ? p.readString() : null; }
-        public byte[] bytes(int id) { return at(id) ? p.createByteArray() : null; }
-        public IBinder binder(int id) { return at(id) ? p.readStrongBinder() : null; }
-        public Bundle bundle(int id) { return at(id) ? p.readBundle() : null; }
-        public String[] strings(int id) { return at(id) ? p.createStringArray() : null; }
-        public ArrayList<String> stringList(int id) { return at(id) ? p.createStringArrayList() : null; }
+        public int i(int id, int def) { if (!at(id)) return def; try { return p.readInt(); } finally { back(); } }
+        public long l(int id, long def) { if (!at(id)) return def; try { return f.get(id)[1] >= 8 ? p.readLong() : p.readInt(); } finally { back(); } }
+        public boolean b(int id, boolean def) { if (!at(id)) return def; try { return p.readInt() != 0; } finally { back(); } }
+        public float fl(int id, float def) { if (!at(id)) return def; try { return p.readFloat(); } finally { back(); } }
+        public double d(int id, double def) { if (!at(id)) return def; try { return p.readDouble(); } finally { back(); } }
+        public String s(int id) { if (!at(id)) return null; try { return p.readString(); } finally { back(); } }
+        public byte[] bytes(int id) { if (!at(id)) return null; try { return p.createByteArray(); } finally { back(); } }
+        public IBinder binder(int id) { if (!at(id)) return null; try { return p.readStrongBinder(); } finally { back(); } }
+        public Bundle bundle(int id) { if (!at(id)) return null; try { return p.readBundle(); } finally { back(); } }
+        public String[] strings(int id) { if (!at(id)) return null; try { return p.createStringArray(); } finally { back(); } }
+        public ArrayList<String> stringList(int id) { if (!at(id)) return null; try { return p.createStringArrayList(); } finally { back(); } }
         /** a java List field (written with Parcel.writeList) */
-        public ArrayList<?> list(int id, ClassLoader cl) { return at(id) ? p.readArrayList(cl) : null; }
+        public ArrayList<?> list(int id, ClassLoader cl) { if (!at(id)) return null; try { return p.readArrayList(cl); } finally { back(); } }
         /** a nested SafeParcelable */
-        public R obj(int id) { return at(id) ? new R(p) : null; }
+        public R obj(int id) { if (!at(id)) return null; try { return new R(p).in(this); } finally { back(); } }
         /** a list or array of nested SafeParcelables */
         public List<R> objs(int id) {
             if (!at(id)) return null;
             int n = p.readInt(); List<R> out = new ArrayList<R>();
-            for (int k = 0; k < n; k++) { int sz = p.readInt(); if (sz == 0) { out.add(null); continue; } int pos = p.dataPosition(); out.add(new R(p)); p.setDataPosition(pos + sz); }
-            return out;
+            for (int k = 0; k < n; k++) { int sz = p.readInt(); if (sz == 0) { out.add(null); continue; } int pos = p.dataPosition(); out.add(new R(p).in(this)); p.setDataPosition(pos + sz); }
+            back(); return out;
         }
         /** a nested Parcelable of a known class (the runtime's own: PendingIntent, Location, Intent...) */
-        public <T> T parcelable(int id, Parcelable.Creator<T> c) { return at(id) ? c.createFromParcel(p) : null; }
+        public <T> T parcelable(int id, Parcelable.Creator<T> c) { if (!at(id)) return null; try { return c.createFromParcel(p); } finally { back(); } }
         public <T> List<T> parcelables(int id, Parcelable.Creator<T> c) {
             if (!at(id)) return null;
             int n = p.readInt(); List<T> out = new ArrayList<T>();
             for (int k = 0; k < n; k++) { int sz = p.readInt(); if (sz == 0) { out.add(null); continue; } int pos = p.dataPosition(); out.add(c.createFromParcel(p)); p.setDataPosition(pos + sz); }
-            return out;
+            back(); return out;
         }
     }
 

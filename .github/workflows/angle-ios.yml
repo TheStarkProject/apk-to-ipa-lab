@@ -1,16 +1,17 @@
 name: angle-ios
-# ANGLE (Google's OpenGL ES on Metal, BSD-3-Clause) for the iPhone Simulator, built with the lab's patch
-# (ci/natives/lx/angle/sim.patch): Godot's prebuilt Simulator library has two faults there that a real iPhone doesn't
-# show (uniform buffers at offsets the Mac's GPU refuses, and compressed textures read past their data). Same sources as
-# Godot's build (godotengine/godot-angle-static at the tag below), same SCons build. The iPhone library stays Godot's.
-# One Mac, about 25 minutes. Its artifact angle-ios-sim is what ci/natives/lx/angle/fetch.sh takes for the Simulator
-# (kept 90 days: run this again when it runs out; fetch.sh falls back to Godot's library, and says so, when none is left).
-on: { workflow_dispatch: { inputs: { tag: { default: "chromium/8118.1", description: "godot-angle-static tag" } } } }
+# ANGLE (Google's OpenGL ES on Metal, BSD-3-Clause) for the iPhone and the Simulator, built with the lab's patch
+# (ci/natives/lx/angle/sim.patch): Simulator fixes (uniform buffers on GitHub's virtual Macs, offsets, swizzles,
+# compressed textures) that change nothing on an iPhone, and ANGLE's own Metal shaders compiled here ahead of time:
+# Godot's prebuilt libraries compile them from source in eglInitialize at every launch (14 s in the Simulator, Kakuro).
+# Same sources as Godot's build (godotengine/godot-angle-static at the tag below), same SCons build, one Mac, both
+# targets in turn. Artifacts angle-ios-sim and angle-ios-device are what ci/natives/lx/angle/fetch.sh takes (kept 90 days:
+# run this again when they run out; fetch.sh falls back to Godot's libraries, and says so, when none is left).
+on: { workflow_dispatch: { inputs: { tag: { default: "chromium/8118.1", description: "godot-angle-static tag" }, runner: { default: "macos-26", description: "kind of Mac (macos-26, xcode-27, macos-15: separate queues when Macs are short)" } } } }
 permissions: { contents: read }
 jobs:
   sim:
-    runs-on: macos-26
-    timeout-minutes: 90
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: "ci/natives/lx/angle" }
@@ -24,9 +25,23 @@ jobs:
         run: |
           python -m pip install -q scons==4.11.1 mako
           cd /tmp/gas && ./update_angle.sh && (cd angle && git apply --verbose "$GITHUB_WORKSPACE/ci/natives/lx/angle/sim.patch")
-      - name: Build for the arm64 Simulator
+          xcrun -sdk iphoneos metal --version > /dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain 2>&1 | tail -3
+      - name: Build for the arm64 Simulator, then the iPhone
         run: |
-          cd /tmp/gas && scons platform=ios arch=arm64 ios_simulator=yes optimize=speed -j"$(sysctl -n hw.ncpu)" 2>&1 | tail -20
-          ls -la bin; echo "${{ inputs.tag }} + lab sim.patch $(git -C angle log -1 --format=%h)" > bin/tag
+          cd /tmp/gas; M=angle/src/libANGLE/renderer/metal; ver=$(git -C angle log -1 --format=%h)
+          for t in sim device; do
+            sdk=iphoneos; min=-mios-version-min=13.0; sim=no
+            [ $t = sim ] && { sdk=iphonesimulator; min=-mios-simulator-version-min=13.0; sim=yes; }
+            rm -f $M/mtl_internal_shaders_metallib.h
+            if xcrun -sdk $sdk metal -c $M/shaders/mtl_internal_shaders_autogen.metal -o /tmp/s.air --std=ios-metal2.1 $min \
+                && xcrun -sdk $sdk metallib /tmp/s.air -o /tmp/s.metallib; then
+              python $M/shaders/embed_in_header.py --source /tmp/s.metallib --variable-name gDefaultMetallib --header $M/mtl_internal_shaders_metallib.h
+              pre="ANGLE's shaders compiled ahead ($(du -k /tmp/s.metallib | cut -f1) KB)"
+            else pre="ANGLE's shaders NOT compiled ahead (no Metal compiler): built at run time"; echo "::warning::$t: $pre"; fi
+            rm -rf bin; scons platform=ios arch=arm64 ios_simulator=$sim optimize=speed -j"$(sysctl -n hw.ncpu)" 2>&1 | tail -15
+            echo "${{ inputs.tag }} + lab sim.patch $ver, $pre" > bin/tag; mkdir -p /tmp/out/$t; mv bin/* /tmp/out/$t/; ls -la /tmp/out/$t
+          done
       - uses: actions/upload-artifact@v4
-        with: { name: angle-ios-sim, path: "/tmp/gas/bin/*", retention-days: 90, if-no-files-found: error }
+        with: { name: angle-ios-sim, path: "/tmp/out/sim/*", retention-days: 90, if-no-files-found: error }
+      - uses: actions/upload-artifact@v4
+        with: { name: angle-ios-device, path: "/tmp/out/device/*", retention-days: 90, if-no-files-found: error }

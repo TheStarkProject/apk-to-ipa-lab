@@ -18,11 +18,14 @@ expect text:exo: first frame
 expect text:exo: ready
 expect text:videoview: prepared 1280x720
 expect text:mediaplayer: video 1280x720
+expect text:mediaplayer: effects on session
 expect text:camera2: photo 1920x1080
 expect text:old camera: photo
 expect text:all checks done
 expect text:extractor: decoded
 expect text:soundpool: loaded
+expect text:soundpool: ogg loaded
+expect text:mediaplayer: ogg played to the end
 expect text:streams true true
 expect text:enabled true
 expect text:through four effects, 88200 samples
