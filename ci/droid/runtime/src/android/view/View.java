@@ -955,6 +955,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     public void scrollTo(int x, int y) { int ox = mScrollX, oy = mScrollY; mScrollX = x; mScrollY = y; if (ox != x || oy != y) lab$scrolled(ox, oy); }
     void lab$scrolled(final int ox, final int oy) {
         final View self = this;
+        if (this instanceof ViewGroup && !((ViewGroup) this).lab$nativeScroll()) { ViewGroup g = (ViewGroup) this; for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).lab$pushFrame(); }
         Droid.guard("onScrollChanged", new Runnable() { public void run() { onScrollChanged(mScrollX, mScrollY, ox, oy); if (mScrollListener != null) mScrollListener.onScrollChange(self, mScrollX, mScrollY, ox, oy); } });
     }
     /** the user scrolled the native scroll view: record it without pushing it back */
