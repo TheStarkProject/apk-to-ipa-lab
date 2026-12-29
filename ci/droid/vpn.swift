@@ -492,8 +492,14 @@ final class TestFlow: LabFlow {
         let n = 8 + dns.count
         var udp: [UInt8] = [0xC3, 0x50, 0, 53]   // from port 50000 to 53
         udp.append(UInt8(n >> 8)); udp.append(UInt8(n & 255))
-        udp += [0, 0]   // (no UDP checksum: allowed over IPv4)
+        udp += [0, 0]
         udp += dns
+        // the UDP checksum over the pseudo-header, as iOS's packets carry it (personalDNSfilter refuses a packet without)
+        var pseudo: [UInt8] = src + dst
+        pseudo += [0, 17, UInt8(n >> 8), UInt8(n & 255)]
+        var c = sum(pseudo + udp)
+        if c == 0 { c = 0xFFFF }
+        udp[6] = UInt8(c >> 8); udp[7] = UInt8(c & 255)
         q.sync { sent[id] = Date() }
         inject([ip(17, dst, udp)])
     }
