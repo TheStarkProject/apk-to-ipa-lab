@@ -334,6 +334,7 @@ final class IosAudio implements Audio {
     static final class FxTap implements org.robovm.apple.mediatoolbox.MTAudioProcessingTap.Callbacks {
         final AudioFx.Chain chain = new AudioFx.Chain(); volatile int session; int rate = 44100, ch = 2; boolean planar = true, ok;
         float[] buf = new float[0]; long blocks, ns, frames; double inSq, outSq; boolean said;
+        final org.robovm.apple.mediatoolbox.MTAudioProcessingTapMutableFlags outFlags = new org.robovm.apple.mediatoolbox.MTAudioProcessingTapMutableFlags();
         FxTap(int session) { this.session = session; }
         public void init(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t) {}
         public void finalize(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t) {}
@@ -347,7 +348,9 @@ final class IosAudio implements Audio {
         }
         public long process(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t, long frames, org.robovm.apple.mediatoolbox.MTAudioProcessingTapMutableFlags flags, org.robovm.apple.coreaudio.AudioBufferList list) {
             long n;
-            try { n = t.getSourceAudio(frames, list, flags); } catch (Throwable e) { return 0; }
+            // MobiVM hands the process callback's flags (a plain value from Apple) over as a struct pointer: passing it on
+            // as getSourceAudio's "flags out" made Apple write to that small number and the app died (Media Check, Dec 29)
+            try { n = t.getSourceAudio(frames, list, outFlags); } catch (Throwable e) { return 0; }
             int s = session;
             if (!ok || n <= 0 || !AudioFx.on(s)) return n;
             long t0 = System.nanoTime();
