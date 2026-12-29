@@ -13,6 +13,8 @@ public class KeyEvent extends InputEvent {
             KEYCODE_PAGE_DOWN = 93, KEYCODE_BUTTON_A = 96, KEYCODE_BUTTON_B = 97, KEYCODE_BUTTON_X = 99, KEYCODE_BUTTON_Y = 100, KEYCODE_BUTTON_L1 = 102, KEYCODE_BUTTON_R1 = 103,
             KEYCODE_BUTTON_START = 108, KEYCODE_BUTTON_SELECT = 109, KEYCODE_ESCAPE = 111, KEYCODE_FORWARD_DEL = 112, KEYCODE_CTRL_LEFT = 113, KEYCODE_MOVE_HOME = 122, KEYCODE_MOVE_END = 123,
             KEYCODE_HEADSETHOOK = 79, KEYCODE_MEDIA_STOP = 86, KEYCODE_MEDIA_NEXT = 87, KEYCODE_MEDIA_PREVIOUS = 88, KEYCODE_MEDIA_REWIND = 89, KEYCODE_MEDIA_FAST_FORWARD = 90,
+            KEYCODE_BUTTON_C = 98, KEYCODE_BUTTON_Z = 101, KEYCODE_BUTTON_L2 = 104, KEYCODE_BUTTON_R2 = 105, KEYCODE_BUTTON_THUMBL = 106, KEYCODE_BUTTON_THUMBR = 107,
+            KEYCODE_BUTTON_MODE = 110, KEYCODE_BUTTON_1 = 188, KEYCODE_BUTTON_2 = 189, KEYCODE_BUTTON_3 = 190, KEYCODE_BUTTON_4 = 191, KEYCODE_BUTTON_16 = 203,
             KEYCODE_MEDIA_PLAY = 126, KEYCODE_MEDIA_PAUSE = 127, KEYCODE_F1 = 131, KEYCODE_NUMPAD_ENTER = 160, KEYCODE_VOLUME_MUTE = 164, KEYCODE_APP_SWITCH = 187;
     public static final int META_SHIFT_ON = 1, META_ALT_ON = 2, META_CTRL_ON = 4096, META_META_ON = 65536, FLAG_SOFT_KEYBOARD = 2, FLAG_KEEP_TOUCH_MODE = 4, FLAG_LONG_PRESS = 128, FLAG_CANCELED = 32, FLAG_EDITOR_ACTION = 16;
     public interface Callback { boolean onKeyDown(int keyCode, KeyEvent e); boolean onKeyLongPress(int keyCode, KeyEvent e); boolean onKeyUp(int keyCode, KeyEvent e); boolean onKeyMultiple(int keyCode, int count, KeyEvent e); }
@@ -26,18 +28,18 @@ public class KeyEvent extends InputEvent {
         public void performedLongPress(KeyEvent e) { if (isTracking(e)) mLong = true; }
         public void handleUpEvent(KeyEvent e) { if (isTracking(e)) reset(); }
     }
-    private final int mAction, mCode, mRepeat, mMeta; private int mFlags; private String mChars;
+    private final int mAction, mCode, mRepeat, mMeta; private int mFlags; private String mChars; private int mDev = -1, mSrc = InputDevice.SOURCE_KEYBOARD;
     private final long mDown, mTime;
     public KeyEvent(int action, int code) { this(0, 0, action, code, 0, 0); }
     public KeyEvent(long down, long time, int action, int code, int repeat) { this(down, time, action, code, repeat, 0); }
     public KeyEvent(long down, long time, int action, int code, int repeat, int meta) { mDown = down; mTime = time; mAction = action; mCode = code; mRepeat = repeat; mMeta = meta; }
-    public KeyEvent(long down, long time, int action, int code, int repeat, int meta, int dev, int scan) { this(down, time, action, code, repeat, meta); }
-    public KeyEvent(long down, long time, int action, int code, int repeat, int meta, int dev, int scan, int flags) { this(down, time, action, code, repeat, meta); mFlags = flags; }
-    public KeyEvent(long down, long time, int action, int code, int repeat, int meta, int dev, int scan, int flags, int src) { this(down, time, action, code, repeat, meta); mFlags = flags; }
+    public KeyEvent(long down, long time, int action, int code, int repeat, int meta, int dev, int scan) { this(down, time, action, code, repeat, meta); mDev = dev; }
+    public KeyEvent(long down, long time, int action, int code, int repeat, int meta, int dev, int scan, int flags) { this(down, time, action, code, repeat, meta); mFlags = flags; mDev = dev; }
+    public KeyEvent(long down, long time, int action, int code, int repeat, int meta, int dev, int scan, int flags, int src) { this(down, time, action, code, repeat, meta); mFlags = flags; mDev = dev; mSrc = src; }
     /** as Android: a run of characters the keyboard couldn't send as single keys (ACTION_MULTIPLE, KEYCODE_UNKNOWN) */
     public KeyEvent(long time, String characters, int dev, int flags) { this(time, time, ACTION_MULTIPLE, KEYCODE_UNKNOWN, 0, 0); mChars = characters; mFlags = flags; }
-    public KeyEvent(KeyEvent o) { this(o.mDown, o.mTime, o.mAction, o.mCode, o.mRepeat, o.mMeta); mFlags = o.mFlags; mChars = o.mChars; }
-    public KeyEvent(KeyEvent o, long time, int repeat) { this(o.mDown, time, o.mAction, o.mCode, repeat, o.mMeta); mFlags = o.mFlags; mChars = o.mChars; }
+    public KeyEvent(KeyEvent o) { this(o.mDown, o.mTime, o.mAction, o.mCode, o.mRepeat, o.mMeta); mFlags = o.mFlags; mChars = o.mChars; mDev = o.mDev; mSrc = o.mSrc; }
+    public KeyEvent(KeyEvent o, long time, int repeat) { this(o.mDown, time, o.mAction, o.mCode, repeat, o.mMeta); mFlags = o.mFlags; mChars = o.mChars; mDev = o.mDev; mSrc = o.mSrc; }
     public final int getAction() { return mAction; }
     public final int getKeyCode() { return mCode; }
     public final int getRepeatCount() { return mRepeat; }
@@ -46,9 +48,9 @@ public class KeyEvent extends InputEvent {
     public final int getFlags() { return mFlags; }
     public final long getDownTime() { return mDown; }
     public final long getEventTime() { return mTime; }
-    public final int getDeviceId() { return 0; }
+    public final int getDeviceId() { return mDev; }
     public final KeyCharacterMap getKeyCharacterMap() { return KeyCharacterMap.load(0); }
-    public final int getSource() { return InputDevice.SOURCE_KEYBOARD; }
+    public final int getSource() { return mSrc; }
     public final int getScanCode() { return 0; }
     public final boolean isShiftPressed() { return (mMeta & META_SHIFT_ON) != 0; }
     public final boolean isAltPressed() { return (mMeta & META_ALT_ON) != 0; }

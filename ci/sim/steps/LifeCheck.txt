@@ -51,7 +51,7 @@ shot banner-inapp
 # the banner sits just under the status bar (about 10% down on an iPhone 17)
 tap 50% 10%
 wait 3
-logexpect notification tapped: its content intent runs
+logexpect : tap -> activity
 expect Opened from notification: yes, 1 time
 # and from the background: posted 3 s after the tap, so it comes while Settings is in front
 tapon Notify soon
@@ -64,7 +64,7 @@ tap 50% 10%
 wait 4
 shot opened
 expect Opened from notification: yes, 2 times
-logexpect notification tapped: its content intent runs
+logexpect : tap -> activity
 # quit and start again: everything saved is still there
 relaunch
 wait 8

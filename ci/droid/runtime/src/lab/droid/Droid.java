@@ -61,6 +61,9 @@ public final class Droid {
         i.setAction(Intent.ACTION_MAIN);
         launch(i, -1, null);
         Shortcuts.ready();
+        NotifyHub.ready();
+        Background.started();
+        Tiles.started();
         Widgets.appStarted();
         dumpLater();
     }
@@ -516,6 +519,8 @@ public final class Droid {
         if (be == null) return;
         final Activity a = top();
         if (what.equals("start")) guard("settings saved by the app's extensions", new Runnable() { public void run() { Prefs.reloadChanged(); } });
+        if (what.equals("stop")) Background.leaving();
+        Features.lifecycle(what);
         if (System.getenv("LAB_THREADS") != null) log("droid: app " + what + (a == null ? "" : " (" + a.getClass().getName() + ")"));
         // iPhone's four steps, as Android's: resign active = onPause (Control Center, a call, a system prompt, the app
         // switcher), background = onStop, foreground = onRestart/onStart, active = onResume. (Until Dec 29 a pull-down

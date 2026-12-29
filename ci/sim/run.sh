@@ -399,6 +399,13 @@ PYREP
           else echo "logexpect \"$arg\": FAIL (not in $(basename "$(LOGNOW)"))" >> "$OUT/sim.md"; EF=$((EF+1)); fi;;
         grant)   # answer an iOS permission ahead (location, photos, contacts, microphone...): its alert then never shows. Quits the app if running
           RUN "grant $a" xcrun simctl privacy "$UDID" grant "$a" "$BID";;
+        face)   # "face enroll" sets up Face ID on the Simulator, "face match" / "face nomatch" answers the Face ID sheet showing now
+          case "$a" in
+            enroll) RUN "face enroll" xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+                    xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged >> "$OUT/input.log" 2>&1;;
+            match) RUN "face match" xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match;;
+            nomatch) RUN "face nomatch" xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.nomatch;;
+          esac;;
         simlocation) RUN "simlocation $a,$b" xcrun simctl location "$UDID" set "$a,$b";;   # where the Simulator says it is (it has no fix otherwise)
         shot) xcrun simctl io "$UDID" screenshot "$OUT/sim-$a.png" > /dev/null 2>&1 && echo "shot $a" >> "$OUT/sim.md";;
         sample)   # where the app's threads spend their time for SECONDS (macOS sample; simulator apps are Mac processes):
@@ -461,6 +468,7 @@ PM
           if [ -n "${KBH:-}" ]; then RUN "kbtap $a $b" axe tap -x "$(( SW * ${a%\%} / 100 ))" -y "$(( SH - KBH + KBH * ${b%\%} / 100 ))" --udid "$UDID"
           else echo "kbtap $a $b FAILED: the keyboard's height isn't in the log (keyboard not up?)" >> "$OUT/sim.md"; SF=$((SF+1)); fi;;
         open)   # open a link in the Simulator (Safari for http): a page with a text field to type into, say
+          a=${a//\{BID\}/$BID}   # {BID}: the app's own id, which is also its link scheme (a Control Center control's lab-tile link)
           RUN "open $a" xcrun simctl openurl "$UDID" "$a"
           case "$a" in http://*|https://*) ;; *)   # an app's own link: the Simulator first asks "Open in <app>?" (a real widget tap doesn't)
             for i in 1 2 3 4 5 6; do sleep 2; UI "$OUT/ui-now.json"

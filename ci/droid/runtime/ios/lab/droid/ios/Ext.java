@@ -94,7 +94,32 @@ public final class Ext {
     }
 
     @Library("LabExt")
-    static final class Swift { @Bridge(symbol = "lab_ext_set_hook") static native void lab_ext_set_hook(@org.robovm.rt.bro.annotation.Pointer long hook); }
+    static final class Swift {
+        @Bridge(symbol = "lab_ext_set_hook") static native void lab_ext_set_hook(@org.robovm.rt.bro.annotation.Pointer long hook);
+        @Bridge(symbol = "lab_ext_set_filter", optional = true) static native void lab_ext_set_filter(@org.robovm.rt.bro.annotation.Pointer long hook);
+    }
+
+    private static IosBackend filterBe;
+    /** a text from an unknown sender that Messages asks the app's Message Filter extension about (LabFilter, on a
+     *  queue of its own): 1 junk, 0 Messages decides. The app starts once, without a screen, on the first text. */
+    @org.robovm.rt.bro.annotation.Callback
+    static int filter(BytePtr sender, BytePtr body) {
+        try {
+            java.nio.charset.Charset u = java.nio.charset.Charset.forName("UTF-8");
+            String from = sender == null ? "" : sender.toStringZ(u), text = body == null ? "" : body.toStringZ(u);
+            org.robovm.apple.dispatch.DispatchQueue.getMainQueue().sync(new Runnable() { public void run() {
+                if (filterBe != null) return;
+                try {
+                    UIViewController vc = new UIViewController();
+                    org.robovm.apple.uikit.UIView content = new org.robovm.apple.uikit.UIView(new org.robovm.apple.coregraphics.CGRect(0, 0, 320, 480));
+                    vc.getView().addSubview(content);
+                    filterBe = new IosBackend(vc, content);
+                    lab.droid.Droid.boot(filterBe);
+                } catch (Throwable t) { lab.droid.Droid.report("spam filter start", t); }
+            }});
+            return filterBe == null ? 0 : lab.droid.SmsFilter.verdictNow(from, text, 4000);
+        } catch (Throwable t) { Foundation.log("droid-crash: spam filter: " + t); return 0; }
+    }
 
     private static final java.util.Map<Long, Object> HOSTS = new java.util.HashMap<Long, Object>();
     /** an event of LabKeyboard or LabShare (0 viewDidLoad, 1 viewDidLayoutSubviews, 2 viewWillAppear, 3 viewDidDisappear,
@@ -137,6 +162,8 @@ public final class Ext {
             Bro.addSearchPath(NSBundle.getMainBundle().getBundlePath());
             Bro.bind(Swift.class);
             Swift.lab_ext_set_hook(org.robovm.rt.VM.getCallbackMethodImpl(Ext.class.getDeclaredMethod("hook", int.class, long.class)));
+            try { Swift.lab_ext_set_filter(org.robovm.rt.VM.getCallbackMethodImpl(Ext.class.getDeclaredMethod("filter", BytePtr.class, BytePtr.class))); }
+            catch (Throwable t) { /* a keyboard or share sheet built before the spam filter */ }
         } catch (Throwable t) { Foundation.log("droid-crash: extension: the Swift part (libLabExt.dylib) didn't load: " + t); }
         if (System.getenv("ROBOVM_LAUNCH_MODE") == null) {
             System.setErr(new FoundationLogPrintStream()); System.setOut(new FoundationLogPrintStream());

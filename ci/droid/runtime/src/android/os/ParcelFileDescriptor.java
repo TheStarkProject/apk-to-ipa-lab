@@ -27,11 +27,10 @@ public class ParcelFileDescriptor implements Parcelable, Closeable {
         if (mode.contains("a")) m |= MODE_APPEND;
         return m;
     }
-    public FileDescriptor getFileDescriptor() {
-        // read-write where the file allows it (the app may write through the descriptor), else read-only (files inside the app bundle)
-        try { return lab.droid.FdFiles.note(new RandomAccessFile(mFile, "rw").getFD(), mFile); } catch (IOException e) {}
-        try { return lab.droid.FdFiles.note(new RandomAccessFile(mFile, "r").getFD(), mFile); } catch (IOException e) { return null; }
-    }
+    /** one descriptor for the object's life, as Android's: a fresh RandomAccessFile each call was closed by the garbage
+     *  collector while the app still wrote through it (PrintHelper's PDF: "write failed: EBADF" on iPhone, Dec 29) */
+    public synchronized FileDescriptor getFileDescriptor() { return getFd() < 0 && mOpen == null ? null : fd(); }
+    private FileDescriptor fd() { try { return mOpen.getFD(); } catch (IOException e) { return null; } }
     public long getStatSize() { return mFile.length(); }
     private RandomAccessFile mOpen;   // a real descriptor, once the app asks for its number (native code: DataStore's shared counter)
     public synchronized int getFd() {
