@@ -72,17 +72,31 @@ jobs:
   bench:
     needs: resolve
     if: needs.resolve.outputs.chunks != '[]'
-    runs-on: ubuntu-latest
+    # an Arm machine (free for this public repository): the apps' own arm64 native libraries run on the bench too
+    # (ci/natives/bench: the same .so files and JNI shim as the iPhone app), so an app with native code is tested as
+    # a whole instead of stopping at its first System.loadLibrary (Dec 29: 39 of round 28's 46 apps with errors)
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 240
     strategy:
       fail-fast: false
       max-parallel: 10
       matrix:
         chunk: ${{ fromJSON(needs.resolve.outputs.chunks) }}
+    env: { LIBGL_ALWAYS_SOFTWARE: "1" }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v5
-        with: { distribution: temurin, java-version: "17" }
+      - name: Java 17
+        run: |
+          # the machine's own, else Ubuntu's package (setup-java downloads from api.adoptium.net on Arm machines)
+          J="${JAVA_HOME_17_ARM64:-}"
+          if [ ! -x "$J/bin/javac" ]; then
+            sudo apt-get update -qq || true; sudo apt-get install -y -qq --no-install-recommends openjdk-17-jdk-headless > /dev/null
+            J=$(ls -d /usr/lib/jvm/java-17-openjdk-* | head -1); fi
+          echo "JAVA_HOME=$J" >> "$GITHUB_ENV"; echo "$J/bin" >> "$GITHUB_PATH"; "$J/bin/java" -version
+      - name: Software OpenGL ES and Vulkan, Android's fonts
+        run: |
+          (sudo apt-get update -qq || true; sudo apt-get install -y -qq --no-install-recommends libegl1 libgles2 libegl-mesa0 libgl1-mesa-dri mesa-vulkan-drivers libvulkan1 libvulkan-dev) > /dev/null 2>&1
+          sudo mkdir -p /system/etc /system/fonts && sudo cp ci/droid/runtime/fonts/*.ttf /system/fonts/ && sudo cp ci/droid/runtime/fonts/fonts.xml /system/etc/
       - uses: actions/cache/restore@v4
         with:
           path: |
@@ -94,7 +108,7 @@ jobs:
             /tmp/d2j-lab
             /tmp/bundle-tools
           key: droid-wide-tools-v1
-      - run: pip install --quiet cairosvg pillow && ci/bundle/tools.sh > /dev/null
+      - run: pip install --quiet --break-system-packages cairosvg pillow; ci/bundle/tools.sh > /dev/null
       - name: Bench this share of the apps
         env: { APPS: "${{ matrix.chunk.apps }}" }
         run: |
