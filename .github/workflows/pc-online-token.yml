@@ -5,8 +5,6 @@ name: pc-online-token
 # command line (--online), which makes the same calls as the window. Linux first, then Windows (one inbox at a time).
 on:
   workflow_dispatch:
-  push:
-    branches: [fine-token]   # shortcut: only while the branch is tried; removed before it is merged
 permissions:
   actions: write
   contents: write
