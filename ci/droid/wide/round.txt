@@ -1,2 +1,2 @@
-round: 28 (all apps: ICU transliterator and date skeletons, animator attribute names, barometer and step counter)
-probe: TrailSense SimpleX
+round: 29 (Arm bench: the apps' own native code runs; ICU number and unit formatting, JNA, real file descriptors, Conscrypt, activity aliases; 36 new apps)
+probe:
