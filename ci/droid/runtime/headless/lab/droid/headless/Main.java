@@ -223,12 +223,14 @@ public final class Main {
             long tapNs = System.nanoTime() - tap0;
             if (!hit) continue;
             taps++;
-            // tap response: the tap's own handling plus the main-thread work in the next 100 ms (what has to finish
-            // before the screen can show the result); frame rate: 60 Hz frames lost over the 1.5 s after the tap
-            long b0 = be.busyNs, d0 = be.droppedFrames;
-            be.run(100);
+            // tap response: the tap's own handling plus the main-thread work up to the end of the first frame after it
+            // (when the screen shows the result), at most 100 ms on; frame rate: 60 Hz frames lost over the 1.5 s after
+            // the tap. (Up to round 28 this counted all main-thread work in the 100 ms: with the app's native code
+            // running, time is real and that window holds every frame of the tap's animation, Dec 29.)
+            long b0 = be.busyNs, d0 = be.droppedFrames, f0 = lab.droid.Frames.count; int waited = 0;
+            while (waited < 100 && lab.droid.Frames.count <= f0) { be.run(4); waited += 4; }
             tapMs.add((tapNs + be.busyNs - b0) / 1e6);
-            be.run(1400);
+            be.run(Math.max(0, 1500 - waited));
             tapDropped += be.droppedFrames - d0;
             String err = null;
             for (String x : be.log.subList(mark, be.log.size())) if (isError(x)) { err = x.split("\n", 2)[0]; if (err.length() > 200) err = err.substring(0, 200); break; }

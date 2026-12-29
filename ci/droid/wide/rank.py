@@ -68,6 +68,9 @@ def native_stop(d):
     m = re.search(r"^lx: (?:signal \d+ at |abort\(\) was called)(?:.*\n)?lx:   from (lib[^+ ]+\.so)|^lx: signal \d+ at (lib[^+ ]+\.so)", log, re.M)
     if m: return m.group(1) or m.group(2)
     err = read(os.path.join(d, "hs_err.log"))
+    pf = re.search(r"^# Problematic frame:\n# (\w)\s+\[?([^\s+\]]*)", err, re.M)
+    if pf and pf.group(1) == "C" and pf.group(2).startswith("lib"): return pf.group(2)
+    if pf and pf.group(1) == "j": return "a call through JNA" if "com.sun.jna" in err or "jna" in pf.group(2).lower() or "uniffi" in err.lower() else "a Java native method"
     m = re.search(r"^C  \[(lib[^+\]]+\.so)", err, re.M)
     return m.group(1) if m else ("the native code" if err else None)
 for a in apps:
