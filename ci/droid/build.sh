@@ -57,6 +57,12 @@ sqlitejdbc() {   # SQLite for the Linux test bench (on iPhone the app uses the s
   SQLFN=/tmp/lab-sqlfn; { [ -f $SQLFN/lab/sqlfn/LabSqlFn.class ] && [ $SQLFN/lab/sqlfn/LabSqlFn.class -nt "$HERE/runtime/sqljdbc/lab/sqlfn/LabSqlFn.java" ]; } || { mkdir -p $SQLFN; jc -source 8 -target 8 -cp $SQLJ -d $SQLFN "$HERE/runtime/sqljdbc/lab/sqlfn/LabSqlFn.java"; }
   SLF="$SLF:$SQLFN"
   BCP=/tmp/bcprov-jdk18on-1.79.jar; [ -f $BCP ] || mget org/bouncycastle/bcprov-jdk18on/1.79/bcprov-jdk18on-1.79.jar $BCP || BCP=""
+  # the iPhone reads WebP images itself (ImageIO); the bench JDK has no WebP reader, so it gets TwelveMonkeys' (pure Java)
+  WEBP=""; local a n
+  for a in imageio/imageio-webp imageio/imageio-core imageio/imageio-metadata common/common-lang common/common-io common/common-image; do
+    n=${a#*/}; [ -f /tmp/tm-$n-3.12.0.jar ] || mget com/twelvemonkeys/$a/3.12.0/$n-3.12.0.jar /tmp/tm-$n-3.12.0.jar || { rm -f /tmp/tm-$n-3.12.0.jar; WEBP=""; break; }
+    WEBP="$WEBP:/tmp/tm-$n-3.12.0.jar"
+  done
 }
 asm() {   # ASM core, tree and analysis (TypeFix)
   local a; for a in asm asm-tree asm-analysis; do [ -f /tmp/$a-9.7.jar ] || mget org/ow2/asm/$a/9.7/$a-9.7.jar /tmp/$a-9.7.jar; done
@@ -370,7 +376,7 @@ headless() {
   fi
   ( sleep 200; p=$(pgrep -f "lab.droid.headless.Main $W/bundle" | head -1); [ -n "$p" ] && timeout 30 jcmd "$p" Thread.print > "$OUT/threads-at-200s.txt" 2>&1; [ -n "$p" ] && timeout 20 jcmd "$p" GC.heap_info >> "$OUT/threads-at-200s.txt" 2>&1 ) &
   WATCH=$!
-  timeout --signal=QUIT --kill-after=15 ${BENCH_LIMIT:-300} env ${NBP:+LD_PRELOAD=$NBP} java $NB $OPENS -Xmx2g -Xlog:gc,safepoint:file="$OUT/jvm.log":uptime -XX:+UnlockDiagnosticVMOptions -XX:+SafepointTimeout -XX:SafepointTimeoutDelay=20000 -XX:+AbortVMOnSafepointTimeout -XX:-BytecodeVerificationRemote -XX:-BytecodeVerificationLocal -XX:ErrorFile="$OUT/hs_err.log" -Xlog:class+resolve=debug:file="$W/resolve.log":tags:filecount=0 -Djava.awt.headless=true -Dlab.fonts="$HERE/runtime/fonts" -Dlab.sqljdbc="$SQLJ:$SLF" -Dlab.bcprov="$BCP" -cp "$W/rt-headless:$W/app.jar$GCP" \
+  timeout --signal=QUIT --kill-after=15 ${BENCH_LIMIT:-300} env ${NBP:+LD_PRELOAD=$NBP} java $NB $OPENS -Xmx2g -Xlog:gc,safepoint:file="$OUT/jvm.log":uptime -XX:+UnlockDiagnosticVMOptions -XX:+SafepointTimeout -XX:SafepointTimeoutDelay=20000 -XX:+AbortVMOnSafepointTimeout -XX:-BytecodeVerificationRemote -XX:-BytecodeVerificationLocal -XX:ErrorFile="$OUT/hs_err.log" -Xlog:class+resolve=debug:file="$W/resolve.log":tags:filecount=0 -Djava.awt.headless=true -Dlab.fonts="$HERE/runtime/fonts" -Dlab.sqljdbc="$SQLJ:$SLF" -Dlab.bcprov="$BCP" -cp "$W/rt-headless:$W/app.jar$GCP$WEBP" \
     lab.droid.headless.Main "$W/bundle" "$OUT/headless" "$S" > "$OUT/headless-console.log" 2>&1
   rc=$?; kill $WATCH 2>/dev/null; set -e
   # the bench runs on a full JDK: list the Java classes the app's own code used that the iPhone's runtime lacks
