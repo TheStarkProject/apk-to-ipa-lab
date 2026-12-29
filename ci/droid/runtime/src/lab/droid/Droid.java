@@ -68,6 +68,9 @@ public final class Droid {
     /** With LAB_THREADS set (the lab's Simulator runs), every Java thread's stack goes to the log 20 and 50 seconds in:
      *  a game that sits on a black screen shows which thread waits where (the system sampler is far too slow on an
      *  app this size). */
+    private static String argCheck(Object a, Object b, Object c, Object d, Object e, Object f, int g, long h, boolean i, boolean j, short k, int mask) {
+        return g + " " + h + " " + i + " " + j + " " + k + " " + mask;
+    }
     static void dumpLater() {
         if (System.getenv("LAB_THREADS") == null && !new java.io.File(be.bundleDir(), "lab-threads.txt").isFile()) return;
         // what Unity's C# looks up in java.util.Locale by reflection (Capybara, Dec 22: toLanguageTag "not found")
@@ -80,6 +83,13 @@ public final class Droid {
             try { sb.append("toLanguageTag() = ").append(java.util.Locale.getDefault().toLanguageTag()); } catch (Throwable x) { sb.append("toLanguageTag() threw ").append(x); }
             log(sb.toString());
         } catch (Throwable x) { log("droid-check: Locale reflection threw " + x); }
+        // arguments past the eighth reach a method called by reflection in their own stack slots (ci/droid/rvmargs.py)
+        try {
+            java.lang.reflect.Method m = Droid.class.getDeclaredMethod("argCheck", Object.class, Object.class, Object.class, Object.class, Object.class, Object.class,
+                int.class, long.class, boolean.class, boolean.class, short.class, int.class);
+            Object r = m.invoke(null, "a", "b", "c", "d", "e", "f", 7, 8L, true, false, (short) -11, 12);
+            log("droid-check: reflection stack arguments " + ("7 8 true false -11 12".equals(r) ? "ok" : "WRONG: " + r));
+        } catch (Throwable x) { log("droid-check: reflection stack arguments threw " + x); }
         Thread t = new Thread(new Runnable() { public void run() {
             for (int s : new int[] { 20, 30 }) {
                 try { Thread.sleep(s * 1000L); } catch (InterruptedException e) { return; }
