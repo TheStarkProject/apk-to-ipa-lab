@@ -227,13 +227,40 @@ final class INode extends Node {
      *  elements of this view, read from its AccessibilityNodeProvider, so VoiceOver reads what TalkBack would; null when
      *  the view has none. A double tap reaches the node's place on screen, where the app's own touch handling takes it. */
     private NSArray<NSObject> vCache; private int vGen = -1;
+    /** one virtual node as an element: its words (description, text, hint, tooltip), what it does, where it is */
+    private static UIAccessibilityElement axOf(android.view.accessibility.AccessibilityNodeInfo n, UIView self, int[] at, float d, android.graphics.Rect r) {
+        if (!n.isVisibleToUser()) return null;
+        CharSequence t = n.getContentDescription(); if (t == null || t.length() == 0) t = n.getText();
+        if ((t == null || t.length() == 0) && n.getHintText() != null) t = n.getHintText();
+        if ((t == null || t.length() == 0) && n.getTooltipText() != null) t = n.getTooltipText();   // an icon button's tooltip (Flutter)
+        boolean tap = n.isClickable() || n.isCheckable() || n.isEditable();
+        if ((t == null || t.length() == 0) && !tap) return null;
+        n.getBoundsInScreen(r);
+        if (r.width() <= 0 || r.height() <= 0) return null;
+        UIAccessibilityElement e = axElement(self);
+        if (t != null && t.length() > 0) e.setAccessibilityLabel(t.toString());
+        long tr = tap && !n.isEditable() ? UIAccessibilityTraits.Button.value() : UIAccessibilityTraits.StaticText.value();
+        if (n.isChecked() || n.isSelected()) tr |= UIAccessibilityTraits.Selected.value();
+        if (!n.isEnabled()) tr |= UIAccessibilityTraits.NotEnabled.value();
+        if (n.isHeading()) tr |= UIAccessibilityTraits.Header.value();
+        e.setAccessibilityTraits(new UIAccessibilityTraits(tr));
+        CharSequence st = n.getStateDescription(); if (st != null && st.length() > 0) e.setAccessibilityValue(st.toString());
+        e.setAccessibilityFrameInContainerSpace(new CGRect((r.left - at[0]) / d, (r.top - at[1]) / d, r.width() / d, r.height() / d));
+        return e;
+    }
+    /** the view's accessibility is a virtual tree of nodes (not the view itself) */
+    boolean hasVirtualTree(UIView self) {
+        if (owner == null || owner.getAccessibilityNodeProvider() == null) return false;
+        try { return virtualAx(self) != null; } catch (Throwable t) { return false; }
+    }
     NSArray<NSObject> virtualAx(UIView self) {
         View o = owner;
         android.view.accessibility.AccessibilityNodeProvider p = o == null ? null : o.getAccessibilityNodeProvider();
         if (p == null) return null;
-        if (vGen == AXGEN && vCache != null) return vCache;
+        if (vGen == AXGEN) return vCache;
         android.view.accessibility.AccessibilityNodeInfo root = p.createAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID);
-        if (root == null) return null;
+        // a provider with no virtual nodes (React Native's and ExploreByTouchHelper's on ordinary views): the view's own text
+        if (root == null || root.lab$virtualChildren().isEmpty()) { vCache = null; vGen = AXGEN; return null; }
         int[] at = new int[2]; o.getLocationOnScreen(at);
         NSMutableArray<NSObject> a = new NSMutableArray<NSObject>();
         java.util.HashSet<Integer> seen = new java.util.HashSet<Integer>();
@@ -242,29 +269,16 @@ final class INode extends Node {
         java.util.ArrayDeque<Integer> stack = new java.util.ArrayDeque<Integer>();
         java.util.List<Integer> top = root.lab$virtualChildren();
         for (int i = top.size() - 1; i >= 0; i--) stack.push(top.get(i));
+        UIAccessibilityElement re = axOf(root, self, at, d, r);   // the host's own text, if it has one (a text with links)
+        if (re != null) a.add(re);
         while (!stack.isEmpty() && a.size() < 600) {
             int id = stack.pop(); if (!seen.add(id)) continue;
             android.view.accessibility.AccessibilityNodeInfo n = p.createAccessibilityNodeInfo(id);
             if (n == null) continue;
             java.util.List<Integer> kids = n.lab$virtualChildren();
             for (int i = kids.size() - 1; i >= 0; i--) stack.push(kids.get(i));
-            if (!n.isVisibleToUser()) continue;
-            CharSequence t = n.getContentDescription(); if (t == null || t.length() == 0) t = n.getText();
-            if ((t == null || t.length() == 0) && n.getHintText() != null) t = n.getHintText();
-            boolean tap = n.isClickable() || n.isCheckable() || n.isEditable();
-            if ((t == null || t.length() == 0) && !tap) continue;
-            n.getBoundsInScreen(r);
-            if (r.width() <= 0 || r.height() <= 0) continue;
-            UIAccessibilityElement e = axElement(self);
-            if (t != null && t.length() > 0) e.setAccessibilityLabel(t.toString());
-            long tr = tap && !n.isEditable() ? UIAccessibilityTraits.Button.value() : UIAccessibilityTraits.StaticText.value();
-            if (n.isChecked() || n.isSelected()) tr |= UIAccessibilityTraits.Selected.value();
-            if (!n.isEnabled()) tr |= UIAccessibilityTraits.NotEnabled.value();
-            if (n.isHeading()) tr |= UIAccessibilityTraits.Header.value();
-            e.setAccessibilityTraits(new UIAccessibilityTraits(tr));
-            CharSequence st = n.getStateDescription(); if (st != null && st.length() > 0) e.setAccessibilityValue(st.toString());
-            e.setAccessibilityFrameInContainerSpace(new CGRect((r.left - at[0]) / d, (r.top - at[1]) / d, r.width() / d, r.height() / d));
-            a.add(e);
+            UIAccessibilityElement e = axOf(n, self, at, d, r);
+            if (e != null) a.add(e);
         }
         vCache = a; vGen = AXGEN;
         return a;
@@ -668,7 +682,7 @@ final class INode extends Node {
             } catch (Throwable t) { return false; }
         }
         @org.robovm.objc.annotation.Method(selector = "isAccessibilityElement")
-        public boolean lab$isAxElement() { return (n.owner == null || n.owner.getAccessibilityNodeProvider() == null) && n.visible && ((n.text != null && !n.text.isEmpty()) || (n.hint != null && n.field == null && n.area == null) || n.isToggle() || n.onTap != null && (n.kids.isEmpty() || n.described())) && n.field == null && n.area == null; }
+        public boolean lab$isAxElement() { return !n.hasVirtualTree(this) && n.visible && ((n.text != null && !n.text.isEmpty()) || (n.hint != null && n.field == null && n.area == null) || n.isToggle() || n.onTap != null && (n.kids.isEmpty() || n.described())) && n.field == null && n.area == null; }
         // flat children's text as elements of this view; null keeps UIKit's own answer (its subviews)
         @org.robovm.objc.annotation.Method(selector = "accessibilityElements")
         public NSArray<NSObject> lab$axElements() {

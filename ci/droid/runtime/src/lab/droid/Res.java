@@ -131,7 +131,8 @@ public final class Res {
             if (lang.equals("zh") && "Hant".equals(script)) continue;   // never simplified for traditional
             if (have.contains(l)) return l;
         }
-        for (String l : langs) { List<String> s = new ArrayList<String>(); for (String h : have) if (h.startsWith(l + "-")) s.add(h); if (!s.isEmpty()) { Collections.sort(s); return s.get(0); } }
+        // another country's texts of the same language (pt-PT for pt-BR); not for English, whose own texts are the default ones
+        if (!lang.equals("en")) for (String l : langs) { List<String> s = new ArrayList<String>(); for (String h : have) if (h.startsWith(l + "-")) s.add(h); if (!s.isEmpty()) { Collections.sort(s); return s.get(0); } }
         return null;
     }
     /** Android's plural form ("zero", "one", "two", "few", "many", "other") of a whole number in a language (CLDR's rules for
