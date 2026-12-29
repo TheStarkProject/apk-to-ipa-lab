@@ -12,22 +12,40 @@ on:
       apps: { default: "", description: "names separated by spaces (blank: every sim-NAME of that run)" }
       checks: { default: "phone rotate ar se ipad oldest", description: "phone, rotate, se, ipad, oldest, or a language code (ar, he, ja ...): ci/sim/devices.sh says what each is" }
       wait: { default: "15", description: "seconds to watch each app before its steps" }
-      runner: { default: "macos-26", description: "the kind of Mac (Linux-built Simulator apps need an Apple-chip one)" }
+      runners: { default: "macos-26 xcode-27 macos-15", description: "kinds of Apple-chip Mac to ask for at once (GitHub's are short): the first to start does the work, the others stop at once" }
       older: { default: "", description: "an older iOS to download first for the oldest check, e.g. 16.4 (blank: only what the Mac has)" }
 permissions:
   contents: write
   actions: read
-concurrency: { group: device-check, cancel-in-progress: false }
+concurrency: { group: device-check, cancel-in-progress: false }   # one check at a time
 env:
   GH_TOKEN: ${{ github.token }}
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs: { kinds: "${{ steps.k.outputs.kinds }}" }
+    steps:
+      - id: k
+        env: { R: "${{ inputs.runners }}" }
+        run: echo "kinds=$(python3 -c "import json,os; print(json.dumps((os.environ['R'] or 'macos-26 xcode-27 macos-15').split()))")" >> "$GITHUB_OUTPUT"
   check:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    needs: plan
+    strategy: { fail-fast: false, matrix: { runner: "${{ fromJSON(needs.plan.outputs.kinds) }}" } }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 170
     steps:
+      - name: First Mac here does the work (a claim only one push can make)
+        id: claim
+        run: |
+          if git init -q /tmp/c && cd /tmp/c && git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -q --allow-empty -m claim \
+             && git push -q "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" HEAD:refs/claims/devcheck/${{ github.run_id }} 2>/dev/null; then
+            echo "this Mac (${{ matrix.runner }}) does the check"; echo "go=1" >> "$GITHUB_OUTPUT"
+          else echo "another Mac took it: stopping"; fi
       - uses: actions/checkout@v4
+        if: steps.claim.outputs.go == '1'
         with: { sparse-checkout: ci/sim }
       - name: The apps
+        if: steps.claim.outputs.go == '1'
         env: { RUN: "${{ inputs.run }}", ONLY: "${{ inputs.apps }}" }
         run: |
           mkdir -p apps
@@ -40,28 +58,30 @@ jobs:
           done
           ls apps
       - name: The input tool (AXe)
+        if: steps.claim.outputs.go == '1'
         run: |
           mkdir -p /tmp/axe && cd /tmp/axe && gh release download -R cameroncooke/AXe -p '*.tar.gz' --clobber && for t in *.tar.gz; do tar xzf "$t"; done
           ab=$(find /tmp/axe -type f -name axe -perm -u+x | head -1); "$ab" --version; dirname "$ab" >> "$GITHUB_PATH"
       - name: An older iOS
-        if: ${{ inputs.older != '' }}
+        if: ${{ steps.claim.outputs.go == '1' && inputs.older != '' }}
         env: { V: "${{ inputs.older }}" }
         run: |
           timeout 1800 xcodebuild -downloadPlatform iOS -buildVersion "$V" 2>&1 | tail -5 || echo "iOS $V couldn't be downloaded here"
           xcrun simctl list runtimes
       - name: Check
+        if: steps.claim.outputs.go == '1'
         env: { CHECKS: "${{ inputs.checks }}", WAIT: "${{ inputs.wait }}" }
         run: |
           chmod +x ci/sim/*.sh
           ci/sim/devices.sh apps out "$CHECKS" "${WAIT:-15}" || true
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
       - name: Publish to branch r-devices-${{ github.run_id }}
-        if: always()
+        if: ${{ always() && steps.claim.outputs.go == '1' }}
         run: |
           [ -d out ] || exit 0
           cd out && git init -q && git checkout -q -b "r-devices-${{ github.run_id }}" && git add -A \
             && git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "device check ${{ github.run_id }}" \
             && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" HEAD:"refs/heads/r-devices-${{ github.run_id }}" && echo "results: branch r-devices-${{ github.run_id }}"
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: ${{ always() && steps.claim.outputs.go == '1' }}
         with: { name: device-check, path: "out", retention-days: 7, if-no-files-found: ignore }
