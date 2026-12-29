@@ -2,6 +2,7 @@
 // The runtime's lab.droid.ios.IosAds calls these JNI functions; everything that comes back (loaded, failed, shown,
 // reward, paid...) goes to IosAds.ev(id, what, text, a, b) on the main thread. Event numbers: see lab.droid.gms.AdsHost.
 // Built by ci/ads/ios.sh for each slice (iPhone, Simulator) next to Google's own static libraries.
+#import <objc/message.h>
 #import <UIKit/UIKit.h>
 #import <GoogleMobileAds/GoogleMobileAds.h>
 #import <UserMessagingPlatform/UserMessagingPlatform.h>
@@ -457,11 +458,16 @@ JNIEXPORT void JNICALL J(nativeShow0)(JNIEnv *env, jclass cls, jlong host, jint 
     }
   });
 }
+// muting a native ad's video: the kit's selector changed between versions (setMute:, then the muted property)
+static void setMuted(GADVideoController *v, BOOL m) {
+  SEL s = [v respondsToSelector:NSSelectorFromString(@"setMute:")] ? NSSelectorFromString(@"setMute:") : NSSelectorFromString(@"setMuted:");
+  if ([v respondsToSelector:s]) ((void (*)(id, SEL, BOOL))objc_msgSend)(v, s, m);
+}
 // the app's video calls: 0 play, 1 pause, 2 stop, 3 mute, 4 unmute
 JNIEXPORT void JNICALL J(nativeVideo0)(JNIEnv *env, jclass cls, jint key, jint op) {
   onMain(^{
     GADVideoController *v = gNatives[@(key)].ad.mediaContent.videoController; if (!v) return;
-    switch (op) { case 0: [v play]; break; case 1: [v pause]; break; case 2: [v stop]; break; case 3: [v setMute:YES]; break; case 4: [v setMute:NO]; break; }
+    switch (op) { case 0: [v play]; break; case 1: [v pause]; break; case 2: [v stop]; break; case 3: case 4: setMuted(v, op == 3); break; }
   });
 }
 JNIEXPORT void JNICALL J(nativeFree0)(JNIEnv *env, jclass cls, jint key) {

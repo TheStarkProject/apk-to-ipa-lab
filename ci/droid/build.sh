@@ -712,6 +712,9 @@ P
     <pattern>com.android.org.bouncycastle.jcajce.provider.asymmetric.**</pattern>
     <!-- certificate checks (CertPathValidator/CertPathBuilder PKIX, CertStore Collection) are also found by name -->
     <pattern>com.android.org.bouncycastle.jce.provider.*</pattern>
+    <!-- the certificate check's blacklist test hashes keys through a digest factory it also finds by name (without it
+         every HTTPS connection that Java code makes fails its certificate check) -->
+    <pattern>com.android.org.bouncycastle.crypto.digests.AndroidDigestFactory*</pattern>
   </forceLinkClasses>
   <frameworks>
     <framework>UIKit</framework><framework>QuartzCore</framework><framework>CoreGraphics</framework><framework>CoreText</framework>
