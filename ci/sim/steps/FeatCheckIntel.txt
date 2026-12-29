@@ -1,0 +1,35 @@
+# Feat Check (ci/droid/featcheck) in the iPhone Simulator: notifications, haptics, alarms, jobs, WorkManager, Face ID,
+# the Messages sheet, contacts, calendar, speech, brightness, printing. Contacts, calendar and the microphone are
+# granted ahead and Face ID is enrolled, so the checks reach iPhone's own sheets; screenshots show each sheet.
+# Results are I/FeatCheck lines in sim-applog.log.
+grant contacts
+grant calendar
+grant microphone
+face enroll
+relaunch
+wait 2
+trytap Allow
+wait 1
+face match
+wait 2
+shot faceid
+wait 3
+shot sheets-1
+trytap Cancel
+wait 2
+shot sheets-2
+trytap Cancel
+wait 2
+shot sheets-3
+trytap Cancel
+wait 2
+shot sheets-4
+trytap Cancel
+wait 3
+shot later
+wait 8
+shot live-activity
+open {BID}://lab-tile?n=0
+wait 3
+groupfiles tiles
+shot tile
