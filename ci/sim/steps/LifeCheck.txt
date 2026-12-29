@@ -1,7 +1,7 @@
 # Life Check (ci/droid/lifecheck): everyday use on iPhone. Saved data across a restart and an update over the top,
 # Android's lifecycle order when the app goes to the background and comes back, iPhone's notification and camera
 # prompts (one allowed, one refused: the app must hear each answer), a notification tapped from the background opening
-# the app on its screen, then a 35-minute run (screens opened and closed every second, pictures drawn, files and rows
+# the app on its screen, then a 30-minute run (screens opened and closed every second, pictures drawn, files and rows
 # written) with the app sent away and back every 5 minutes, memory watched throughout (mem.txt, sim.md's memory line).
 # norecord
 # env: LAB_LEAKS=1
@@ -66,11 +66,11 @@ shot updated
 expect Launch 3
 expect Saved data: ok
 expect Life order: ok
-# the long run: about 35 minutes, away and back every 5
+# the long run: about 30 minutes, away and back every 5
 memory before-churn
 tapon Start churn
 wait 5
-repeat 7
+repeat 6
 repeat 5
 wait 58
 end

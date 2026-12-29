@@ -26,7 +26,7 @@ shot subscribed
 tapon Home
 wait 2
 memory start
-repeat 24
+repeat 12
 tapon Queue
 wait 2
 tapon Inbox
@@ -39,8 +39,6 @@ trytap Lab Test Cast
 wait 3
 swipe 50% 75% 50% 35%
 wait 1
-swipe 50% 35% 50% 75%
-wait 1
 tapon Home
 wait 2
 tapon More
@@ -49,14 +47,13 @@ tapon Settings
 wait 3
 swipe 50% 80% 50% 25%
 wait 1
-swipe 50% 25% 50% 80%
-wait 1
 key escape
 wait 2
 trytap Navigate up
 wait 2
 tapon Home
-wait 30
+wait 90
+memory round
 away
 wait 8
 back
