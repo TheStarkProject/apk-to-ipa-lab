@@ -192,7 +192,7 @@ public class LinearLayout extends ViewGroup {
     }
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
-        int n = getChildCount();
+        int n = getChildCount(), dir = getLayoutDirection();
         if (mOrientation == VERTICAL) {
             int width = r - l, childRight = width - getPaddingRight(), space = childRight - getPaddingLeft();
             int childTop;
@@ -207,7 +207,7 @@ public class LinearLayout extends ViewGroup {
                 int cw = c.getMeasuredWidth(), ch = c.getMeasuredHeight();
                 int g = gravityOf(c); if (g < 0) g = mGravity;
                 int cl;
-                switch (g & Gravity.HORIZONTAL_GRAVITY_MASK) {
+                switch (Gravity.getAbsoluteGravity(g, dir) & Gravity.HORIZONTAL_GRAVITY_MASK) {
                     case Gravity.CENTER_HORIZONTAL: cl = getPaddingLeft() + (space - cw) / 2 + lp.leftMargin - lp.rightMargin; break;
                     case Gravity.RIGHT: cl = childRight - cw - lp.rightMargin; break;
                     default: cl = getPaddingLeft() + lp.leftMargin;
@@ -219,12 +219,13 @@ public class LinearLayout extends ViewGroup {
         } else {
             int height = b - t, childBottom = height - getPaddingBottom(), space = childBottom - getPaddingTop();
             int childLeft;
-            switch (mGravity & Gravity.HORIZONTAL_GRAVITY_MASK) {
+            switch (Gravity.getAbsoluteGravity(mGravity, dir) & Gravity.HORIZONTAL_GRAVITY_MASK) {
                 case Gravity.RIGHT: childLeft = getPaddingLeft() + r - l - mTotalLength; break;
                 case Gravity.CENTER_HORIZONTAL: childLeft = getPaddingLeft() + (r - l - mTotalLength) / 2; break;
                 default: childLeft = getPaddingLeft();
             }
-            for (int i = 0; i < n; i++) {
+            for (int k = 0; k < n; k++) {
+                int i = dir == LAYOUT_DIRECTION_RTL ? n - 1 - k : k;   // right to left: the first child at the right
                 View c = getChildAt(i); if (c.getVisibility() == GONE) continue;
                 MarginLayoutParams lp = lab$margins(c);
                 int cw = c.getMeasuredWidth(), ch = c.getMeasuredHeight();

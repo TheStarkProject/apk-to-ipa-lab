@@ -69,6 +69,7 @@ public class FrameLayout extends ViewGroup {
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         int pl = getPaddingLeft(), pr = r - l - getPaddingRight(), pt = getPaddingTop(), pb = b - t - getPaddingBottom();
+        int dir = getLayoutDirection();
         for (int i = 0; i < getChildCount(); i++) {
             View c = getChildAt(i);
             if (c.getVisibility() == GONE) continue;
@@ -77,7 +78,7 @@ public class FrameLayout extends ViewGroup {
             MarginLayoutParams lp = lab$margins(c);
             int g = p instanceof LayoutParams ? ((LayoutParams) p).gravity : -1;
             if (g == -1) g = Gravity.TOP | Gravity.START;
-            int hg = g & Gravity.HORIZONTAL_GRAVITY_MASK, vg = g & Gravity.VERTICAL_GRAVITY_MASK, cl, ct;
+            int hg = Gravity.getAbsoluteGravity(g, dir) & Gravity.HORIZONTAL_GRAVITY_MASK, vg = g & Gravity.VERTICAL_GRAVITY_MASK, cl, ct;
             if (hg == Gravity.CENTER_HORIZONTAL) cl = pl + (pr - pl - w) / 2 + lp.leftMargin - lp.rightMargin;
             else if (hg == Gravity.RIGHT) cl = pr - w - lp.rightMargin;
             else cl = pl + lp.leftMargin;

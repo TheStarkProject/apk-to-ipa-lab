@@ -9,11 +9,21 @@ public class Gravity {
             HORIZONTAL_GRAVITY_MASK = 7, VERTICAL_GRAVITY_MASK = 112, DISPLAY_CLIP_VERTICAL = 0x10000000, DISPLAY_CLIP_HORIZONTAL = 0x01000000,
             START = RELATIVE_LAYOUT_DIRECTION | LEFT, END = RELATIVE_LAYOUT_DIRECTION | RIGHT, RELATIVE_HORIZONTAL_GRAVITY_MASK = START | END;
 
-    public static int getAbsoluteGravity(int gravity, int layoutDirection) { return gravity & ~RELATIVE_LAYOUT_DIRECTION; }
+    /** start and end turned into left and right for a layout direction (right to left: start is the right side) */
+    public static int getAbsoluteGravity(int gravity, int layoutDirection) {
+        if ((gravity & RELATIVE_LAYOUT_DIRECTION) != 0) {
+            boolean rtl = layoutDirection == 1;
+            if ((gravity & START) == START) { gravity &= ~START; gravity |= rtl ? RIGHT : LEFT; }
+            else if ((gravity & END) == END) { gravity &= ~END; gravity |= rtl ? LEFT : RIGHT; }
+            gravity &= ~RELATIVE_LAYOUT_DIRECTION;
+        }
+        return gravity;
+    }
     public static boolean isVertical(int g) { return g > 0 && (g & VERTICAL_GRAVITY_MASK) != 0; }
     public static boolean isHorizontal(int g) { return g > 0 && (g & RELATIVE_HORIZONTAL_GRAVITY_MASK) != 0; }
     public static void apply(int gravity, int w, int h, Rect container, Rect outRect) { apply(gravity, w, h, container, 0, 0, outRect); }
-    public static void apply(int gravity, int w, int h, Rect container, Rect outRect, int layoutDirection) { apply(gravity, w, h, container, outRect); }
+    public static void apply(int gravity, int w, int h, Rect container, Rect outRect, int layoutDirection) { apply(getAbsoluteGravity(gravity, layoutDirection), w, h, container, outRect); }
+    public static void apply(int gravity, int w, int h, Rect container, int xAdj, int yAdj, Rect outRect, int layoutDirection) { apply(getAbsoluteGravity(gravity, layoutDirection), w, h, container, xAdj, yAdj, outRect); }
     public static void apply(int gravity, int w, int h, Rect c, int xAdj, int yAdj, Rect out) {
         int hg = gravity & HORIZONTAL_GRAVITY_MASK, vg = gravity & VERTICAL_GRAVITY_MASK;
         if (hg == CENTER_HORIZONTAL) { out.left = c.left + (c.right - c.left - w) / 2 + xAdj; out.right = out.left + w; }

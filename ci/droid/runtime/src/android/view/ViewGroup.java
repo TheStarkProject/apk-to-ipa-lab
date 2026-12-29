@@ -40,9 +40,14 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
     }
     public static class MarginLayoutParams extends LayoutParams {
         public int leftMargin, topMargin, rightMargin, bottomMargin;
+        // start/end margins (UNDEF: not given), the left/right ones for left to right, those given as left/right alone,
+        // and the direction they were last turned into left/right for (resolveLayoutDirection)
+        private static final int UNDEF = Integer.MIN_VALUE;
+        private int lab$start = UNDEF, lab$end = UNDEF, lab$ltrL, lab$ltrR, lab$lOnly, lab$rOnly, lab$dir;
+        private void lab$copy(MarginLayoutParams m) { lab$start = m.lab$start; lab$end = m.lab$end; lab$ltrL = m.lab$ltrL; lab$ltrR = m.lab$ltrR; lab$lOnly = m.lab$lOnly; lab$rOnly = m.lab$rOnly; lab$dir = m.lab$dir; }
         public MarginLayoutParams(int w, int h) { super(w, h); }
-        public MarginLayoutParams(MarginLayoutParams s) { super(s); leftMargin = s.leftMargin; topMargin = s.topMargin; rightMargin = s.rightMargin; bottomMargin = s.bottomMargin; }
-        public MarginLayoutParams(LayoutParams s) { super(s); if (s instanceof MarginLayoutParams) { MarginLayoutParams m = (MarginLayoutParams) s; leftMargin = m.leftMargin; topMargin = m.topMargin; rightMargin = m.rightMargin; bottomMargin = m.bottomMargin; } }
+        public MarginLayoutParams(MarginLayoutParams s) { super(s); leftMargin = s.leftMargin; topMargin = s.topMargin; rightMargin = s.rightMargin; bottomMargin = s.bottomMargin; lab$copy(s); }
+        public MarginLayoutParams(LayoutParams s) { super(s); if (s instanceof MarginLayoutParams) { MarginLayoutParams m = (MarginLayoutParams) s; leftMargin = m.leftMargin; topMargin = m.topMargin; rightMargin = m.rightMargin; bottomMargin = m.bottomMargin; lab$copy(m); } }
         public MarginLayoutParams(Context c, AttributeSet attrs) {
             super(c, attrs);
             if (Attrs.of(attrs) != null) {
@@ -51,18 +56,32 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
                 float mh = a.dimen("layout_marginHorizontal", m), mv = a.dimen("layout_marginVertical", m);
                 leftMargin = Math.round(a.dimen("layout_marginLeft", a.dimen("layout_marginStart", Math.max(mh, 0))));
                 rightMargin = Math.round(a.dimen("layout_marginRight", a.dimen("layout_marginEnd", Math.max(mh, 0))));
+                lab$ltrL = leftMargin; lab$ltrR = rightMargin;
+                if (lab.droid.Droid.rtlAllowed) {
+                    lab$lOnly = Math.round(a.dimen("layout_marginLeft", Math.max(mh, 0))); lab$rOnly = Math.round(a.dimen("layout_marginRight", Math.max(mh, 0)));
+                    if (a.has("layout_marginStart")) lab$start = Math.round(a.dimen("layout_marginStart", 0));
+                    if (a.has("layout_marginEnd")) lab$end = Math.round(a.dimen("layout_marginEnd", 0));
+                }
                 topMargin = Math.round(a.dimen("layout_marginTop", Math.max(mv, 0)));
                 bottomMargin = Math.round(a.dimen("layout_marginBottom", Math.max(mv, 0)));
             }
         }
-        public void setMargins(int l, int t, int r, int b) { leftMargin = l; topMargin = t; rightMargin = r; bottomMargin = b; }
-        public void setMarginStart(int s) { leftMargin = s; }
-        public void setMarginEnd(int e) { rightMargin = e; }
-        public int getMarginStart() { return leftMargin; }
-        public int getMarginEnd() { return rightMargin; }
-        public boolean isMarginRelative() { return false; }
-        public int getLayoutDirection() { return 0; }
-        public void setLayoutDirection(int d) {}
+        public void setMargins(int l, int t, int r, int b) { leftMargin = lab$ltrL = lab$lOnly = l; topMargin = t; rightMargin = lab$ltrR = lab$rOnly = r; bottomMargin = b; }
+        public void setMarginStart(int s) { lab$start = s; if (lab$dir == 1) rightMargin = s; else leftMargin = lab$ltrL = s; }
+        public void setMarginEnd(int e) { lab$end = e; if (lab$dir == 1) leftMargin = e; else rightMargin = lab$ltrR = e; }
+        public int getMarginStart() { return lab$start != UNDEF ? lab$start : lab$dir == 1 ? rightMargin : leftMargin; }
+        public int getMarginEnd() { return lab$end != UNDEF ? lab$end : lab$dir == 1 ? leftMargin : rightMargin; }
+        public boolean isMarginRelative() { return lab$start != UNDEF || lab$end != UNDEF; }
+        public int getLayoutDirection() { return lab$dir; }
+        public void setLayoutDirection(int d) { resolveLayoutDirection(d); }
+        /** start/end margins turned into left/right for a direction (right to left: start is the right) */
+        @Override public void resolveLayoutDirection(int d) {
+            if (d == lab$dir) return;
+            lab$dir = d;
+            if (lab$start == UNDEF && lab$end == UNDEF) return;
+            if (d == 1) { leftMargin = lab$end != UNDEF ? lab$end : lab$lOnly; rightMargin = lab$start != UNDEF ? lab$start : lab$rOnly; }
+            else { leftMargin = lab$ltrL; rightMargin = lab$ltrR; }
+        }
     }
 
     public ViewGroup(Context c) { super(c); }
@@ -237,7 +256,6 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
     public void notifySubtreeAccessibilityStateChanged(View c, View s, int t) {}
     public boolean canResolveLayoutDirection() { return true; }
     public boolean isLayoutDirectionResolved() { return true; }
-    public int getLayoutDirection() { return LAYOUT_DIRECTION_LTR; }
     public boolean isLayoutRequested() { return super.isLayoutRequested(); }
     public void setClipChildren(boolean c) {}
     public void setClipToPadding(boolean c) {}
@@ -337,7 +355,7 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
         return MeasureSpec.makeMeasureSpec(resultSize, resultMode);
     }
     @Override protected abstract void onLayout(boolean changed, int l, int t, int r, int b);
-    public boolean requestSendAccessibilityEvent(View child, android.view.accessibility.AccessibilityEvent e) { return onRequestSendAccessibilityEvent(child, e); }
+    public boolean requestSendAccessibilityEvent(View child, android.view.accessibility.AccessibilityEvent e) { lab.droid.Droid.a11yContentChanged(); return onRequestSendAccessibilityEvent(child, e); }
     public boolean onRequestSendAccessibilityEvent(View child, android.view.accessibility.AccessibilityEvent e) { AccessibilityDelegate d = getAccessibilityDelegate(); return d == null || d.onRequestSendAccessibilityEvent(this, child, e); }
     /** a child below drew differently; passes up so the window redraws */
     public void onDescendantInvalidated(View child, View target) { if (getParent() instanceof ViewGroup) ((ViewGroup) getParent()).onDescendantInvalidated(this, target); }

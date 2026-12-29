@@ -105,6 +105,7 @@ public final class Main extends UIApplicationDelegateAdapter {
     }
 
     public static void main(String[] args) {
+        Droid.handler();   // before anything can wait on a clean-up (Droid.slowFinalizer)
         if (Ext.inExtension()) { try (NSAutoreleasePool pool = new NSAutoreleasePool()) { Ext.main(args); } return; }   // the app's keyboard or share sheet entry
         lab.droid.Ime.status = new lab.droid.Ime.Status() { public boolean added() { return keyboardAdded(); } };
         if (IosPerf.ON) {
