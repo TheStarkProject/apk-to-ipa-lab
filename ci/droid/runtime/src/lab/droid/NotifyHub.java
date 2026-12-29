@@ -85,6 +85,7 @@ public final class NotifyHub {
     public static void cancel(int id) {
         synchronized (live) { live.remove(id); }
         boolean was; synchronized (ongoingAt) { was = ongoingAt.remove(id) != null; ongoingLast.remove(id); }
+        synchronized (ongoingPlain) { ongoingPlain.remove(id); }
         if (platform != null) { platform.cancel(id); if (was) platform.endOngoing(id); } else Droid.be.cancelNotification(id);
     }
 
@@ -92,6 +93,7 @@ public final class NotifyHub {
     private static final Map<Integer, Long> ongoingAt = new HashMap<Integer, Long>();
     private static final Map<Integer, String> ongoingLast = new HashMap<Integer, String>();
     private static final Map<Integer, Runnable> ongoingLater = new HashMap<Integer, Runnable>();
+    private static final Set<Integer> ongoingPlain = new HashSet<Integer>();
     /** an ongoing or foreground-service notification (Notification.lab$post); media players are Now Playing instead */
     public static void ongoing(final int id, Notification n, final String title, final String text) {
         if (platform == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
@@ -119,7 +121,14 @@ public final class NotifyHub {
         }
         synchronized (live) { live.put(id, n); }
         final Platform p = platform;
-        Droid.guard("live activity", new Runnable() { public void run() { if (!p.ongoing(id, title, text, sub, progress, tap)) Droid.log("droid: ongoing notification " + id + " (" + title + ") not shown: no Live Activities on this phone"); } });
+        final Notification nn = n;
+        Droid.guard("live activity", new Runnable() { public void run() {
+            if (p.ongoing(id, title, text, sub, progress, tap)) return;
+            // no Live Activity here (an older phone, Live Activities off, or none built for this app): one quiet
+            // notification says the work is going on, and goes when the app ends it
+            boolean first; synchronized (ongoingPlain) { first = ongoingPlain.add(id); }
+            if (first) { Droid.log("droid: ongoing notification " + id + " (" + title + ") as a plain notification"); post(id, nn, title, text); }
+        } });
     }
     private static String title(Notification n) { return n.lab$titleText(); }
     /** a tap on a Live Activity (its link lab-notification?id=) */

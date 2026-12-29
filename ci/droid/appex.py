@@ -30,7 +30,7 @@ def kinds(m):
            for c in comps.values()):
         out.append("keyboard")
     if widget_providers(m) or qs_tiles(m) or live_activities(m):
-        out.append("widgets")   # one WidgetKit extension: home screen widgets, Control Center controls, Live Activities
+        out.append("widgets")   # one WidgetKit extension: home screen widgets, Control Center controls, and Live Activities with them
     if share_targets(m):
         out.append("share")
     if sms_filter(m):
@@ -138,8 +138,12 @@ def qs_tiles(m):
 
 
 def live_activities(m):
-    """ongoing notifications as Live Activities: apps that run foreground services (downloads, syncs, timers, uploads)"""
-    return "android.permission.FOREGROUND_SERVICE" in (m.get("permissions") or [])
+    """ongoing notifications as Live Activities: apps that run foreground services (downloads, syncs, timers, uploads).
+    Only alongside a widget extension the app gets anyway (widgets, tiles), or with LAB_LIVE=1: each extension costs a
+    free Apple account one more of its few App IDs, so an app doesn't get one for Live Activities alone by default."""
+    if "android.permission.FOREGROUND_SERVICE" not in (m.get("permissions") or []):
+        return False
+    return bool(widget_providers(m) or qs_tiles(m)) or os.environ.get("LAB_LIVE") == "1"
 
 
 def widget_providers(m):
