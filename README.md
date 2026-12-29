@@ -8,6 +8,10 @@ one tap: no porting, no Mac needed, and no AI in the conversion.
 > [What can't work](#what-cant-work)). Everything so far has been tested in the iPhone Simulator and on the lab's
 > Linux test bench; real-iPhone testing is still to come.
 
+> **Your copy is public unless you make it private.** On a public copy of this repo, anyone can download the APKs
+> you send to it and the IPAs it builds. Send only apps you're allowed to share, or see
+> [Keeping it private](#keeping-it-private).
+
 ## Status
 
 <!-- status:start -->

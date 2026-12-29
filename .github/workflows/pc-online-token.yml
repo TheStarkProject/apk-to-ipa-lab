@@ -1,0 +1,53 @@
+name: pc-online-token
+# The Windows and Linux apps' "Online, in my lab" with a token that can do no more than the fine-grained token the
+# apps now ask for: this run's own token, limited below to Actions and Contents (read and write) on this one
+# repository. Each app sends a test app to the inbox, starts apk-lab, follows it and downloads the IPA, from its
+# command line (--online), which makes the same calls as the window. Linux first, then Windows (one inbox at a time).
+on:
+  workflow_dispatch:
+permissions:
+  actions: write
+  contents: write
+concurrency:
+  group: pc-online-token
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test app from the inbox
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p apps && gh release download inbox -R "${{ github.repository }}" -p LabCheck.apk -D apps && mv apps/LabCheck.apk apps/TokenCheckLinux.apk   # its own name, so the shared LabCheck.apk is never replaced
+      - name: Linux app, online, with the limited token
+        env: { APK2IPA_GH_TOKEN: "${{ github.token }}" }
+        run: |
+          t=$(date +%s); rc=0
+          python3 linux/apk2ipa.py --convert "$PWD/apps/TokenCheckLinux.apk" --online --repo "${{ github.repository }}" --out "$PWD/ipas" --name TokenCheckLinux || rc=$?
+          echo "linux online: exit $rc in $(( $(date +%s) - t )) s" | tee -a "$GITHUB_STEP_SUMMARY"; ls -la ipas || true; exit $rc
+
+  windows:
+    needs: linux
+    if: always()
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with: { dotnet-version: "8.0.x" }
+      - name: Build APK2IPA.exe
+        run: dotnet publish windows/APK2IPA -c Release -o dist
+      - name: Test app from the inbox
+        shell: bash
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: mkdir -p apps && gh release download inbox -R "${{ github.repository }}" -p LabCheckXAPK.xapk -D apps && mv apps/LabCheckXAPK.xapk apps/TokenCheckWindows.xapk
+      - name: Windows app, online, with the limited token
+        env: { APK2IPA_GH_TOKEN: "${{ github.token }}" }
+        run: |
+          $t = Get-Date
+          $p = Start-Process dist\APK2IPA.exe -ArgumentList '--convert',"$PWD\apps\TokenCheckWindows.xapk",'--online','--repo','${{ github.repository }}','--name','TokenCheckWindows','--out',"$PWD\ipas",'--log',"$PWD\online.log" -Wait -PassThru -NoNewWindow
+          Get-Content online.log -Tail 40
+          "windows online: exit $($p.ExitCode) in $([int]((Get-Date) - $t).TotalSeconds) s" | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          Get-ChildItem ipas -ErrorAction SilentlyContinue | Format-Table Name, Length
+          exit $p.ExitCode
