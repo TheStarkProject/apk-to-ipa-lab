@@ -684,6 +684,20 @@ final class INode extends Node {
                 return true;
             } catch (Throwable t) { return false; }
         }
+        // the box VoiceOver outlines: cut to the parents, as Android cuts a view to its parent (clipChildren) and TalkBack
+        // outlines only what shows (AntennaPod's 80 pt tab buttons sit in a 64 pt bar, and ran past the iPhone SE's edge)
+        @org.robovm.objc.annotation.Method(selector = "accessibilityFrame")
+        public CGRect lab$axFrame() {
+            CGRect r = getBounds();
+            try {
+                for (UIView v = getSuperview(); v != null && !(v instanceof UIScrollView); v = v.getSuperview()) {
+                    CGRect c = r.intersection(v.convertRectToView(v.getBounds(), this));
+                    if (c.isNull() || c.isEmpty()) { r = getBounds(); break; }   // wholly outside: leave the whole box
+                    r = c;
+                }
+            } catch (Throwable t) { r = getBounds(); }
+            return UIAccessibilityGlobals.convertFrameToScreenCoordinates(r, this);
+        }
         @org.robovm.objc.annotation.Method(selector = "isAccessibilityElement")
         public boolean lab$isAxElement() { return !n.hasVirtualTree(this) && n.visible && ((n.text != null && !n.text.isEmpty()) || (n.hint != null && n.field == null && n.area == null) || n.isToggle() || n.onTap != null && (n.kids.isEmpty() || n.described())) && n.field == null && n.area == null; }
         // flat children's text as elements of this view; null keeps UIKit's own answer (its subviews)
