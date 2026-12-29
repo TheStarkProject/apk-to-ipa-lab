@@ -92,7 +92,7 @@ public class Notification implements Parcelable {
     void lab$post(int id) {
         if (!lab$shows()) return;
         CharSequence title = lab$title != null ? lab$title : extras.getCharSequence(EXTRA_TITLE_BIG);
-        Droid.be.notify(id, title == null ? "" : title.toString(), lab$shownText(), 0);
+        lab.droid.NotifyHub.post(id, this, title == null ? "" : title.toString(), lab$shownText());
     }
     public String getChannelId() { return lab$channel; }
     public String getGroup() { return lab$group; }

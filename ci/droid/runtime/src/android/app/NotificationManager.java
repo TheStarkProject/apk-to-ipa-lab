@@ -40,11 +40,15 @@ public class NotificationManager {
     public void notify(String tag, int id, Notification n) { if (n == null) throw new IllegalArgumentException("notification is null"); lab$record(tag, id, n); }
     public void notifyAsPackage(String pkg, String tag, int id, Notification n) { notify(tag, id, n); }
     public void cancel(int id) { cancel(null, id); }
-    public void cancel(String tag, int id) { synchronized (sActive) { sActive.remove(key(tag, id)); } Droid.be.cancelNotification(lab$nativeId(tag, id)); }
+    public void cancel(String tag, int id) { synchronized (sActive) { sActive.remove(key(tag, id)); } lab.droid.NotifyHub.cancel(lab$nativeId(tag, id)); }
+    /** the person dismissed (or tapped away) the notification with this native id */
+    public static void lab$forget(int nativeId) {
+        synchronized (sActive) { for (Iterator<StatusBarNotification> it = sActive.values().iterator(); it.hasNext(); ) { StatusBarNotification s = it.next(); if (lab$nativeId(s.getTag(), s.getId()) == nativeId) it.remove(); } }
+    }
     public void cancelAsPackage(String pkg, String tag, int id) { cancel(tag, id); }
     public void cancelAll() {
         List<StatusBarNotification> all; synchronized (sActive) { all = new ArrayList<StatusBarNotification>(sActive.values()); sActive.clear(); }
-        for (StatusBarNotification s : all) Droid.be.cancelNotification(lab$nativeId(s.getTag(), s.getId()));
+        for (StatusBarNotification s : all) lab.droid.NotifyHub.cancel(lab$nativeId(s.getTag(), s.getId()));
     }
     public StatusBarNotification[] getActiveNotifications() { synchronized (sActive) { return sActive.values().toArray(new StatusBarNotification[0]); } }
 

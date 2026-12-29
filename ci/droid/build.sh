@@ -572,7 +572,7 @@ PY
   else
     say "icon: none (the app has no launcher icon this could draw)"
   fi
-  EXTRA_PLIST=$(python3 "$HERE/plistextra.py" "$W/bundle/res.json" 2>/dev/null || true)   # privacy prompts, link schemes, file types
+  EXTRA_PLIST=$(python3 "$HERE/plistextra.py" "$W/bundle/res.json" "$W/dec/AndroidManifest.xml" 2>/dev/null || true)   # privacy prompts, link schemes, file types
   # the camera and microphone reasons from appinfo only where plistextra.py gave none (a key twice breaks the plist)
   for K in NSCameraUsageDescription NSMicrophoneUsageDescription; do
     case "$EXTRA_PLIST" in *"<key>$K</key>"*) PRIV=$(printf '%s' "$PRIV" | sed "s#<key>$K</key><string>[^<]*</string>##");; esac
@@ -582,9 +582,8 @@ PY
     landscape) OR='<string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>';;
     *) OR='<string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>';;
   esac
-  # a media player (foreground media playback, a media browser or session service) keeps playing with the screen off
-  BG=""; grep -qE 'FOREGROUND_SERVICE_MEDIA_PLAYBACK|mediaPlayback|android\.media\.browse\.MediaBrowserService|androidx\.media3\.session\.MediaSessionService|androidx\.media3\.session\.MediaLibraryService' "$W/dec/AndroidManifest.xml" 2>/dev/null \
-    && BG='<key>UIBackgroundModes</key><array><string>audio</string></array>'
+  # background modes (audio for media players, push, alarms and jobs) come in one list from plistextra.py
+  BG=""
   BID="com.duckyisc00l.$(echo "$NAME" | tr -cd 'A-Za-z0-9' | tr A-Z a-z)"
   # an Android keyboard becomes an iPhone keyboard extension (appex.py, after the builds); the app and its extensions share an app group
   APPEX_KINDS=$(python3 -I "$HERE/appex.py" kinds "$W/bundle/res.json" 2>/dev/null || true)

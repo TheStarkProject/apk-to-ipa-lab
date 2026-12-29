@@ -521,9 +521,11 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     protected int[] onCreateDrawableState(int extra) { return getDrawableState(); }
     protected static int[] mergeDrawableStates(int[] base, int[] add) { int[] r = Arrays.copyOf(base, base.length + add.length); System.arraycopy(add, 0, r, base.length, add.length); return r; }
     public void jumpDrawablesToCurrentState() {}
-    public void setHapticFeedbackEnabled(boolean e) {}
-    public boolean performHapticFeedback(int c) { Droid.be.vibrate(10); return true; }
-    public boolean performHapticFeedback(int c, int flags) { return performHapticFeedback(c); }
+    private boolean lab$haptic = true;
+    public void setHapticFeedbackEnabled(boolean e) { lab$haptic = e; }
+    public boolean isHapticFeedbackEnabled() { return lab$haptic; }
+    public boolean performHapticFeedback(int c) { return isHapticFeedbackEnabled() && lab.droid.Haptics.feedback(c); }
+    public boolean performHapticFeedback(int c, int flags) { return (isHapticFeedbackEnabled() || (flags & 1) != 0) && lab.droid.Haptics.feedback(c); }
     public void setSoundEffectsEnabled(boolean e) {}
     public void playSoundEffect(int s) {}
     public void setKeepScreenOn(boolean k) {}

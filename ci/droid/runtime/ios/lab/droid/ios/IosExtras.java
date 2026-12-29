@@ -33,6 +33,8 @@ public final class IosExtras implements Extras {
         IosExtras x = new IosExtras((IosBackend) Droid.be);
         Extras.Holder.extras = x;
         GlHolder.set(x.gl);
+        IosHaptics.install();
+        IosFeatures.install();
     }
 
     final IosBackend be; final Gl gl = IosAngle.ON ? new IosGlM() : new IosGl();   // IosGlM: through Metal (IosAngle)
