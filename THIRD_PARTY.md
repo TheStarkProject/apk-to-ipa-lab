@@ -9,6 +9,7 @@ and keep their own licences. They are not covered by the MIT licence.
 |---|---|---|---|
 | `ci/droid/runtime/fonts/Roboto-Regular.ttf`, `Roboto-Medium.ttf`, `Roboto-Bold.ttf` | Roboto 2.138, Google | Apache 2.0 | Bundled into translated apps as their default font. |
 | `ci/droid/d2j/NewTransformer.java` | dex2jar (ThexXTURBOXx/dex2jar) | Apache 2.0 | Patched copy; the lab's change is marked "apk-to-ipa lab" in the file. Compiled into dex2jar at build time. |
+| `ci/natives/lx/angle/LICENSE-ANGLE.txt` | ANGLE (Google, github.com/google/angle) | BSD 3-Clause | ANGLE's licence text, copied into each app that gets ANGLE (below). |
 | `ci/gamemaker/ios/ios_runner.c` | Modelled on Butterscotch's `src/android/main.c` (ButterscotchRunner/Butterscotch) | AGPL-3.0 (upstream) | Because it is based on AGPL code, treat this file as AGPL-3.0, not MIT. See the note below. |
 
 `ci/droid/runtime/jdkstubs/org/xmlpull/` holds stubs with the same members as the XmlPull v1 API, written for the
@@ -26,6 +27,10 @@ redistribute anything built with it.
 - bundletool (google/bundletool): Apache 2.0
 - MobiVM / RoboVM: see the project; its compiler and its runtime libraries are licensed separately
 - Butterscotch GameMaker runner (ButterscotchRunner/Butterscotch): AGPL-3.0
+- ANGLE (Google's OpenGL ES on Metal), as Godot's prebuilt static iPhone build (godotengine/godot-angle-static, MIT;
+  ANGLE itself BSD 3-Clause, with zlib (zlib licence) and xxHash (BSD 2-Clause) inside): linked into
+  `Frameworks/libLabGL.dylib` of apps that draw with OpenGL ES; its licence goes into the app beside it
+- MoltenVK (KhronosGroup/MoltenVK): Apache 2.0, linked into apps whose native code uses Vulkan
 - stb_image and stb_image_write (nothings/stb): public domain or MIT, your choice
 - Google Mobile Ads SDK and User Messaging Platform for iOS (Google): only for apps that use Google's ads. Google's
   own terms apply (developers.google.com/admob/terms and the AdMob policies), and its open source parts (OpenSSL,
