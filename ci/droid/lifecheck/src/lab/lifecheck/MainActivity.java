@@ -184,7 +184,7 @@ public class MainActivity extends Activity {
             h.postDelayed(this, 250);
         } });
     }
-    /** LAB_CHURN=bisect: the screens take turns (rows + timer, plain text, rows) so the leak check shows which kind stays */
+    /** LAB_CHURN=bisect: the screens take turns (rows + view timer, text + view timer, rows + Handler timer) so the leak check shows which kind stays */
     static Class<?> pageKind() {
         String m = null; try { m = System.getenv("LAB_CHURN"); } catch (Throwable t) { }
         if (!"bisect".equals(m)) return PageActivity.class;
