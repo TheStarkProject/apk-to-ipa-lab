@@ -82,6 +82,17 @@ public final class CalendarProvider extends RowsProvider {
         }
         if (s0.equals("reminders") || s0.equals("attendees") || s0.equals("extendedproperties") || s0.equals("colors") || s0.equals("calendar_alerts") || s0.equals("syncstate"))
             return new MatrixCursor(projection == null ? new String[] { "_id" } : projection);
+        if (s0.equals("properties")) {   // CalendarCache: the time zone the calendar shows events in (the phone's own, set automatically)
+            String[] cols = projection == null ? new String[] { "key", "value" } : projection;
+            MatrixCursor m = new MatrixCursor(cols); String tz = java.util.TimeZone.getDefault().getID();
+            String[][] rows = { { "timezoneType", "auto" }, { "timezoneInstances", tz }, { "timezoneInstancesPrevious", tz }, { "timezoneDatabaseVersion", "2026a" } };
+            for (String[] r : rows) {
+                if (selection != null && selection.contains("key") && args != null && args.length > 0 && !java.util.Arrays.asList(args).contains(r[0])) continue;
+                Object[] o = new Object[cols.length]; for (int i = 0; i < cols.length; i++) o[i] = cols[i].equals("key") ? r[0] : cols[i].equals("value") ? r[1] : null;
+                m.addRow(o);
+            }
+            return m;
+        }
         Droid.missing("calendar query " + uri);
         return new MatrixCursor(projection == null ? new String[] { "_id" } : projection);
     }

@@ -1,0 +1,8 @@
+# Kore (F-Droid org.xbmc.kore), the Kodi remote: its add-media-center wizard looks for Kodi on the local network
+# (NsdManager -> Bonjour; on the bench one stand-in of each type answers).
+wait 3000
+shot 01-launch
+tap text:NEXT
+wait 4000
+shot 02-search
+dump 02-search
