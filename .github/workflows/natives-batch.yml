@@ -104,7 +104,7 @@ jobs:
       - name: Which processors the APK's native code is built for
         if: always()
         run: |
-          d=out/work/dec/lib; l=$( [ -d "$d" ] && for a in "$d"/*/; do echo "$(basename "$a") ($(ls "$a" | wc -l) files)"; done | paste -sd, - )
+          d=out/work/dec/lib; l=$( [ -d "$d" ] && for a in "$d"/*/; do echo "$(basename "$a") ($(ls "$a" | wc -l) files)"; done | paste -sd, - || true )   # (an app with no native code: no folder, and no failure)
           echo "native code folders in the APK: ${l:-none}" | tee -a out/droid.md
           [ -f in/origin.txt ] && cat in/origin.txt >> out/droid.md
           [ -d "$d" ] && [ ! -d "$d/arm64-v8a" ] && { [ -d "$d/armeabi-v7a" ] && echo "no arm64-v8a: this APK's native code is 32-bit ARM, recompiled to 64-bit by ci/natives/a32" || echo "no arm64-v8a or armeabi-v7a: this APK's native code is for other processors only, so it can't be translated (look for the APK built for ARM)"; } | tee -a out/droid.md || true
