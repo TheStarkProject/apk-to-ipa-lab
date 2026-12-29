@@ -4,6 +4,7 @@ import java.io.File;
 import org.robovm.apple.coregraphics.CGSize;
 import lab.droid.Audio;
 import lab.droid.Droid;
+import lab.droid.AudioFx;
 import org.robovm.apple.avfoundation.*;
 import org.robovm.apple.coremedia.CMTime;
 import org.robovm.apple.foundation.*;
@@ -328,8 +329,83 @@ final class IosAudio implements Audio {
         }
     }
 
+    /** MediaPlayer's sound through lab.droid.AudioFx: an audio processing tap on the AVPlayerItem's sound (after AVPlayer
+     *  has decoded it, before it is mixed), put on only once an effect for the player's session is switched on */
+    static final class FxTap implements org.robovm.apple.mediatoolbox.MTAudioProcessingTap.Callbacks {
+        final AudioFx.Chain chain = new AudioFx.Chain(); volatile int session; int rate = 44100, ch = 2; boolean planar = true, ok;
+        float[] buf = new float[0]; long blocks, ns, frames; double inSq, outSq; boolean said;
+        FxTap(int session) { this.session = session; }
+        public void init(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t) {}
+        public void finalize(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t) {}
+        public void unprepare(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t) {}
+        public void prepare(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t, long maxFrames, AudioStreamBasicDescription f) {
+            rate = (int) Math.round(f.getSampleRate()); ch = Math.max(1, f.getChannelsPerFrame());
+            long fl = f.getFormatFlags().value();
+            planar = (fl & AudioFormatFlags.AudioFormatFlagIsNonInterleaved.value()) != 0;
+            ok = (fl & AudioFormatFlags.AudioFormatFlagIsFloat.value()) != 0 && f.getBitsPerChannel() == 32;
+            Droid.log("av: MediaPlayer sound effects ready (" + rate + " Hz, " + ch + " channels" + (ok ? "" : ", not 32-bit float: left as it is") + ")");
+        }
+        public long process(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t, long frames, org.robovm.apple.mediatoolbox.MTAudioProcessingTapMutableFlags flags, org.robovm.apple.coreaudio.AudioBufferList list) {
+            long n;
+            try { n = t.getSourceAudio(frames, list, flags); } catch (Throwable e) { return 0; }
+            int s = session;
+            if (!ok || n <= 0 || !AudioFx.on(s)) return n;
+            long t0 = System.nanoTime();
+            int fr = (int) n, nb = list.getBufferCount();
+            if (buf.length < fr * ch) buf = new float[fr * ch];
+            java.nio.FloatBuffer[] fb = new java.nio.FloatBuffer[nb];
+            for (int b = 0; b < nb; b++) {
+                fb[b] = list.getBuffer(b).getDataAsBuffer(java.nio.FloatBuffer.class);   // a view on the tap's own memory (its stated capacity is too large: only fr frames are touched)
+            }
+            if (planar && nb >= ch) { for (int c = 0; c < ch; c++) { java.nio.FloatBuffer f = fb[c]; for (int i = 0; i < fr; i++) buf[i * ch + c] = f.get(i); } }
+            else if (!planar && nb >= 1) { fb[0].position(0); fb[0].get(buf, 0, fr * ch); }
+            else return n;
+            boolean measure = blocks < 40; double a = 0;
+            if (measure) for (int i = 0; i < fr * ch; i++) a += buf[i] * buf[i];
+            chain.process(buf, fr, ch, rate, s);
+            if (measure) {
+                double z = 0; for (int i = 0; i < fr * ch; i++) z += buf[i] * buf[i];
+                inSq += a; outSq += z;
+                if (++blocks == 40 && !said) { said = true; Droid.log("av: MediaPlayer sound effects on: 40 blocks, level " + (inSq > 0 ? String.format(java.util.Locale.ROOT, "%+.1f dB", 10 * Math.log10(outSq / inSq)) : "silent") + " after the effects"); }
+            }
+            if (planar) { for (int c = 0; c < ch; c++) { java.nio.FloatBuffer f = fb[c]; for (int i = 0; i < fr; i++) f.put(i, buf[i * ch + c]); } }
+            else { fb[0].position(0); fb[0].put(buf, 0, fr * ch); }
+            if (measure) { ns += System.nanoTime() - t0; frames += fr; if (blocks == 40) Droid.log(String.format(java.util.Locale.ROOT, "av: MediaPlayer sound effects took %.2f ms per second of sound", ns / 1e6 * rate / Math.max(1, frames))); }
+            return n;
+        }
+    }
+
     static final class IPlayer implements Player {
         final AVPlayerItem item; final AVPlayer p; NSObject obs;
+        volatile int fxSession = -1; boolean tapped; FxTap fx; org.robovm.apple.mediatoolbox.MTAudioProcessingTap tap; AudioFx.Watcher watcher;
+        public void setFxSession(int session) {
+            fxSession = session;
+            if (fx != null) fx.session = session;
+            if (watcher == null) { watcher = new AudioFx.Watcher() { public void fxChanged() { maybeTap(); } }; AudioFx.watch(watcher); }
+            maybeTap();
+        }
+        /** the tap goes on once an effect applies (and the file's tracks are known); it stays on after that */
+        void maybeTap() {
+            if (released || tapped || fxSession < 0 || !AudioFx.on(fxSession)) return;
+            IosAv.main(new Runnable() { public void run() {
+                if (released || tapped || item.getStatus() != AVPlayerItemStatus.ReadyToPlay) return;   // prepare() calls again once ready
+                tapped = true;
+                long t0 = System.nanoTime();
+                try {
+                    NSArray<AVAssetTrack> tr = item.getAsset().getTracksWithType(AVMediaType.Audio);
+                    if (tr == null || tr.isEmpty()) { Droid.log("av: MediaPlayer sound effects: no sound track to change (stream or video only)"); return; }
+                    fx = new FxTap(fxSession);
+                    tap = org.robovm.apple.mediatoolbox.MTAudioProcessingTap.create(fx, org.robovm.apple.mediatoolbox.MTAudioProcessingTapCreationFlags.ostEffects);
+                    AVMutableAudioMixInputParameters ip = new AVMutableAudioMixInputParameters(tr.get(0));
+                    ip.setAudioTapProcessor(tap);
+                    AVMutableAudioMix mix = new AVMutableAudioMix();
+                    NSMutableArray<AVAudioMixInputParameters> ps = new NSMutableArray<AVAudioMixInputParameters>(); ps.add(ip);
+                    mix.setInputParameters(ps);
+                    item.setAudioMix(mix);
+                    Droid.log("av: MediaPlayer sound effects put on (session " + fxSession + ") in " + (System.nanoTime() - t0) / 1000000 + " ms");
+                } catch (Throwable t) { Droid.log("av: MediaPlayer sound effects: " + t); }
+            } });
+        }
         Runnable end; boolean loop, playing, released; float speed = 1f;
         IPlayer(String src) {
             session();
@@ -350,7 +426,7 @@ final class IosAudio implements Audio {
             Droid.be.post(new Runnable() { public void run() {
                 if (released) return;
                 AVPlayerItemStatus s = item.getStatus();
-                if (s == AVPlayerItemStatus.ReadyToPlay) ready.run();
+                if (s == AVPlayerItemStatus.ReadyToPlay) { maybeTap(); ready.run(); }
                 else if (s == AVPlayerItemStatus.Failed) { NSError e = item.getError(); failed.failed(e == null ? "failed" : e.getLocalizedDescription()); }
                 else if (System.currentTimeMillis() > until) failed.failed("timed out");
                 else Droid.be.post(this, 100);
@@ -390,6 +466,7 @@ final class IosAudio implements Audio {
             if (sink != null && layer != null) { final IosAv.ISink s = sink; final AVPlayerLayer l = layer; IosAv.main(new Runnable() { public void run() { l.setPlayer(null); s.remove(l); } }); }
             sink = null;
             released = true; playing = false; p.pause();
+            if (watcher != null) { AudioFx.unwatch(watcher); watcher = null; }
             if (obs != null) { NSNotificationCenter.getDefaultCenter().removeObserver(obs); obs = null; }
         }
     }

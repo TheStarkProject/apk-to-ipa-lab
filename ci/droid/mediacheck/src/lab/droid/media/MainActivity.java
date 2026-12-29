@@ -170,6 +170,16 @@ public class MainActivity extends Activity {
                         mp.setDataSource(MainActivity.this, clip());
                         mp.setOnPreparedListener(new MediaPlayer.OnPreparedListener() { public void onPrepared(MediaPlayer m) {
                             say("mediaplayer: video " + m.getVideoWidth() + "x" + m.getVideoHeight() + ", ready in " + (SystemClock.uptimeMillis() - t0) + " ms");
+                            // effects on the player's own session, as music apps do (the iPhone build logs the level they give)
+                            try {
+                                final android.media.audiofx.Equalizer eq = new android.media.audiofx.Equalizer(0, m.getAudioSessionId());
+                                eq.setBandLevel((short) 1, (short) 600);
+                                final android.media.audiofx.LoudnessEnhancer le = new android.media.audiofx.LoudnessEnhancer(m.getAudioSessionId());
+                                le.setTargetGain(600);
+                                eq.setEnabled(true); le.setEnabled(true);
+                                cleanup.add(new Runnable() { public void run() { eq.release(); le.release(); } });
+                                say("mediaplayer: effects on session " + m.getAudioSessionId() + ", enabled " + (eq.getEnabled() && le.getEnabled()));
+                            } catch (Throwable t) { say("mediaplayer effects crashed: " + t); }
                             m.start(); } });
                         mp.prepareAsync();
                     } catch (Throwable t) { say("mediaplayer crashed: " + t); }

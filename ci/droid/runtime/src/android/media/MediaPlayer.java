@@ -26,7 +26,7 @@ public class MediaPlayer {
     public interface OnVideoSizeChangedListener { void onVideoSizeChanged(MediaPlayer mp, int w, int h); }
 
     private String mSrc; private Audio.Player mP;
-    private boolean mPrepared, mLooping; private float mVol = 1f, mSpeed = 1f; private int mSession = 1;
+    private boolean mPrepared, mLooping; private float mVol = 1f, mSpeed = 1f; private int mSession = AudioManager.lab$newSession();   // each player its own, as on Android
     private OnPreparedListener mOnPrepared; private OnCompletionListener mOnCompletion; private OnErrorListener mOnError;
     private OnVideoSizeChangedListener mOnSize; private lab.droid.Av.Sink mSink; private int mVw, mVh;
     private OnInfoListener mOnInfo; private OnBufferingUpdateListener mOnBuffering; private OnSeekCompleteListener mOnSeek;
@@ -82,6 +82,7 @@ public class MediaPlayer {
             mP = Droid.be.audio().openPlayer(mSrc);
             mP.setVolume(mVol); mP.setLooping(mLooping); mP.setSpeed(mSpeed);
             if (mSink != null) mP.setVideo(mSink);
+            mP.setFxSession(mSession);
             mP.onEnd(new Runnable() { public void run() { tick(false); if (mOnCompletion != null) mOnCompletion.onCompletion(MediaPlayer.this); } });
         }
         return mP;
@@ -135,7 +136,7 @@ public class MediaPlayer {
     public void setPlaybackParams(PlaybackParams p) { mSpeed = p.getSpeed(); if (mP != null) mP.setSpeed(mSpeed); }
     public PlaybackParams getPlaybackParams() { return new PlaybackParams().setSpeed(mSpeed); }
     public int getAudioSessionId() { return mSession; }
-    public void setAudioSessionId(int id) { mSession = id; }
+    public void setAudioSessionId(int id) { mSession = id; if (mP != null) mP.setFxSession(id); }
     public void setAudioStreamType(int t) {}
     public void setAudioAttributes(AudioAttributes a) {}
     public void setWakeMode(Context c, int mode) {}

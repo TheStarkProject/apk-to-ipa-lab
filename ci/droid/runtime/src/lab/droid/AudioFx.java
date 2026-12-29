@@ -5,7 +5,7 @@ import java.util.List;
 
 /**
  * Android's audio effects (android.media.audiofx) on the sound an app plays through AudioTrack (ExoPlayer, games, most
- * music players). An effect belongs to an audio session: the session of the player it was made for, or 0 for everything
+ * music players) and MediaPlayer (on the iPhone through a processing tap on AVPlayer's audio, once an effect is on). An effect belongs to an audio session: the session of the player it was made for, or 0 for everything
  * the app plays (Android's "output mix"). Each AudioTrack keeps a Chain that turns the effects that are switched on for its
  * session into filters on its samples, before they reach the iPhone's sound system:
  * equalizer (five bands, Android's stock centres), bass boost (a low shelf up to +15 dB), virtualizer (a wider stereo
@@ -31,7 +31,22 @@ public final class AudioFx {
 
     public static Params add(int session, int kind) { Params p = new Params(session, kind); synchronized (sActive) { sActive.add(p); } changed(); return p; }
     public static void remove(Params p) { synchronized (sActive) { sActive.remove(p); } changed(); }
-    public static void changed() { sVersion++; }
+    public static void changed() {
+        sVersion++;
+        Watcher[] ws; synchronized (sWatchers) { ws = sWatchers.toArray(new Watcher[0]); }
+        for (Watcher w : ws) try { w.fxChanged(); } catch (Throwable t) { Droid.log("audiofx: " + t); }
+    }
+    /** is any effect switched on that applies to this session (its own, or session 0)? */
+    public static boolean on(int session) {
+        synchronized (sActive) { for (Params p : sActive) if (p.enabled && (p.session == 0 || p.session == session)) return true; }
+        return false;
+    }
+    /** players whose sound only goes through a Chain once an effect is on (MediaPlayer on the iPhone's AVPlayer) hear of
+     *  every change here, on the thread that made it */
+    public interface Watcher { void fxChanged(); }
+    private static final List<Watcher> sWatchers = new ArrayList<Watcher>();
+    public static void watch(Watcher w) { synchronized (sWatchers) { if (!sWatchers.contains(w)) sWatchers.add(w); } }
+    public static void unwatch(Watcher w) { synchronized (sWatchers) { sWatchers.remove(w); } }
 
     /** one AudioTrack's filters; call process() on each block of float samples (interleaved) before playing them */
     public static final class Chain {
