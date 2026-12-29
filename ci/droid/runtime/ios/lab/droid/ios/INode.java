@@ -237,6 +237,8 @@ final class INode extends Node {
         if ((t == null || t.length() == 0) && !tap) return null;
         n.getBoundsInScreen(r);
         if (r.width() <= 0 || r.height() <= 0) return null;
+        // wholly outside the host view (a closed side menu parked off screen, Shorey): not there for the reader either
+        if (at.length > 3 && at[2] > 0 && at[3] > 0 && (r.right <= at[0] || r.bottom <= at[1] || r.left >= at[0] + at[2] || r.top >= at[1] + at[3])) return null;
         UIAccessibilityElement e = axElement(self);
         if (t != null && t.length() > 0) e.setAccessibilityLabel(t.toString());
         long tr = tap && !n.isEditable() ? UIAccessibilityTraits.Button.value() : UIAccessibilityTraits.StaticText.value();
@@ -261,7 +263,8 @@ final class INode extends Node {
         android.view.accessibility.AccessibilityNodeInfo root = p.createAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID);
         // a provider with no virtual nodes (React Native's and ExploreByTouchHelper's on ordinary views): the view's own text
         if (root == null || root.lab$virtualChildren().isEmpty()) { vCache = null; vGen = AXGEN; return null; }
-        int[] at = new int[2]; o.getLocationOnScreen(at);
+        int[] xy = new int[2]; o.getLocationOnScreen(xy);
+        int[] at = { xy[0], xy[1], o.getWidth(), o.getHeight() };   // where the host is, and its size, in screen pixels
         NSMutableArray<NSObject> a = new NSMutableArray<NSObject>();
         java.util.HashSet<Integer> seen = new java.util.HashSet<Integer>();
         float d = d(); android.graphics.Rect r = new android.graphics.Rect();
