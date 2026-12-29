@@ -12,6 +12,7 @@ on:
     paths: [".github/workflows/droid-featcheck.yml", "ci/droid/**", "ci/sim/steps/FeatCheck.txt"]
 permissions:
   contents: write
+  actions: write   # route-droid can start its Simulator check as a run of its own
 concurrency:
   group: droid-featcheck
   cancel-in-progress: true
