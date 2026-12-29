@@ -355,7 +355,30 @@ final class INode extends Node {
         } });
     }
     private INode this_() { return this; }
+    static int releases, rebuilds;   // (Leaks' look)
+    /** Leaks' look at a closed screen's views: how many are in a superview, kept by MobiVM, released (main thread) */
+    static String probe(Object activity) {
+        android.view.View d = ((android.app.Activity) activity).getWindow().getDecorView();
+        INode root = (INode) d.nv();
+        int[] c = new int[6];   // nodes, real views in a superview, views MobiVM keeps, released, scroll delegates kept, top has parent
+        java.lang.reflect.Method kept = null;
+        try { Class<?> h = Class.forName("org.robovm.objc.ObjCObject$ObjectOwnershipHelper"); kept = h.getDeclaredMethod("isObjectRetained", org.robovm.objc.ObjCObject.class); kept.setAccessible(true); } catch (Throwable t) { }
+        walk(root, c, kept);
+        UIView top = root.view.getSuperview();
+        return "nodes " + c[0] + ", views still in a superview " + c[1] + ", views MobiVM keeps " + c[2] + ", released " + c[3] + ", scroll delegates kept " + c[4]
+            + ", its top view in " + (top == null ? "nothing" : top.getClass().getSimpleName()) + ", top node has parent " + (root.parent != null)
+            + ", releases " + releases + ", rebuilds " + rebuilds;
+    }
+    private static void walk(INode n, int[] c, java.lang.reflect.Method kept) {
+        c[0]++;
+        if (!n.flat && n.view.getSuperview() != null) c[1]++;
+        try { if (kept != null && (Boolean) kept.invoke(null, n.view)) c[2]++; } catch (Throwable t) { }
+        if (n.released) c[3]++;
+        if (n.view instanceof UIScrollView) try { Object del = ((UIScrollView) n.view).getDelegate(); if (kept != null && del instanceof org.robovm.objc.ObjCObject && (Boolean) kept.invoke(null, del)) c[4]++; } catch (Throwable t) { }
+        for (Object k : n.kids) walk((INode) k, c, kept);
+    }
     private void release() {
+        releases++;
         released = true;
         for (int i = 0; i < kids.size(); i++) {
             INode k = (INode) kids.get(i);
@@ -366,6 +389,7 @@ final class INode extends Node {
     /** a released subtree back in a parent: its subviews again, in Android's order */
     private void rebuild() {
         if (!released) return;
+        rebuilds++;
         released = false;
         for (int i = 0; i < kids.size(); i++) {
             INode k = (INode) kids.get(i);

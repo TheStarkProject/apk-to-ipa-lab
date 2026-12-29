@@ -20,6 +20,7 @@ public final class IosBackend implements Backend {
     INode root; Runnable back; String orientation = "any";
 
     IosBackend(UIViewController vc, UIView content) {
+        if (lab.droid.Leaks.ON) lab.droid.Leaks.probe = new lab.droid.Leaks.Probe() { public String probe(Object a) { return INode.probe(a); } };
         this.vc = vc; this.content = content;
         keyboard = vc instanceof UIInputViewController;
         density = (float) UIScreen.getMainScreen().getScale();

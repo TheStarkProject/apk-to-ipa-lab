@@ -17,6 +17,9 @@ public final class Leaks {
     private static final List<WeakReference<Object>> FINISHED = new ArrayList<WeakReference<Object>>();
     private static int finishedTotal;
     private static boolean started;
+    /** the iPhone backend's look at a closed screen still in memory: what still holds its views (lab runs only) */
+    public interface Probe { String probe(Object activity); }
+    public static volatile Probe probe;
     /** one more object of this kind to count */
     public static void track(Object o, String kind) {
         if (!ON || o == null) return;
@@ -31,6 +34,64 @@ public final class Leaks {
     public static void finished(Object activity) {
         if (!ON) return;
         synchronized (LIVE) { FINISHED.add(new WeakReference<Object>(activity)); finishedTotal++; }
+    }
+    private static boolean pathed;
+    /** classes whose static fields are where the search starts (MobiVM's own table of UIKit-held Java objects among them) */
+    static final String[] ROOTS = { "org.robovm.objc.ObjCObject$ObjectOwnershipHelper", "org.robovm.objc.ObjCObject", "org.robovm.objc.ObjCObject$AssociatedObjectHelper",
+        "org.robovm.objc.ObjCRuntime", "org.robovm.objc.ObjCClass", "org.robovm.objc.ObjCBlock", "org.robovm.rt.bro.Struct", "org.robovm.objc.block.Blocks",
+        "lab.droid.Droid", "lab.droid.Frames", "lab.droid.ios.INode", "lab.droid.ios.IosBackend", "lab.droid.ios.Main", "lab.droid.ios.Controller",
+        "lab.droid.ios.IosExtras", "lab.droid.ios.CgCanvas", "lab.droid.ios.IosPerf", "lab.droid.ios.Vsync", "lab.droid.ios.IosVsync", "android.view.View", "android.view.ViewGroup",
+        "android.os.Looper", "android.os.Handler", "android.app.Activity", "android.app.Dialog", "android.view.LayoutInflater", "android.widget.AbsListView",
+        "android.view.ViewTreeObserver", "android.animation.ValueAnimator", "android.view.Choreographer", "lab.droid.Painter", "lab.droid.Broadcasts" };
+    /**
+     * Lab runs only: the chain of fields from a static field (or a thread) to target, found by a walk over the object graph
+     * by reflection, weak references left out. Slow (seconds), once per run.
+     */
+    static String pathTo(Object target) {
+        java.util.IdentityHashMap<Object, Object[]> from = new java.util.IdentityHashMap<Object, Object[]>();
+        java.util.ArrayDeque<Object> q = new java.util.ArrayDeque<Object>();
+        for (String cn : ROOTS) {
+            try {
+                Class<?> c = Class.forName(cn);
+                for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                    if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                    try { f.setAccessible(true); Object v = f.get(null); if (v != null && !from.containsKey(v)) { from.put(v, new Object[] { null, cn + "." + f.getName() }); q.add(v); } } catch (Throwable t) { }
+                }
+            } catch (Throwable t) { }
+        }
+        for (Thread th : Thread.getAllStackTraces().keySet()) if (!from.containsKey(th)) { from.put(th, new Object[] { null, "thread " + th.getName() }); q.add(th); }
+        java.util.Map<Class<?>, java.lang.reflect.Field[]> fields = new java.util.HashMap<Class<?>, java.lang.reflect.Field[]>();
+        int seen = 0;
+        while (!q.isEmpty() && seen < 3000000) {
+            Object o = q.poll(); seen++;
+            if (o == target) {
+                StringBuilder b = new StringBuilder();
+                for (Object x = o; x != null; ) { Object[] e = from.get(x); b.insert(0, " -> " + (e[1]) + " (" + x.getClass().getName() + ")"); x = e[0]; }
+                return b.substring(4) + " [" + seen + " objects looked at]";
+            }
+            Class<?> c = o.getClass();
+            if (o instanceof java.lang.ref.Reference || o instanceof Class || o instanceof String) continue;
+            if (c.isArray()) {
+                if (c.getComponentType().isPrimitive()) continue;
+                Object[] a = (Object[]) o;
+                for (int i = 0; i < a.length; i++) { Object v = a[i]; if (v != null && !from.containsKey(v)) { from.put(v, new Object[] { o, "[" + i + "]" }); q.add(v); } }
+                continue;
+            }
+            java.lang.reflect.Field[] fs = fields.get(c);
+            if (fs == null) {
+                java.util.List<java.lang.reflect.Field> l = new java.util.ArrayList<java.lang.reflect.Field>();
+                for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass())
+                    for (java.lang.reflect.Field f : k.getDeclaredFields()) {
+                        if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
+                        try { f.setAccessible(true); l.add(f); } catch (Throwable t) { }
+                    }
+                fields.put(c, fs = l.toArray(new java.lang.reflect.Field[0]));
+            }
+            for (java.lang.reflect.Field f : fs) {
+                try { Object v = f.get(o); if (v != null && !from.containsKey(v)) { from.put(v, new Object[] { o, f.getName() }); q.add(v); } } catch (Throwable t) { }
+            }
+        }
+        return "not reached from the static fields and threads looked at [" + seen + " objects]";
     }
     private static void drain() {
         for (Reference<?> r; (r = Q.poll()) != null; ) { String k = LIVE.remove(r); if (k != null) COUNT.get(k)[1]--; }
@@ -50,6 +111,16 @@ public final class Leaks {
                         held++; String n = a.getClass().getSimpleName(); Integer c = which.get(n); which.put(n, c == null ? 1 : c + 1);
                     }
                     b.append(" finished screens still in memory ").append(held).append(" of ").append(finishedTotal).append(which.isEmpty() ? "" : " " + which).append(';');
+                    Object oldest = null;
+                    for (WeakReference<Object> r : FINISHED) { oldest = r.get(); if (oldest != null) break; }
+                    final Object o = oldest; final Probe pr = probe; final String[] got = { null };
+                    if (o != null && pr != null) {
+                        final java.util.concurrent.CountDownLatch l = new java.util.concurrent.CountDownLatch(1);
+                        Droid.be.post(new Runnable() { public void run() { try { got[0] = pr.probe(o); } catch (Throwable t) { got[0] = "probe failed: " + t; } l.countDown(); } }, 0);
+                        try { l.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { return; }
+                        b.append(" oldest held: ").append(got[0]).append(';');
+                    }
+                    if (o != null && held >= 5 && !pathed) { pathed = true; final Object t = o; new Thread(new Runnable() { public void run() { Droid.log("droid-mem: what holds the oldest closed screen: " + pathTo(t)); } }, "lab-leak-path").start(); }
                 }
                 Runtime rt = Runtime.getRuntime();
                 b.append(" Java heap ").append((rt.totalMemory() - rt.freeMemory()) >> 20).append(" MB in use of ").append(rt.totalMemory() >> 20);
