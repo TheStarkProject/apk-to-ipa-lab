@@ -1,4 +1,4 @@
-round: 34 (the five never-seen apps after their fixes, and a sample of apps that already ran clean)
+round: 35 (SecondScreen and Taskbar after the hidden-API fix, with the apps that ship that library)
 branch: r-droid-fresh3
-only: Grocy OpenTasks PFRuler SecondScreen Taskbar Jerboa Mastodon FossifyClock EscapePod AntennaPod Catima Kvaesitso Notepad Forecastie ImagePipe
+only: SecondScreen Taskbar AuroraStore Grocy OpenTasks PFRuler Gramophone NeoStore Droidify
 probe:
