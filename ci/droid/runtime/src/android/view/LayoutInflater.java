@@ -12,7 +12,10 @@ public class LayoutInflater {
     public interface Factory2 extends Factory { View onCreateView(View parent, String name, Context context, AttributeSet attrs); }
     public interface Filter { boolean onLoadClass(Class clazz); }
 
-    private static final WeakHashMap<Context, LayoutInflater> sByContext = new WeakHashMap<Context, LayoutInflater>();
+    // each context's own inflater is kept on the context itself (Context.lab$inflater). Until Dec 29 a WeakHashMap kept
+    // them, but its value (the inflater) holds the context, so no context ever left: every screen an app closed stayed in
+    // memory with all its views (a converted app grew by about 3 MB a screen, 3.3 GB over a 48-minute run)
+    private static final Object sByContext = new Object();
     private static final HashMap<String, Constructor<? extends View>> sConstructors = new HashMap<String, Constructor<? extends View>>();
     /** names already known not to be classes: each miss would otherwise throw (slow on iOS) on every inflate */
     private static final java.util.Set<String> sMissing = new java.util.HashSet<String>();
@@ -35,7 +38,7 @@ public class LayoutInflater {
     private static final ThreadLocal<int[]> sDepth = new ThreadLocal<int[]>() { protected int[] initialValue() { return new int[1]; } };
     /** the context's own inflater (the system service): a wrapper's is a clone of its base context's, as ContextImpl and ContextThemeWrapper do */
     public static LayoutInflater lab$of(Context context) {
-        synchronized (sByContext) { LayoutInflater li = sByContext.get(context); if (li != null) return li; }
+        synchronized (sByContext) { LayoutInflater li = context.lab$inflater; if (li != null) return li; }
         LayoutInflater li = null;
         Context base = context instanceof android.content.ContextWrapper ? ((android.content.ContextWrapper) context).getBaseContext() : null;
         int[] depth = sDepth.get();
@@ -44,7 +47,7 @@ public class LayoutInflater {
             try { li = from(base).cloneInContext(context); } finally { depth[0]--; }
         }
         if (li == null) { li = new LayoutInflater(context); if (context instanceof Factory2) li.mPrivateFactory = (Factory2) context; }
-        synchronized (sByContext) { LayoutInflater had = sByContext.get(context); if (had != null) return had; sByContext.put(context, li); }
+        synchronized (sByContext) { LayoutInflater had = context.lab$inflater; if (had != null) return had; context.lab$inflater = li; }
         return li;
     }
     public LayoutInflater cloneInContext(Context newContext) { LayoutInflater li = new LayoutInflater(this, newContext); if (newContext instanceof Factory2) li.mPrivateFactory = (Factory2) newContext; return li; }

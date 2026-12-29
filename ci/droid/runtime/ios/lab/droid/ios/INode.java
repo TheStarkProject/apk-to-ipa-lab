@@ -17,6 +17,8 @@ final class INode extends Node {
     IWeb web;   // kind "web": a WKWebView filling the view
     boolean pressed;
 
+    /** the video or camera sink drawn into this view (IosAv), if any */
+    Object avSink;
     INode(IosBackend be, String kind, View owner) {
         super(kind, owner);
         this.be = be;

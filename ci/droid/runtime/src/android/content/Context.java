@@ -10,6 +10,8 @@ import lab.droid.*;
 
 /** The app's view of the system. Every method works on the Android-lite runtime; ContextWrapper and Activity inherit them. */
 public abstract class Context {
+    /** (lab) this context's own LayoutInflater (android.view.LayoutInflater.lab$of): kept here, so it goes with the context */
+    public android.view.LayoutInflater lab$inflater;
     public static final int MODE_PRIVATE = 0, MODE_WORLD_READABLE = 1, MODE_WORLD_WRITEABLE = 2, MODE_APPEND = 32768, MODE_MULTI_PROCESS = 4,
             BIND_AUTO_CREATE = 1, CONTEXT_IGNORE_SECURITY = 2, CONTEXT_INCLUDE_CODE = 1, RECEIVER_EXPORTED = 2, RECEIVER_NOT_EXPORTED = 4;
     public static final String LAYOUT_INFLATER_SERVICE = "layout_inflater", INPUT_METHOD_SERVICE = "input_method", VIBRATOR_SERVICE = "vibrator",

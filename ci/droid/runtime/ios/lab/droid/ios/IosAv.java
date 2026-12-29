@@ -76,8 +76,9 @@ final class IosAv implements Av {
         public long frames() { return frames; }
         void shown() { long f = ++frames; if (f == 1 || f == 300 || f == 3000) Droid.log("av: surface showed " + f + " frames"); }
     }
-    private final Map<NView, ISink> sinks = new WeakHashMap<NView, ISink>();
-    public synchronized Sink sink(NView v) { ISink s = sinks.get(v); if (s == null) sinks.put(v, s = new ISink((INode) v)); return s; }
+    // each view's sink is kept on its node (INode.avSink): a WeakHashMap whose value (the sink) holds its key (the node)
+    // kept every video view in memory for good (Dec 29)
+    public synchronized Sink sink(NView v) { INode n = (INode) v; ISink s = (ISink) n.avSink; if (s == null) n.avSink = s = new ISink(n); return s; }
 
     // ---- MediaCodec video: compressed frames into an AVSampleBufferDisplayLayer, shown when the app releases them ----
     public boolean canDecodeVideo(String mime) { return "video/avc".equals(mime) || "video/hevc".equals(mime); }
