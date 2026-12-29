@@ -86,7 +86,8 @@ public class NotificationManager {
     public boolean areBubblesAllowed() { return false; }
     public boolean areBubblesEnabled() { return false; }
     public int getBubblePreference() { return BUBBLE_PREFERENCE_NONE; }
-    public boolean canUseFullScreenIntent() { return false; }
+    // an alarm or call screen over the lock screen: on iPhone the alarm itself rings (AlarmKit) and the notification shows, so apps need not ask
+    public boolean canUseFullScreenIntent() { return true; }
     public boolean canPostPromotedNotifications() { return false; }
     public boolean canNotifyAsPackage(String pkg) { return false; }
     public boolean shouldHideSilentStatusBarIcons() { return false; }
