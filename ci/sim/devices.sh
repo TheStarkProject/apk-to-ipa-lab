@@ -10,6 +10,7 @@
 #   oldest  the oldest iOS the Mac has (an older one can be added first: xcodebuild -downloadPlatform)
 # Writes <out>/<check>/<app>/ (run.sh's sim.md, screenshots, ui trees) and <out>/summary.md (one line per app and check).
 set -u
+command -v timeout > /dev/null || timeout() { local s="$1"; shift; perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; }   # macOS has no GNU timeout
 HERE="$(cd "$(dirname "$0")" && pwd)"
 APPS="$1"; OUT="$2"; CHECKS="$3"; WAIT="${4:-15}"
 mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd); APPS=$(cd "$APPS" && pwd)
@@ -57,7 +58,11 @@ for check in $CHECKS; do
       echo "  - $(basename "$u" .json | sed 's/^ui-//'): $a" >> "$SUM"; done
     grep -h "^rotate \|lab-rotate: refused\|droid: content frame" "$o/sim.md" "$o/sim-console.log" 2>/dev/null | sort -u | head -6 | sed 's/^/  - /' >> "$SUM"
     grep -m3 -iE "exception|fatal" "$o/sim-console.log" 2>/dev/null | cut -c1-200 | sed 's/^/  - log: /' >> "$SUM"
-    rm -f "$o"/sim-steps.mp4 "$o"/sim-steps.mov "$o"/*.ips.full 2>/dev/null
+    # small enough to publish on a branch: the step screenshots shrunk, the timed ones and the recordings left out
+    rm -f "$o"/sim-steps.mp4 "$o"/sim-steps.mov "$o"/sim-steps.gif "$o"/*.ips.full "$o"/sim-[0-9]*s.png "$o"/sim-sheet.png 2>/dev/null
+    for p in "$o"/*.png; do [ -f "$p" ] && sips -Z 900 "$p" > /dev/null 2>&1; done
+    [ -f "$o/sim-console.log" ] && { tail -c 300000 "$o/sim-console.log" > "$o/console-tail.log"; rm -f "$o/sim-console.log"; }
+    rm -f "$o/sim-applog.log" "$o/sim-system.log"
     xcrun simctl uninstall booted "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" > /dev/null 2>&1   # a fresh start in the next check
   done
   echo >> "$SUM"

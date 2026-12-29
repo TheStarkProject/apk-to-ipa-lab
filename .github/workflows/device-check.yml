@@ -3,7 +3,7 @@ name: device-check
 # Mac has, started in another language (Arabic and Hebrew read right to left), and what the screen reader finds on each
 # screen. ONE Mac, the apps one after another (ci/sim/devices.sh), so other work keeps its Macs.
 # The apps are the Simulator apps (artifacts sim-NAME) of an earlier run: natives-batch with mac=none builds them on Linux.
-# Results: artifact device-check (summary.md first).
+# Results: branch r-devices-RUN (summary.md first, then CHECK/APP/ folders), and the artifact device-check.
 run-name: "Device check: ${{ inputs.checks }}"
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ on:
       runner: { default: "macos-26", description: "the kind of Mac (Linux-built Simulator apps need an Apple-chip one)" }
       older: { default: "", description: "an older iOS to download first for the oldest check, e.g. 16.4 (blank: only what the Mac has)" }
 permissions:
-  contents: read
+  contents: write
   actions: read
 concurrency: { group: device-check, cancel-in-progress: false }
 env:
@@ -55,6 +55,13 @@ jobs:
           chmod +x ci/sim/*.sh
           ci/sim/devices.sh apps out "$CHECKS" "${WAIT:-15}" || true
           cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish to branch r-devices-${{ github.run_id }}
+        if: always()
+        run: |
+          [ -d out ] || exit 0
+          cd out && git init -q && git checkout -q -b "r-devices-${{ github.run_id }}" && git add -A \
+            && git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "device check ${{ github.run_id }}" \
+            && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" HEAD:"refs/heads/r-devices-${{ github.run_id }}" && echo "results: branch r-devices-${{ github.run_id }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: device-check, path: "out", retention-days: 7, if-no-files-found: ignore }
