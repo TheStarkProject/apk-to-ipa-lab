@@ -21,6 +21,7 @@ public final class HeadlessExtras implements Extras {
     public static void install() {
         if (!(Droid.be instanceof HeadlessBackend) || Extras.Holder.extras != null) return;
         HeadlessNotes.install();
+        HeadlessFeatures.install();
         HeadlessExtras x = new HeadlessExtras((HeadlessBackend) Droid.be);
         Extras.Holder.extras = x;
         GlHolder.set(x.gl);

@@ -752,7 +752,7 @@ P
     <framework>UserNotifications</framework><framework>AVFoundation</framework><framework>AudioToolbox</framework><framework>MediaPlayer</framework>
     <framework>OpenGLES</framework><framework>CoreLocation</framework><framework>CoreMotion</framework><framework>SafariServices</framework><framework>StoreKit</framework><framework>MapKit</framework><framework>Photos</framework>$ADSFW${LXFW:-}
   </frameworks>
-  <weakFrameworks><framework>PhotosUI</framework><framework>AuthenticationServices</framework>$ADSWEAK</weakFrameworks>
+  <weakFrameworks><framework>PhotosUI</framework><framework>AuthenticationServices</framework><framework>LocalAuthentication</framework><framework>MessageUI</framework><framework>Contacts</framework><framework>ContactsUI</framework><framework>EventKit</framework><framework>EventKitUI</framework><framework>Speech</framework><framework>BackgroundTasks</framework><framework>CoreHaptics</framework>$ADSWEAK</weakFrameworks>
   <libs><lib>sqlite3</lib><!--lx-->$ADSLIBS</libs>
 </config>
 X

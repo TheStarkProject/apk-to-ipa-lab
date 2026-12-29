@@ -34,7 +34,7 @@ public final class IosExtras implements Extras {
         Extras.Holder.extras = x;
         GlHolder.set(x.gl);
         IosHaptics.install();
-        IosFeatures.install();
+        IosFeatures.install(x);
     }
 
     final IosBackend be; final Gl gl = IosAngle.ON ? new IosGlM() : new IosGl();   // IosGlM: through Metal (IosAngle)
@@ -42,12 +42,12 @@ public final class IosExtras implements Extras {
     private final Set<Object> keep = Collections.synchronizedSet(new HashSet<Object>());
     IosExtras(IosBackend be) { this.be = be; }
 
-    private UIViewController top() {
+    UIViewController top() {
         UIViewController c = be.vc;
         while (c.getPresentedViewController() != null && !c.getPresentedViewController().isBeingDismissed()) c = c.getPresentedViewController();
         return c;
     }
-    private void present(UIViewController c) {
+    void present(UIViewController c) {
         UIViewController t = top();
         if (c.getPopoverPresentationController() != null) {   // iPad: anchor popovers in the middle
             c.getPopoverPresentationController().setSourceView(t.getView());

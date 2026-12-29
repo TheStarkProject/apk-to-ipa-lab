@@ -34,6 +34,10 @@ public final class Features {
 
     /** the platform's answers; every method may be left as it is (the bench, or a phone without the feature) */
     public static class Platform {
+        // ---- iPhone's own permission prompts (contacts, calendar) ----
+        /** 1 allowed, 0 not asked yet, -1 refused, for "contacts" or "calendar" */
+        public int access(String what) { return 1; }
+        public void requestAccess(String what, Done<Boolean> done) { done.done(true); }
         // ---- unlocking ----
         /** 0 ready, 11 nothing enrolled (Face ID not set up), 12 no hardware, 14 no passcode set */
         public int biometrics(boolean allowPasscode) { return 12; }

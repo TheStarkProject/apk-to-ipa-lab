@@ -1,0 +1,239 @@
+package lab.featcheck;
+
+import android.app.AlarmManager;
+import android.app.KeyguardManager;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.job.JobInfo;
+import android.app.job.JobScheduler;
+import android.content.ComponentName;
+import android.content.ContentValues;
+import android.content.Context;
+import android.content.Intent;
+import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.provider.CalendarContract;
+import android.provider.ContactsContract;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.telephony.SmsManager;
+import android.util.Log;
+import android.view.HapticFeedbackConstants;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import androidx.biometric.BiometricManager;
+import androidx.biometric.BiometricPrompt;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.NotificationManagerCompat;
+import androidx.core.app.RemoteInput;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.FragmentActivity;
+import androidx.print.PrintHelper;
+import androidx.work.OneTimeWorkRequest;
+import androidx.work.WorkManager;
+import java.util.*;
+
+/**
+ * Feat Check: an ordinary Android app using the platform features the translator maps to iPhone's own (notification
+ * taps, buttons and replies; haptics; alarms, jobs and WorkManager; the biometric prompt; texting; contacts; calendar;
+ * speech; brightness; printing), through the AndroidX libraries real apps use. Each check writes one line: PASS,
+ * INFO (depends on the device) or FAIL. The notification checks wait for the bench's notifytap steps.
+ */
+public class MainActivity extends FragmentActivity {
+    static MainActivity sMe;
+    static final Handler main = new Handler(Looper.getMainLooper());
+    static final Set<String> sDone = new HashSet<String>();
+    static final String CH = "checks";
+    LinearLayout list;
+
+    static void report(String name, boolean ok, String detail) { line(ok ? "PASS" : "FAIL", name, detail); }
+    static void info(String name, String detail) { line("INFO", name, detail); }
+    static void line(final String kind, final String name, final String detail) {
+        synchronized (sDone) { if (!sDone.add(name)) return; }
+        Log.i("FeatCheck", kind + " " + name + ": " + detail);
+        main.post(new Runnable() { public void run() {
+            if (sMe == null) return;
+            TextView t = new TextView(sMe); t.setText(kind + " " + name + ": " + detail); t.setTextSize(13); t.setPadding(24, 6, 24, 6);
+            t.setTextColor(kind.equals("FAIL") ? 0xFFB00020 : kind.equals("PASS") ? 0xFF1B5E20 : 0xFF444444);
+            sMe.list.addView(t);
+        }});
+    }
+    void check(final String name, long delay, final Runnable r) {
+        main.postDelayed(new Runnable() { public void run() { try { r.run(); } catch (Throwable t) { report(name, false, t.toString()); } } }, delay);
+    }
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        sMe = this;
+        LinearLayout root = new LinearLayout(this); root.setOrientation(LinearLayout.VERTICAL);
+        TextView title = new TextView(this); title.setText("Feat Check: iPhone's own features"); title.setTextSize(18); title.setPadding(24, 48, 24, 12);
+        root.addView(title);
+        Button again = new Button(this); again.setText("Unlock again"); again.setOnClickListener(new android.view.View.OnClickListener() { public void onClick(android.view.View v) { biometric("biometric again"); } });
+        root.addView(again);
+        ScrollView sv = new ScrollView(this); list = new LinearLayout(this); list.setOrientation(LinearLayout.VERTICAL); sv.addView(list);
+        root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
+        setContentView(root);
+
+        check("notification posted", 0, new Runnable() { public void run() { notification(); } });
+        check("haptics", 100, new Runnable() { public void run() { haptics(); } });
+        check("alarm", 200, new Runnable() { public void run() { alarm(); } });
+        check("job", 300, new Runnable() { public void run() { job(); } });
+        check("work", 400, new Runnable() { public void run() { WorkManager.getInstance(MainActivity.this).enqueue(OneTimeWorkRequest.from(Worker1.class)); } });
+        check("biometric", 600, new Runnable() { public void run() { biometric("biometric"); } });
+        check("keyguard", 1800, new Runnable() { public void run() { keyguard(); } });
+        check("sms send", 3000, new Runnable() { public void run() { sms(); } });
+        check("contacts query", 3400, new Runnable() { public void run() { contacts(); } });
+        check("contact pick", 3600, new Runnable() { public void run() { pickContact(); } });
+        check("calendar query", 4800, new Runnable() { public void run() { calendar(); } });
+        check("calendar insert intent", 5000, new Runnable() { public void run() { calendarIntent(); } });
+        check("speech", 6200, new Runnable() { public void run() { speech(); } });
+        check("speech intent", 7600, new Runnable() { public void run() { speechIntent(); } });
+        check("brightness", 8800, new Runnable() { public void run() { brightness(); } });
+        check("print", 9000, new Runnable() { public void run() { print(); } });
+    }
+
+    // ---- notifications: tapped, a button and a reply come from the bench's notifytap steps ----
+    void notification() {
+        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH, "Checks", NotificationManager.IMPORTANCE_DEFAULT));
+        int f = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
+        PendingIntent tap = PendingIntent.getActivity(this, 1, new Intent(this, TapActivity.class).putExtra("from", "notification"), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent done = PendingIntent.getBroadcast(this, 2, new Intent(this, Receiver.class).setAction("lab.featcheck.DONE"), PendingIntent.FLAG_IMMUTABLE);
+        PendingIntent reply = PendingIntent.getBroadcast(this, 3, new Intent(this, Receiver.class).setAction("lab.featcheck.REPLY"), f | PendingIntent.FLAG_UPDATE_CURRENT);
+        RemoteInput in = new RemoteInput.Builder("reply_text").setLabel("Your reply").build();
+        NotificationCompat.Builder nb = new NotificationCompat.Builder(this, CH).setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Check notification").setContentText("Tap me, or use a button").setContentIntent(tap).setAutoCancel(true)
+            .addAction(new NotificationCompat.Action.Builder(0, "Mark done", done).build())
+            .addAction(new NotificationCompat.Action.Builder(0, "Reply", reply).addRemoteInput(in).build());
+        NotificationManagerCompat.from(this).notify(7, nb.build());
+        report("notification posted", true, "with 2 buttons");
+    }
+    void haptics() {
+        boolean a = getWindow().getDecorView().performHapticFeedback(HapticFeedbackConstants.CONFIRM);
+        Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(new long[] { 0, 80, 60, 120 }, new int[] { 0, 255, 0, 128 }, -1));
+        if (Build.VERSION.SDK_INT >= 29) v.vibrate(VibrationEffect.createPredefined(VibrationEffect.EFFECT_TICK));
+        report("haptics", a, "feedback " + a + ", amplitude control " + (Build.VERSION.SDK_INT >= 26 && v.hasAmplitudeControl()));
+    }
+    void alarm() {
+        AlarmManager am = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        PendingIntent p = PendingIntent.getBroadcast(this, 4, new Intent(this, Receiver.class).setAction("lab.featcheck.ALARM"), PendingIntent.FLAG_IMMUTABLE);
+        am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 1500, p);
+        PendingIntent clock = PendingIntent.getActivity(this, 5, new Intent(this, TapActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        am.setAlarmClock(new AlarmManager.AlarmClockInfo(System.currentTimeMillis() + 3600000, clock), clock);
+        AlarmManager.AlarmClockInfo next = am.getNextAlarmClock();
+        report("alarm clock", next != null, next == null ? "none" : "next at " + new Date(next.getTriggerTime()));
+        am.cancel(clock);
+    }
+    void job() {
+        JobScheduler js = (JobScheduler) getSystemService(Context.JOB_SCHEDULER_SERVICE);
+        js.schedule(new JobInfo.Builder(42, new ComponentName(this, Job.class)).setMinimumLatency(1000).build());
+    }
+    void biometric(final String name) {
+        int can = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
+        info("biometric available", can == BiometricManager.BIOMETRIC_SUCCESS ? "yes" : "code " + can);
+        BiometricPrompt bp = new BiometricPrompt(this, ContextCompat.getMainExecutor(this), new BiometricPrompt.AuthenticationCallback() {
+            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { report(name, true, "type " + r.getAuthenticationType()); }
+            @Override public void onAuthenticationError(int code, CharSequence msg) { report(name, false, code + " " + msg); }
+        });
+        bp.authenticate(new BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Feat Check").setSubtitle("Confirm it's you").setNegativeButtonText("Cancel").build());
+    }
+    void keyguard() {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        Intent i = km.createConfirmDeviceCredentialIntent("Confirm", "Enter your passcode");
+        if (i == null) { info("keyguard", "no passcode set"); return; }
+        startActivityForResult(i, 10);
+    }
+    void sms() {
+        PendingIntent sent = PendingIntent.getBroadcast(this, 6, new Intent(this, Receiver.class).setAction("lab.featcheck.SENT"), PendingIntent.FLAG_IMMUTABLE);
+        SmsManager.getDefault().sendTextMessage("+15550100", null, "Hello from Feat Check", sent, null);
+    }
+    void contacts() {
+        Cursor c = getContentResolver().query(ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            new String[] { ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.TYPE },
+            null, null, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " ASC");
+        if (c == null) { report("contacts query", false, "no cursor"); return; }
+        StringBuilder b = new StringBuilder(); int n = c.getCount();
+        while (c.moveToNext()) b.append(c.getString(0)).append(" ").append(c.getString(1)).append("; ");
+        c.close();
+        report("contacts query", n >= 1, n + " numbers: " + b);
+    }
+    void pickContact() { startActivityForResult(new Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI), 11); }
+    void calendar() {
+        long now = System.currentTimeMillis();
+        Uri.Builder u = CalendarContract.Instances.CONTENT_URI.buildUpon();
+        android.content.ContentUris.appendId(u, now - 86400000L); android.content.ContentUris.appendId(u, now + 7 * 86400000L);
+        Cursor c = getContentResolver().query(u.build(), new String[] { CalendarContract.Instances.TITLE, CalendarContract.Instances.BEGIN, CalendarContract.Instances.EVENT_ID }, null, null, CalendarContract.Instances.BEGIN);
+        StringBuilder b = new StringBuilder(); int n = c == null ? 0 : c.getCount();
+        if (c != null) { while (c.moveToNext()) b.append(c.getString(0)).append("; "); c.close(); }
+        info("calendar events this week", n + ": " + b);
+        Cursor cal = getContentResolver().query(CalendarContract.Calendars.CONTENT_URI, new String[] { CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME }, null, null, null);
+        long calId = -1; if (cal != null) { if (cal.moveToFirst()) calId = cal.getLong(0); cal.close(); }
+        if (calId < 0) { info("calendar query", "no calendar to write to"); return; }
+        ContentValues v = new ContentValues();
+        v.put(CalendarContract.Events.CALENDAR_ID, calId); v.put(CalendarContract.Events.TITLE, "Feat Check event");
+        v.put(CalendarContract.Events.DTSTART, now + 2 * 86400000L); v.put(CalendarContract.Events.DTEND, now + 2 * 86400000L + 1800000); v.put(CalendarContract.Events.EVENT_TIMEZONE, TimeZone.getDefault().getID());
+        Uri e = getContentResolver().insert(CalendarContract.Events.CONTENT_URI, v);
+        report("calendar query", e != null, "inserted " + e);
+        if (e != null) report("calendar delete", getContentResolver().delete(e, null, null) == 1, "removed it again");
+    }
+    void calendarIntent() {
+        Intent i = new Intent(Intent.ACTION_INSERT).setData(CalendarContract.Events.CONTENT_URI).putExtra(CalendarContract.Events.TITLE, "Lunch with Ada")
+            .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, System.currentTimeMillis() + 86400000L).putExtra(CalendarContract.EXTRA_EVENT_END_TIME, System.currentTimeMillis() + 86400000L + 3600000);
+        startActivityForResult(i, 12);
+    }
+    SpeechRecognizer sr;
+    void speech() {
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { info("speech", "not available"); return; }
+        sr = SpeechRecognizer.createSpeechRecognizer(this);
+        sr.setRecognitionListener(new RecognitionListener() {
+            public void onReadyForSpeech(Bundle p) {}
+            public void onBeginningOfSpeech() {}
+            public void onRmsChanged(float db) {}
+            public void onBufferReceived(byte[] b) {}
+            public void onEndOfSpeech() {}
+            public void onError(int e) { report("speech", false, "error " + e); }
+            public void onResults(Bundle r) { ArrayList<String> t = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION); report("speech", t != null && !t.isEmpty(), "heard: " + t); sr.destroy(); }
+            public void onPartialResults(Bundle r) { info("speech partial", String.valueOf(r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION))); }
+            public void onEvent(int t, Bundle p) {}
+        });
+        sr.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM));
+    }
+    void speechIntent() { startActivityForResult(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_PROMPT, "Say something"), 13); }
+    void brightness() {
+        WindowManager.LayoutParams lp = getWindow().getAttributes(); lp.screenBrightness = 0.8f; getWindow().setAttributes(lp);
+        info("brightness", "asked for 0.8");
+    }
+    void print() {
+        Bitmap bm = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(bm); c.drawColor(Color.rgb(30, 136, 229));
+        PrintHelper ph = new PrintHelper(this); ph.setScaleMode(PrintHelper.SCALE_MODE_FIT);
+        ph.printBitmap("Feat Check page", bm, new PrintHelper.OnPrintFinishCallback() { public void onFinish() { report("print", true, "the print sheet took the page"); } });
+    }
+
+    @Override protected void onActivityResult(int req, int code, Intent data) {
+        super.onActivityResult(req, code, data);
+        if (req == 10) report("keyguard", code == RESULT_OK, "result " + code);
+        if (req == 12) report("calendar insert intent", code == RESULT_OK, "result " + code);
+        if (req == 13) { ArrayList<String> t = data == null ? null : data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS); report("speech intent", t != null && !t.isEmpty(), "heard: " + t); }
+        if (req == 11) {
+            if (code != RESULT_OK || data == null || data.getData() == null) { report("contact pick", false, "result " + code); return; }
+            Cursor c = getContentResolver().query(data.getData(), new String[] { ContactsContract.CommonDataKinds.Phone.NUMBER, ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME }, null, null, null);
+            String num = null, name = null; if (c != null) { if (c.moveToFirst()) { num = c.getString(0); name = c.getString(1); } c.close(); }
+            report("contact pick", num != null, name + " " + num + " from " + data.getData());
+        }
+    }
+}

@@ -353,6 +353,13 @@ if [ -n "$STEPS" ] && [ -f "$STEPS" ]; then
           RUN "relaunch" xcrun simctl launch "$UDID" "$BID" ${SIM_APP_ARGS:-};;
         grant)   # answer an iOS permission ahead (location, photos, contacts, microphone...): its alert then never shows. Quits the app if running
           RUN "grant $a" xcrun simctl privacy "$UDID" grant "$a" "$BID";;
+        face)   # "face enroll" sets up Face ID on the Simulator, "face match" / "face nomatch" answers the Face ID sheet showing now
+          case "$a" in
+            enroll) RUN "face enroll" xcrun simctl spawn "$UDID" notifyutil -s com.apple.BiometricKit.enrollmentChanged 1
+                    xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit.enrollmentChanged >> "$OUT/input.log" 2>&1;;
+            match) RUN "face match" xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.match;;
+            nomatch) RUN "face nomatch" xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.nomatch;;
+          esac;;
         simlocation) RUN "simlocation $a,$b" xcrun simctl location "$UDID" set "$a,$b";;   # where the Simulator says it is (it has no fix otherwise)
         shot) xcrun simctl io "$UDID" screenshot "$OUT/sim-$a.png" > /dev/null 2>&1 && echo "shot $a" >> "$OUT/sim.md";;
         sample)   # where the app's threads spend their time for SECONDS (macOS sample; simulator apps are Mac processes):

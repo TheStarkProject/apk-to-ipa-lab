@@ -1,0 +1,38 @@
+# Feat Check (ci/droid/featcheck) on the Linux bench, where lab.droid.headless.HeadlessFeatures stands in for iPhone's
+# features (Face ID that recognizes, a Messages sheet that sends, two contacts, one calendar, speech that hears
+# "hello from the bench", a printer). The app runs its checks by itself; the notification ones come from these taps.
+wait 12000
+shot 01-checks
+dump 01-checks
+notifytap Check notification | Reply | hi from the bench
+wait 800
+notifytap Check notification | Mark done
+wait 800
+notifytap Check notification
+wait 1500
+shot 02-tapped
+dump 02-tapped
+expect text:PASS notification tap
+back
+wait 800
+dump 03-all
+expectnot text:FAIL
+expect text:PASS notification posted
+expect text:PASS notification reply
+expect text:PASS notification button
+expect text:PASS haptics
+expect text:PASS alarm clock
+expect text:PASS alarm
+expect text:PASS job
+expect text:PASS work
+expect text:PASS biometric
+expect text:PASS keyguard
+expect text:PASS sms send
+expect text:PASS contacts query
+expect text:PASS contact pick
+expect text:PASS calendar query
+expect text:PASS calendar delete
+expect text:PASS calendar insert intent
+expect text:PASS speech
+expect text:PASS speech intent
+expect text:PASS print
