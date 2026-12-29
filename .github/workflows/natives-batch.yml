@@ -68,7 +68,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: The app's settings for its 32-bit code (A32_* only, as natives-bench takes them after "|")
         run: |
-          IFS=, read -ra kv <<< "$SET"; for e in "${kv[@]}"; do e="${e# }"; case "$e" in A32_*=*) echo "setting $e"; echo "$e" >> "$GITHUB_ENV" ;; esac; done
+          IFS=, read -ra kv <<< "$SET"; for e in "${kv[@]}"; do e="${e# }"; case "$e" in A32_*=*|LX_ANGLE=*|LAB_*=*) echo "setting $e"; echo "$e" >> "$GITHUB_ENV" ;; esac; done
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - name: Get the APK

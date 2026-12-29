@@ -132,18 +132,20 @@ jobs:
           mkdir -p /tmp/s
           for d in /tmp/a/wide-*/; do [ "$d" = /tmp/a/wide-resolve/ ] || cp -r "$d". /tmp/s/; done
           # last round's results, to flag apps that got slower
-          git fetch -q origin r-droid-wide 2>/dev/null && mkdir -p /tmp/prev && git archive FETCH_HEAD apps | tar x -C /tmp/prev 2>/dev/null || true
+          # a round.txt "branch:" line (a batch run on its own) publishes beside the full survey, not over it
+          B=$(sed -n 's/^branch:[[:space:]]*//p' ci/droid/wide/round.txt); echo "WIDE_BRANCH=${B:-r-droid-wide}" >> "$GITHUB_ENV"
+          git fetch -q origin "${B:-r-droid-wide}" 2>/dev/null && mkdir -p /tmp/prev && git archive FETCH_HEAD apps | tar x -C /tmp/prev 2>/dev/null || true
           PREV_DIR=/tmp/prev/apps python3 ci/droid/wide/rank.py /tmp/s /tmp/a/wide-resolve/resolve.md /tmp/wide.md
           cat /tmp/wide.md >> "$GITHUB_STEP_SUMMARY"
-      - name: Publish to branch r-droid-wide
+      - name: Publish to branch r-droid-wide (or round.txt's branch)
         run: |
           git config user.name lab-bot && git config user.email lab-bot@users.noreply.github.com
-          git checkout --orphan r-droid-wide && git rm -rfq . && rm -rf ci .github
+          git checkout --orphan "$WIDE_BRANCH" && git rm -rfq . && rm -rf ci .github
           cp /tmp/wide.md README.md
           # small per-app results (no screenshots) so later rounds can be compared
           mkdir -p /tmp/p && for d in /tmp/s/*/probe; do [ -d "$d" ] && mv "$d" "/tmp/p/$(basename "$(dirname "$d")")"; done
           mkdir -p apps && (cd /tmp/s && find . \( -name "*.png" -o -name "*.log" \) -delete && cp -r . "$GITHUB_WORKSPACE/apps/")
-          git add -A && git commit -qm "droid wide ${{ github.run_number }}" && git push -f origin r-droid-wide
+          git add -A && git commit -qm "droid wide ${{ github.run_number }}" && git push -f origin "$WIDE_BRANCH"
       - name: Publish probed apps to branch r-droid-probe
         run: |
           [ -n "$(ls /tmp/p 2>/dev/null)" ] || exit 0

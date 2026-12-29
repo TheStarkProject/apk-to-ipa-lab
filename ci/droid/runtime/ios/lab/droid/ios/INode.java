@@ -226,6 +226,69 @@ final class INode extends Node {
         h = org.robovm.objc.ObjCRuntime.ptr_objc_msgSend_ptr(h, SEL_INIT, container.getHandle());
         return org.robovm.objc.ObjCObject.toObjCObject(UIAccessibilityElement.class, h, NSObject.FLAG_NO_RETAIN);   // ours from alloc: no extra retain
     }
+    /** a view with a virtual accessibility tree (Flutter, Compose, a custom view with ExploreByTouchHelper): its nodes as
+     *  elements of this view, read from its AccessibilityNodeProvider, so VoiceOver reads what TalkBack would; null when
+     *  the view has none. A double tap reaches the node's place on screen, where the app's own touch handling takes it. */
+    private NSArray<NSObject> vCache; private int vGen = -1;
+    /** one virtual node as an element: its words (description, text, hint, tooltip), what it does, where it is */
+    private static UIAccessibilityElement axOf(android.view.accessibility.AccessibilityNodeInfo n, UIView self, int[] at, float d, android.graphics.Rect r) {
+        if (!n.isVisibleToUser()) return null;
+        CharSequence t = n.getContentDescription(); if (t == null || t.length() == 0) t = n.getText();
+        if ((t == null || t.length() == 0) && n.getHintText() != null) t = n.getHintText();
+        if ((t == null || t.length() == 0) && n.getTooltipText() != null) t = n.getTooltipText();   // an icon button's tooltip (Flutter)
+        boolean tap = n.isClickable() || n.isCheckable() || n.isEditable();
+        if ((t == null || t.length() == 0) && !tap) return null;
+        n.getBoundsInScreen(r);
+        if (r.width() <= 0 || r.height() <= 0) return null;
+        // wholly outside the host view (a closed side menu parked off screen, Shorey): not there for the reader either
+        if (at.length > 3 && at[2] > 0 && at[3] > 0 && (r.right <= at[0] || r.bottom <= at[1] || r.left >= at[0] + at[2] || r.top >= at[1] + at[3])) return null;
+        UIAccessibilityElement e = axElement(self);
+        if (t != null && t.length() > 0) e.setAccessibilityLabel(t.toString());
+        long tr = tap && !n.isEditable() ? UIAccessibilityTraits.Button.value() : UIAccessibilityTraits.StaticText.value();
+        if (n.isChecked() || n.isSelected()) tr |= UIAccessibilityTraits.Selected.value();
+        if (!n.isEnabled()) tr |= UIAccessibilityTraits.NotEnabled.value();
+        if (n.isHeading()) tr |= UIAccessibilityTraits.Header.value();
+        e.setAccessibilityTraits(new UIAccessibilityTraits(tr));
+        CharSequence st = n.getStateDescription(); if (st != null && st.length() > 0) e.setAccessibilityValue(st.toString());
+        e.setAccessibilityFrameInContainerSpace(new CGRect((r.left - at[0]) / d, (r.top - at[1]) / d, r.width() / d, r.height() / d));
+        return e;
+    }
+    /** the view's accessibility is a virtual tree of nodes (not the view itself) */
+    boolean hasVirtualTree(UIView self) {
+        if (owner == null || owner.getAccessibilityNodeProvider() == null) return false;
+        try { return virtualAx(self) != null; } catch (Throwable t) { return false; }
+    }
+    NSArray<NSObject> virtualAx(UIView self) {
+        View o = owner;
+        android.view.accessibility.AccessibilityNodeProvider p = o == null ? null : o.getAccessibilityNodeProvider();
+        if (p == null) return null;
+        if (vGen == AXGEN) return vCache;
+        android.view.accessibility.AccessibilityNodeInfo root = p.createAccessibilityNodeInfo(android.view.accessibility.AccessibilityNodeProvider.HOST_VIEW_ID);
+        // a provider with no virtual nodes (React Native's and ExploreByTouchHelper's on ordinary views): the view's own text
+        if (root == null || root.lab$virtualChildren().isEmpty()) { vCache = null; vGen = AXGEN; return null; }
+        int[] xy = new int[2]; o.getLocationOnScreen(xy);
+        int[] at = { xy[0], xy[1], o.getWidth(), o.getHeight() };   // where the host is, and its size, in screen pixels
+        NSMutableArray<NSObject> a = new NSMutableArray<NSObject>();
+        java.util.HashSet<Integer> seen = new java.util.HashSet<Integer>();
+        float d = d(); android.graphics.Rect r = new android.graphics.Rect();
+        // depth first, in the app's own order (what TalkBack's swipes follow)
+        java.util.ArrayDeque<Integer> stack = new java.util.ArrayDeque<Integer>();
+        java.util.List<Integer> top = root.lab$virtualChildren();
+        for (int i = top.size() - 1; i >= 0; i--) stack.push(top.get(i));
+        UIAccessibilityElement re = axOf(root, self, at, d, r);   // the host's own text, if it has one (a text with links)
+        if (re != null) a.add(re);
+        while (!stack.isEmpty() && a.size() < 600) {
+            int id = stack.pop(); if (!seen.add(id)) continue;
+            android.view.accessibility.AccessibilityNodeInfo n = p.createAccessibilityNodeInfo(id);
+            if (n == null) continue;
+            java.util.List<Integer> kids = n.lab$virtualChildren();
+            for (int i = kids.size() - 1; i >= 0; i--) stack.push(kids.get(i));
+            UIAccessibilityElement e = axOf(n, self, at, d, r);
+            if (e != null) a.add(e);
+        }
+        vCache = a; vGen = AXGEN;
+        return a;
+    }
     /** VoiceOver and the lab's Simulator checks see flat children's text as elements of this view */
     NSArray<NSObject> axElements(UIView self) {
         boolean any = false;
@@ -239,7 +302,7 @@ final class INode extends Node {
             if (k.flat) {
                 String t = k.axText();
                 if (t == null) continue;
-                if (k.ax == null) { k.ax = axElement(self); k.ax.setAccessibilityTraits(UIAccessibilityTraits.StaticText); }
+                if (k.ax == null) { k.ax = axElement(self); k.ax.setAccessibilityTraits(k.kind.equals("image") ? UIAccessibilityTraits.Image : UIAccessibilityTraits.StaticText); }
                 k.ax.setAccessibilityLabel(t);
                 k.ax.setAccessibilityFrameInContainerSpace(new CGRect(k.x / d, k.y / d, k.w / d, k.h / d));
                 a.add(k.ax);
@@ -254,7 +317,10 @@ final class INode extends Node {
     private String axText() {
         if (!visible || w <= 0 || h <= 0) return null;
         if (text != null && !text.isEmpty()) return text;
-        return hint;
+        if (hint != null) return hint;
+        // a painted picture the app described (android:contentDescription): the screen reader reads that, as TalkBack does
+        CharSequence cd = owner == null ? null : owner.getContentDescription();
+        return cd != null && cd.length() > 0 ? cd.toString() : null;
     }
 
     private boolean nativeField() { return field != null || area != null; }
@@ -661,11 +727,24 @@ final class INode extends Node {
             if (FLAT) n.paintFlatKids(c, rect);
         }
         // accessibility: VoiceOver, and the lab's Simulator checks (AXe reads these), see the Android text
+        // a view lying wholly outside the window (a pager's next and last pages) is hidden from the screen reader, as
+        // TalkBack skips what isn't visible to the user; inside a scroll view it stays, as VoiceOver scrolls to it
+        @org.robovm.objc.annotation.Method(selector = "accessibilityElementsHidden")
+        public boolean lab$axHidden() {
+            try {
+                UIWindow w = getWindow(); if (w == null) return false;
+                CGRect r = convertRectToView(getBounds(), w), b = w.getBounds();
+                if (r.getMaxX() > b.getMinX() && r.getMinX() < b.getMaxX() && r.getMaxY() > b.getMinY() && r.getMinY() < b.getMaxY()) return false;
+                for (UIView v = getSuperview(); v != null; v = v.getSuperview()) if (v instanceof UIScrollView) return false;
+                return true;
+            } catch (Throwable t) { return false; }
+        }
         @org.robovm.objc.annotation.Method(selector = "isAccessibilityElement")
-        public boolean lab$isAxElement() { return n.visible && ((n.text != null && !n.text.isEmpty()) || (n.hint != null && n.field == null && n.area == null) || n.isToggle() || n.onTap != null && (n.kids.isEmpty() || n.described())) && n.field == null && n.area == null; }
+        public boolean lab$isAxElement() { return !n.hasVirtualTree(this) && n.visible && ((n.text != null && !n.text.isEmpty()) || (n.hint != null && n.field == null && n.area == null) || n.isToggle() || n.onTap != null && (n.kids.isEmpty() || n.described())) && n.field == null && n.area == null; }
         // flat children's text as elements of this view; null keeps UIKit's own answer (its subviews)
         @org.robovm.objc.annotation.Method(selector = "accessibilityElements")
         public NSArray<NSObject> lab$axElements() {
+            try { NSArray<NSObject> v = n.virtualAx(this); if (v != null) return v; } catch (Throwable t) { axFailed(t); }
             if (!FLAT || AXOFF) return null;
             try {
                 NSArray<NSObject> a = n.axList(this);
@@ -740,6 +819,9 @@ final class INode extends Node {
         final INode n; boolean userScrolling;
         Scroll(final INode n) {
             super(new CGRect(0, 0, 1, 1)); this.n = n;
+            // the runtime mirrors right-to-left screens itself; left to UIKit, a Hebrew or Arabic phone also moved the
+            // scroll bar, to just off the screen's left edge (Fossify Notes, Read Me in Hebrew, iOS 27), so it never showed
+            setSemanticContentAttribute(org.robovm.apple.uikit.UISemanticContentAttribute.ForceLeftToRight);
             setDelegate(new ScrollWatch(n));
         }
         @Override public boolean touchesShouldCancelInContentView(UIView v) { return true; }

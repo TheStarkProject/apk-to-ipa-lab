@@ -277,7 +277,9 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     public android.net.Uri getReferrer() { return null; }
     public String getCallingPackage() { return mCaller == null ? null : getPackageName(); }
     public ComponentName getCallingActivity() { return mCaller == null ? null : mCaller.getComponentName(); }
-    public boolean isTaskRoot() { return Droid.stack.indexOf(this) == 0; }
+    /** as Android: the task's root is its first activity that isn't finishing (a screen that starts the next and then
+     *  finishes leaves the new one as root: Session's landing screen checks this) */
+    public boolean isTaskRoot() { for (Activity a : new java.util.ArrayList<Activity>(Droid.stack)) if (!a.isFinishing()) return a == this; return false; }
     public int getTaskId() { return 1; }
     public final boolean isChild() { return false; }
     public final Activity getParent() { return null; }

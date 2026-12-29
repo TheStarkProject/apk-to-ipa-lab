@@ -76,7 +76,7 @@ public final class SystemServices {
         else if (Context.ALARM_SERVICE.equals(name)) o = new android.app.AlarmManager();
         else if (Context.POWER_SERVICE.equals(name)) o = new android.os.PowerManager();
         else if (Context.ACTIVITY_SERVICE.equals(name)) o = new android.app.ActivityManager();
-        else if (Context.ACCESSIBILITY_SERVICE.equals(name)) o = new android.view.accessibility.AccessibilityManager();
+        else if (Context.ACCESSIBILITY_SERVICE.equals(name)) o = android.view.accessibility.AccessibilityManager.lab$get();
         else if (Context.BATTERY_SERVICE.equals(name)) o = new android.os.BatteryManager();
         else if (Context.MEDIA_SESSION_SERVICE.equals(name)) o = new android.media.session.MediaSessionManager();
         else if (Context.KEYGUARD_SERVICE.equals(name)) o = new android.app.KeyguardManager();

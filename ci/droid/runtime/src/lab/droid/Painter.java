@@ -127,6 +127,8 @@ public final class Painter {
         c.restore();
     }
 
+    static final String NO_START = "。、，．・：；！？）」』】〕〉》｝ー…‥ぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ々,.!?:;)]}";
+    static final String NO_END = "（「『【〔〈《｛([{";
     /** text width in px for one line */
     public interface Width { float width(String s, float sizePx, int font); }
 
@@ -146,6 +148,8 @@ public final class Painter {
                     int lo = 1, hi = word.length() - 1;   // longest piece that fits, by halving
                     while (lo < hi) { int mid = (lo + hi + 1) >>> 1; if (m.width(word.substring(0, mid), size, font) <= maxW) lo = mid; else hi = mid - 1; }
                     int cut = lo;
+                    // Japanese and Chinese: a line never starts with a closing mark (。、」) nor ends with an opening one (「（)
+                    while (cut > 1 && (NO_START.indexOf(word.charAt(cut)) >= 0 || NO_END.indexOf(word.charAt(cut - 1)) >= 0)) cut--;
                     out.add(word.substring(0, cut)); word = word.substring(cut);
                 }
                 line = word;

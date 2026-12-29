@@ -51,7 +51,7 @@ public sealed class MainForm : Form
     // Settings page
     readonly Btn back = new(null, Btn.Kinds.Icon, "") { AccessibleName = "Back" };
     readonly TextBox repo = new() { PlaceholderText = "owner/apk-to-ipa-lab (blank: your own copy, found when you sign in)" };
-    readonly TextBox token = new() { UseSystemPasswordChar = true, PlaceholderText = "GitHub token (repo + workflow)" };
+    readonly TextBox token = new() { UseSystemPasswordChar = true, PlaceholderText = "Fine-grained GitHub token, for your lab only" };
     readonly Btn makeToken = new("Make a token on GitHub", Btn.Kinds.Secondary, "");
     readonly Btn signIn = new("Sign in", Btn.Kinds.Secondary);
     readonly Btn signOut = new("Sign out", Btn.Kinds.Secondary);
@@ -104,12 +104,12 @@ public sealed class MainForm : Form
         var gitCard = new Card("GitHub", "Your own copy of the lab, for converting online.")
             .Add(Cap("Lab"), false, 4).Add(new Field(repo), true, 4).Add(Cap("Token"), false, 10).Add(new Field(token), true, 4)
             .Add(new Row(makeToken, signIn, signOut), true, 12).Add(who, true, 4)
-            .Add(Note("The token needs the repo and workflow permissions; \"Make a token on GitHub\" opens the page with both ticked. It is kept encrypted on this PC and only sent to GitHub."), true, 10);
+            .Add(Note("Use a fine-grained token that can only reach your copy of the lab. \"Make a token on GitHub\" opens the page with Actions and Contents set to Read and write: under Repository access, pick Only select repositories and choose your apk-to-ipa-lab. It is kept encrypted on this PC and only sent to GitHub."), true, 10);
         var aiCard = new Card("AI fill-in", "Optional: an AI fills in the parts the translator can't.")
             .Add(Cap("Provider"), false, 4).Add(aiProv, false, 4).Add(Cap("Model"), false, 10).Add(new Field(aiModel), true, 4)
             .Add(Cap("Address (Custom only)"), false, 10).Add(new Field(aiUrl), true, 4).Add(Cap("Your API key"), false, 10).Add(new Field(aiKey), true, 4)
             .Add(remember, true, 10).Add(new Row(keyToLab, keyFromLab), true, 10).Add(labKey, true, 4)
-            .Add(Note("On this PC the key goes only to the AI step of the conversion. For online conversions it has to be in your lab: \"Save key to my lab\" locks it on this PC with your lab's own key, so GitHub only ever stores the locked value (as the AI_API_KEY secret)."), true, 10);
+            .Add(Note("On this PC the key goes only to the AI step of the conversion. For online conversions it has to be in your lab: \"Save key to my lab\" locks it on this PC with your lab's own key, so GitHub only ever stores the locked value (as the AI_API_KEY secret). That button needs one more permission on your token: Secrets, Read and write."), true, 10);
         var pcCard = new Card("Converter on this PC", "Its own small Linux (WSL), set up once.")
             .Add(pcStatus, true, 4).Add(new Row(update, remove), true, 12)
             .Add(Note("Converting on this PC uses its own small Linux (WSL, Ubuntu 24.04, named APK2IPA) with the lab's translator and tools in it: about 1.3 GB. It doesn't touch any Linux you already have. Windows on Intel or AMD (x64) only."), true, 10);
@@ -458,7 +458,8 @@ public sealed class MainForm : Form
             who.Text = "Checking…";
             await gh.SignInAsync();
             st.SetToken(token.Text.Trim()); st.Login = gh.Login; st.Repo = gh.Repo; repo.Text = gh.Repo; SaveSettings();
-            who.Text = $"Signed in as {gh.Login} · lab {gh.Repo}";
+            who.Text = $"Signed in as {gh.Login} · lab {gh.Repo}"
+                + (GitHubLab.IsClassic(token.Text) ? " · this is a classic token, which reaches all your repositories: a fine-grained one (Make a token on GitHub) is safer" : "");
             var k = await gh.AiKeyUpdatedAsync();
             labKey.Text = k == null ? "No AI key in your lab" : $"AI key in your lab (set {k:yyyy-MM-dd})";
             Details(); ShowStatus();

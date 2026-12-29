@@ -16,8 +16,9 @@ SPEC picks the model; the key comes from the environment, never from an argument
   custom:<model>@<base url>        any OpenAI-style chat endpoint (Ollama, LM Studio, Groq, Together ...) (AI_API_KEY)
 
 What is sent to the model: the list of missing Android members (their signatures from Android's public API), what the
-runtime already has of those classes, and the app's own bytecode that calls them. Nothing else: no key, no token, no
-file from the runner. What comes back is Java source for lab.droid.fill.F_<class> (see AutoStub.java), compiled
+runtime already has of those classes, and the app's own bytecode that calls them, with its text constants hidden
+(an app's code can hold its own keys, addresses and tokens), all but short names like intent actions. Nothing else:
+no key, no token, no file from the runner. What comes back is Java source for lab.droid.fill.F_<class> (see AutoStub.java), compiled
 against MobiVM's library; code that doesn't compile, or that starts processes or reads the environment, is dropped.
 Everything it writes is marked AI-generated, in the source files, the report and the JSON.
 Standard library only, except the Claude path, which uses Anthropic's SDK (pip install anthropic) when it's there.
@@ -136,8 +137,23 @@ def javap(cp, cls, *flags, limit=120):
     lines = [l for l in out.splitlines() if not l.startswith("Picked up") and not l.startswith("Compiled from")]
     return "\n".join(lines[:limit])
 
+# a text constant in javap -c output ("ldc #12  // String abc"): kept only when it is a short name, like an intent action
+# or a preference key; anything else (an address, a key, a token, a message) is hidden, keeping just its length
+_STR = re.compile(r"(// String )(.*)$")
+_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_.$-]{0,47}$")
+
+def scrub(line):
+    m = _STR.search(line)
+    if not m:
+        return line
+    t = m.group(2)
+    if _NAME.match(t) and not re.search(r"[0-9a-fA-F]{12,}|[A-Za-z0-9_-]{28,}", t) and not re.search(r"(?i)(key|token|secret|passw)", t):
+        return line
+    return line[:m.start(2)] + f"<text, {len(t)} characters, hidden>"
+
 def caller_code(app_jar, caller, limit=70):
-    """the bytecode of one app method (javap -c), for the model to see how the app uses the member"""
+    """the bytecode of one app method (javap -c), for the model to see how the app uses the member; its text
+    constants are hidden (scrub)"""
     cls, _, meth = caller.rpartition(".")
     out = javap(app_jar, cls, "-c", "-p", limit=5000)
     keep, on = [], False
@@ -145,7 +161,7 @@ def caller_code(app_jar, caller, limit=70):
         if re.match(r"^  \S.*\(.*\).*;?$", l) or re.match(r"^  \S.*\);$", l):
             on = (" " + meth + "(") in l or (meth == "<init>" and (" " + cls + "(") in l)
         if on:
-            keep.append(l)
+            keep.append(scrub(l))
             if len(keep) >= limit:
                 keep.append("    ... (cut)"); break
     return "\n".join(keep)

@@ -1,19 +1,21 @@
 {
   "_how": "Numbers shown in the README's status block. Edit here, then run: python3 ci/report/readme_status.py (add --survey to read the Android numbers from the newest r-droid-wide round).",
-  "as_of": "2026-12-28",
+  "as_of": "2026-12-29",
   "android": {
-    "round": "droid wide 33",
-    "apps_tried": 224,
-    "java_kotlin": 189,
-    "show_screen": 188,
-    "clean": 142,
-    "tap_median_ms": 13,
+    "round": "droid wide 35",
+    "apps_tried": 246,
+    "java_kotlin": 210,
+    "show_screen": 196,
+    "clean": 186,
+    "tap_median_ms": 2,
     "fps_median": 60.0
   },
   "games": [
+    "Flutter: 8 of 9 test apps run in the iPhone Simulator. React Native: 5 of 5.",
     "Unity: 8 of 9 test games reach gameplay in the iPhone Simulator, including one 32-bit game (Flappy Bird). Not in the one-tap converter yet.",
-    "Unreal Engine 5: Horse Poker plays a full hand in the iPhone Simulator (its Vulkan graphics run on Metal). Not in the one-tap converter yet.",
-    "Godot, GameMaker and LÖVE: converted by the one-tap converter."
+    "Unreal Engine 5: Horse Poker plays a full hand in the iPhone Simulator, and USPSA Match plays on the Linux test bench. Not in the one-tap converter yet.",
+    "Godot: Dice Roller and Merge 2048 play in the iPhone Simulator. Godot, GameMaker and LÖVE games are converted by the one-tap converter.",
+    "Games draw only a few frames a second in the Simulator, which uses Apple's software graphics; real speed needs a real iPhone."
   ],
   "real_iphone": "Not yet confirmed on a real iPhone: every number here comes from the iPhone Simulator or the lab's Linux test bench."
 }

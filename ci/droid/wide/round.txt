@@ -1,2 +1,4 @@
-round: 28 (all apps: ICU transliterator and date skeletons, animator attribute names, barometer and step counter)
-probe: TrailSense SimpleX
+round: 33 (the five never-seen apps that hit errors, kept as probes to fix them)
+branch: r-droid-fresh3
+only: Grocy OpenTasks PFRuler SecondScreen Taskbar
+probe: Grocy OpenTasks PFRuler SecondScreen Taskbar

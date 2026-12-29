@@ -165,9 +165,10 @@ LiveContainer.
 
 ### 2. Sign in to GitHub (once)
 
-Tap **Make a token on GitHub**. On the page that opens, keep **repo** and **workflow** ticked, scroll down, tap
-**Generate token**, and copy it. Back in APK Lab, paste it and tap **Sign in**. The token stays in your iPhone's
-Keychain.
+First make your own copy of the lab, if you haven't yet: tap **Make my copy on GitHub** and then **Create fork**
+(see [Your own lab](#your-own-lab-on-github)). Then tap **Make a token on GitHub** and make a token for that copy, as
+in [Making the token](#making-the-token). Back in APK Lab, paste it and tap **Sign in**. The token stays in your
+iPhone's Keychain.
 
 ![Sign in once](docs/pictures/iphone/1-sign-in.png)
 
@@ -206,14 +207,29 @@ on your own free GitHub Actions minutes.
 
 1. Sign in to [github.com](https://github.com) (a free account is fine).
 2. Open **github.com/duckyisc00l/apk-to-ipa-lab** and press **Fork**, keep the name **apk-to-ipa-lab**, and press
-   **Create fork**. Keep it public (public repos get free Actions minutes).
+   **Create fork**. Keep it public (public repos get free Actions minutes). Mind that in a public copy, the apps you send and the IPAs it builds are public downloads too, so send only apps you're allowed to share, or keep your copy private (fewer free Actions minutes).
 3. In your fork, open the **Actions** tab and press **I understand my workflows, go ahead and enable them**.
 4. Make a token: in the Windows or Linux app, press the cog at the top right to open **Settings**, and press
-   **Make a token on GitHub**
-   (on iPhone, the sign-in screen has the same button). Keep **repo** and **workflow** ticked, press
-   **Generate token**, copy it, paste it into **Token** and press **Sign in**.
+   **Make a token on GitHub** (on iPhone, the sign-in screen has the same button). Follow
+   [Making the token](#making-the-token) below, copy the token, paste it into **Token** and press **Sign in**.
 
 ![Settings](docs/pictures/windows/7-settings.png)
+
+### Making the token
+
+The apps use a **fine-grained** token that can only reach your copy of the lab, not the rest of your GitHub. The
+button opens GitHub's page with the name, a 90-day expiry and the permissions already filled in. You only pick the
+repository:
+
+1. Under **Repository access**, choose **Only select repositories** and pick your **apk-to-ipa-lab**.
+2. Check that **Repository permissions** shows **Actions** and **Contents** set to **Read and write**. (GitHub adds
+   **Metadata: Read-only** by itself.)
+3. Only if you'll press **Save key to my lab** for the AI fill-in: also set **Secrets** to **Read and write**.
+4. Press **Generate token** and copy it (it starts with `github_pat_`).
+
+Make your copy before the token: a token limited to chosen repositories can't see one made after it. When the
+token runs out, make a new one the same way and sign in again. An older classic token (it starts with `ghp_`) still
+works, but it reaches every repository on your account, so the app suggests a fine-grained one.
 
 Leave **Lab** blank and the app finds your copy by itself. Then pick **Online, in my lab** in the Convert card
 whenever you want to convert online.

@@ -35,6 +35,8 @@ public interface Audio {
         void onEnd(Runnable r);
         /** show the picture of a video in this sink (null: sound only) */
         void setVideo(Av.Sink s);
+        /** run this player's sound through the audio effects (lab.droid.AudioFx) of this audio session */
+        void setFxSession(int session);
         /** {width, height} of the video once known, else null (sound only, or not loaded yet) */
         int[] videoSize();
         void release();

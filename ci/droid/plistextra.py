@@ -7,6 +7,7 @@
 - file types it opens (ACTION_VIEW / ACTION_SEND filters with a mimeType) so "Open in" / the share sheet offer it
 - its Documents folder in the Files app (where ACTION_CREATE_DOCUMENT saves land)
 - background push (remote-notification) when it uses Firebase Cloud Messaging
+- the languages it is translated into (CFBundleLocalizations)
 """
 import json, sys
 from xml.sax.saxutils import escape
@@ -70,6 +71,11 @@ def main():
         out.append("<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>Files</string>"
                    "<key>LSHandlerRank</key><string>Alternate</string><key>CFBundleTypeRole</key><string>Viewer</string>"
                    "<key>LSItemContentTypes</key><array>" + "".join(f"<string>{u}</string>" for u in types) + "</array></dict></array>")
+    # the languages the app is translated into (res.py: lang/TAG.json files): iOS then lists them as the app's own, and
+    # Settings > the app > Language can set one for this app alone; the runtime picks the texts from the phone's choice
+    langs = [l for l in (man.get("languages") or []) if l and l != "en"]
+    if langs:
+        out.append("<key>CFBundleLocalizations</key><array>" + "".join(f"<string>{escape(l)}</string>" for l in ["en"] + langs) + "</array>")
     print("\n".join(out))
 
 if __name__ == "__main__":

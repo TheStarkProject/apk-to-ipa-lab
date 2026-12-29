@@ -6,7 +6,12 @@ public final class LocaleList implements Parcelable {
     public static final android.os.Parcelable.Creator<LocaleList> CREATOR = new android.os.Parcel.lab$Ref<LocaleList>(LocaleList.class);
     private final Locale[] mList;
     public LocaleList(Locale... list) { mList = list; }
-    public static LocaleList getDefault() { return new LocaleList(Locale.getDefault()); }
+    /** the phone's languages in the person's order (lab.droid.Droid.locales), the default locale first */
+    public static LocaleList getDefault() {
+        java.util.List<Locale> l = lab.droid.Droid.locales;
+        if (l == null || l.isEmpty() || !l.get(0).equals(Locale.getDefault())) return new LocaleList(Locale.getDefault());
+        return new LocaleList(l.toArray(new Locale[0]));
+    }
     public static LocaleList getAdjustedDefault() { return getDefault(); }
     public static LocaleList getEmptyLocaleList() { return new LocaleList(); }
     public static LocaleList forLanguageTags(String tags) { if (tags == null || tags.isEmpty()) return getEmptyLocaleList(); String[] p = tags.split(","); Locale[] l = new Locale[p.length]; for (int i = 0; i < p.length; i++) { String[] x = p[i].split("[-_]"); l[i] = x.length > 1 ? new Locale(x[0], x[1]) : new Locale(x[0]); } return new LocaleList(l); }

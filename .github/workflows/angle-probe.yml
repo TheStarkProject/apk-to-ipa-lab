@@ -18,7 +18,8 @@ jobs:
           ls -laR /tmp/a | head -60
       - name: Look
         run: |
-          cd /tmp/a
+          export PATH=$(ls -d /usr/lib/llvm-*/bin | sort -V | tail -1):$PATH; cd /tmp/a
+          mkdir -p y && (cd y && ar x ../arm64-ios/libGLES.ios.arm64.a && ls | head; file * | head -5)
           for f in $(find . -name '*.a'); do echo "== $f"; ls -la $f
             llvm-nm --defined-only $f 2>/dev/null | grep -E ' T _(EGL_GetProcAddress|EGL_GetPlatformDisplay|EGL_CreateWindowSurface|glDrawArrays|GL_DrawArrays|eglGetProcAddress|GL_AlphaFunc|glAlphaFunc)$' || true
             llvm-ar t $f | head -3; llvm-ar t $f | wc -l

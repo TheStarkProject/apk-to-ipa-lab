@@ -33,6 +33,7 @@ done
 # MobiVM compiler and runtime
 curl -sSfL "$MAVEN/com/mobidevelop/robovm/robovm-dist/$RVM_VERSION/robovm-dist-$RVM_VERSION.tar.gz" | tar xz -C $B
 RVM=$B/robovm-$RVM_VERSION; python3 "$HERE/../droid/rvmbox.py" "$RVM"/lib/vm/ios/{arm64,arm64-simulator,x86_64-simulator}/librobovm-core.a | tee -a "$MD" || true   # MobiVM boxing near Integer.MAX_VALUE
+python3 "$HERE/../droid/rvmargs.py" "$RVM"/lib/vm/ios/{arm64,arm64-simulator}/librobovm-core.a | tee -a "$MD" || true   # MobiVM stack arguments of reflective and JNI calls
 RCP="$RVM/lib/robovm-rt.jar:$RVM/lib/robovm-objc.jar:$RVM/lib/robovm-cocoatouch.jar"
 
 # 3. The game's core: everything but the Android side and libGDX's own classes (the Maven jars replace those)
@@ -83,6 +84,12 @@ mv $B/core-compat.jar $B/core.jar
 # 6. App files: the APK's assets/ at the top of the app (where libGDX's Gdx.files.internal looks on iOS)
 cp -R "$G/assets" $B/assets 2>/dev/null || mkdir -p $B/assets
 cp $B/jdkrefs.txt $B/assets/lab-jdkrefs.txt
+# licences of what goes into the app besides the game: the lab's launcher glue (MIT), libGDX's iOS backend and natives
+# and MobiVM's libraries (Apache 2.0, with their NOTICE files), the ThreeTen backport when used
+GDXEXT=""; for ext in box2d freetype bullet; do case " $libs " in *" libgdx-$ext.so "*) GDXEXT="$GDXEXT,$ext";; esac; done
+NOTES=(lab="$HERE/../../LICENSE" libgdx="${GDXEXT#,}" mobivm="$RVM")
+unzip -Z1 $B/core-compat.jar 2>/dev/null | grep -q '^org/threeten/bp/' && NOTES+=(threetenbp)
+python3 -I "$HERE/../notices/notices.py" $B/assets/licenses "${NOTES[@]}" | tee -a "$MD" || true
 ORIENT=""
 $PORT && ORIENT="$ORIENT<string>UIInterfaceOrientationPortrait</string>"
 $LAND && ORIENT="$ORIENT<string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>"

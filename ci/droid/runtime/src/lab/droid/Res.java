@@ -69,6 +69,97 @@ public final class Res {
         return t;
     }
 
+    // ---- the phone's language ----
+    /** the language whose texts are in use (a lang/TAG.json the build made: "ar", "pt-BR", "sr-Latn"), or null: the app's
+     *  default texts. Plural forms follow this language's rules (pluralForm). */
+    public String language;
+    /** Android's choice of texts for the phone's languages, in the order the person set them (iOS's preferredLanguages:
+     *  "ar-SA", "zh-Hans-CN", "en-US"): the first that the app has texts for wins, English meaning the default texts.
+     *  The chosen language's strings, plurals and string arrays replace the default ones. */
+    public void useLanguage(List<String> preferred, File bundle) {
+        File dir = new File(bundle, "lang");
+        String[] files = dir.list();
+        if (files == null || files.length == 0 || preferred == null) return;
+        Set<String> have = new HashSet<String>();
+        for (String f : files) if (f.endsWith(".json")) have.add(f.substring(0, f.length() - 5));
+        String pick = null;
+        for (String p : preferred) {
+            pick = matchLanguage(p, have);
+            if (pick != null) break;
+            if (p != null && p.toLowerCase(Locale.ROOT).startsWith("en")) break;   // English: the default texts
+        }
+        if (pick == null) return;
+        try {
+            InputStream in = new FileInputStream(new File(dir, pick + ".json")); ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536]; int n; while ((n = in.read(buf)) > 0) b.write(buf, 0, n); in.close();
+            Map<String, Object> m = map(Json.parse(new String(b.toByteArray(), "UTF-8")));
+            int count = 0;
+            for (Map.Entry<String, Object> e : m.entrySet()) {
+                Map<String, Object> to = values.get(e.getKey());
+                if (to == null) values.put(e.getKey(), to = new HashMap<String, Object>());
+                Map<String, Object> from = map(e.getValue()); to.putAll(from); count += from.size();
+            }
+            language = pick;
+            Droid.log("droid: language " + pick + " (" + count + " texts; phone: " + preferred + ")");
+        } catch (Exception e) { Droid.log("droid: language " + pick + " not read: " + e); }
+    }
+    /** "zh-Hans-CN" against the app's tags: exact, then language with region, with script, alone, then any of the language */
+    static String matchLanguage(String p, Set<String> have) {
+        if (p == null || p.isEmpty()) return null;
+        String[] bits = p.replace('_', '-').split("-");
+        String lang = bits[0].toLowerCase(Locale.ROOT), script = null, region = null;
+        for (int i = 1; i < bits.length; i++) {
+            String b = bits[i];
+            if (b.length() == 4 && script == null) script = Character.toUpperCase(b.charAt(0)) + b.substring(1).toLowerCase(Locale.ROOT);
+            else if ((b.length() == 2 || b.length() == 3 && Character.isDigit(b.charAt(0))) && region == null) region = b.toUpperCase(Locale.ROOT);
+        }
+        if (lang.equals("iw")) lang = "he"; if (lang.equals("in")) lang = "id"; if (lang.equals("ji")) lang = "yi";
+        List<String> langs = new ArrayList<String>(); langs.add(lang);
+        if (lang.equals("nb")) langs.add("no"); else if (lang.equals("no")) langs.add("nb");
+        if (lang.equals("fil")) langs.add("tl"); else if (lang.equals("tl")) langs.add("fil");
+        // Chinese: Android names its two writings by country (zh-rCN simplified, zh-rTW / zh-rHK traditional)
+        List<String> regions = new ArrayList<String>();
+        if (region != null) regions.add(region);
+        if (lang.equals("zh")) {
+            boolean trad = "Hant".equals(script) || script == null && ("TW".equals(region) || "HK".equals(region) || "MO".equals(region));
+            for (String r : trad ? new String[] { "TW", "HK", "MO" } : new String[] { "CN", "SG" }) if (!regions.contains(r)) regions.add(r);
+        }
+        for (String l : langs) {
+            for (String r : regions) { if (script != null && have.contains(l + "-" + script + "-" + r)) return l + "-" + script + "-" + r; }
+            for (String r : regions) if (have.contains(l + "-" + r)) return l + "-" + r;
+            if (script != null && have.contains(l + "-" + script)) return l + "-" + script;
+            if (lang.equals("zh") && "Hant".equals(script)) continue;   // never simplified for traditional
+            if (have.contains(l)) return l;
+        }
+        // another country's texts of the same language (pt-PT for pt-BR); not for English, whose own texts are the default ones
+        if (!lang.equals("en")) for (String l : langs) { List<String> s = new ArrayList<String>(); for (String h : have) if (h.startsWith(l + "-")) s.add(h); if (!s.isEmpty()) { Collections.sort(s); return s.get(0); } }
+        return null;
+    }
+    /** Android's plural form ("zero", "one", "two", "few", "many", "other") of a whole number in a language (CLDR's rules for
+     *  the languages apps are most often translated into; the rest count as English) */
+    public static String pluralForm(String language, int n) {
+        String l = language == null ? "en" : language.split("-")[0];
+        int a = Math.abs(n), m10 = a % 10, m100 = a % 100;
+        if (l.equals("ar")) return a == 0 ? "zero" : a == 1 ? "one" : a == 2 ? "two" : m100 >= 3 && m100 <= 10 ? "few" : m100 >= 11 ? "many" : "other";
+        if (l.equals("ru") || l.equals("uk") || l.equals("be") || l.equals("sr") || l.equals("hr") || l.equals("bs"))
+            return m10 == 1 && m100 != 11 ? "one" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "few" : l.equals("sr") || l.equals("hr") || l.equals("bs") ? "other" : "many";
+        if (l.equals("pl")) return a == 1 ? "one" : m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? "few" : "many";
+        if (l.equals("cs") || l.equals("sk")) return a == 1 ? "one" : a >= 2 && a <= 4 ? "few" : "other";
+        if (l.equals("he") || l.equals("iw")) return a == 1 ? "one" : a == 2 ? "two" : "other";
+        if (l.equals("lt")) return m10 == 1 && (m100 < 11 || m100 > 19) ? "one" : m10 >= 2 && (m100 < 11 || m100 > 19) ? "few" : "other";
+        if (l.equals("lv")) return m10 == 0 || m100 >= 11 && m100 <= 19 ? "zero" : m10 == 1 && m100 != 11 ? "one" : "other";
+        if (l.equals("ro")) return a == 1 ? "one" : a == 0 || m100 >= 2 && m100 <= 19 ? "few" : "other";
+        if (l.equals("sl")) return m100 == 1 ? "one" : m100 == 2 ? "two" : m100 == 3 || m100 == 4 ? "few" : "other";
+        if (l.equals("ga")) return a == 1 ? "one" : a == 2 ? "two" : a >= 3 && a <= 6 ? "few" : a >= 7 && a <= 10 ? "many" : "other";
+        if (l.equals("cy")) return a == 0 ? "zero" : a == 1 ? "one" : a == 2 ? "two" : a == 3 ? "few" : a == 6 ? "many" : "other";
+        if (l.equals("fr") || l.equals("hi") || l.equals("fa") || l.equals("bn") || l.equals("gu") || l.equals("kn") || l.equals("am") || l.equals("zu"))
+            return a <= 1 ? "one" : l.equals("fr") && a != 0 && a % 1000000 == 0 ? "many" : "other";
+        if (l.equals("pt")) return a <= 1 && !language.equals("pt-PT") ? "one" : a == 1 ? "one" : "other";
+        if (l.equals("ja") || l.equals("zh") || l.equals("ko") || l.equals("th") || l.equals("vi") || l.equals("id") || l.equals("ms") || l.equals("lo") || l.equals("my") || l.equals("km"))
+            return "other";
+        return a == 1 ? "one" : "other";
+    }
+
     public String[] name(int id) { return ids.get(id); }
     private final Map<Integer, String> typeByRange = new HashMap<Integer, String>();
     /** the resource type an app id's type number stands for, from any other id of that type in the table (null if none):
@@ -244,6 +335,10 @@ public final class Res {
         if (name.equals("colorControlHighlight")) return "#1F000000";
         if (name.equals("colorControlActivated")) return "?android:attr/colorAccent";
         if (name.equals("colorForeground")) return "#FF000000";
+        // the bars' colours, as the framework's Material themes give them (Material Files reads statusBarColor as a
+        // drawable for its navigation drawer, Dec 29)
+        if (name.equals("statusBarColor")) return themeAttr("colorPrimaryDark");
+        if (name.equals("navigationBarColor")) return "#FF000000";
         if (name.equals("textColorPrimaryInverse")) return "@android:color/primary_text_dark";
         if (name.equals("textAppearanceLarge")) return "@android:style/TextAppearance.Large";
         if (name.equals("textAppearanceMedium")) return "@android:style/TextAppearance.Medium";
@@ -401,8 +496,8 @@ public final class Res {
         Object v = values.containsKey("plurals") ? values.get("plurals").get(n[1]) : null;
         if (!(v instanceof Map)) return string(id);
         Map<?, ?> m = (Map<?, ?>) v;
-        Object o = m.get(qty == 0 ? "zero" : qty == 1 ? "one" : qty == 2 ? "two" : "other");
-        if (o == null) o = m.get(qty == 1 ? "one" : "other"); if (o == null) o = m.get("other");
+        Object o = m.get(pluralForm(language, qty));
+        if (o == null) o = m.get("other"); if (o == null && !m.isEmpty()) o = m.values().iterator().next();
         o = resolve(o); return o == null ? null : unescape(o.toString());
     }
     @SuppressWarnings("unchecked")

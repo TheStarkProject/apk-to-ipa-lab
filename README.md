@@ -8,17 +8,23 @@ one tap: no porting, no Mac needed, and no AI in the conversion.
 > [What can't work](#what-cant-work)). Everything so far has been tested in the iPhone Simulator and on the lab's
 > Linux test bench; real-iPhone testing is still to come.
 
+> **Your copy is public unless you make it private.** On a public copy of this repo, anyone can download the APKs
+> you send to it and the IPAs it builds. Send only apps you're allowed to share, or see
+> [Keeping it private](#keeping-it-private).
+
 ## Status
 
 <!-- status:start -->
-_Last updated 2026-12-28. Not yet confirmed on a real iPhone: every number here comes from the iPhone Simulator or the lab's Linux test bench._
+_Last updated 2026-12-29. Not yet confirmed on a real iPhone: every number here comes from the iPhone Simulator or the lab's Linux test bench._
 
-- **Android apps (Java/Kotlin):** of 189 open-source apps tried on the Linux test bench, 188 show their first screen (99%) and 142 run with no error logged (75%). Median tap response 13 ms, 60 fps (the bench's own timing, not an iPhone's).
+- **Android apps (Java/Kotlin):** of 210 open-source apps tried on the Linux test bench, 196 show their first screen (93%) and 186 run with no error logged (89%). Median tap response 2 ms, 60 fps (the bench's own timing, not an iPhone's).
+- Flutter: 8 of 9 test apps run in the iPhone Simulator. React Native: 5 of 5.
 - Unity: 8 of 9 test games reach gameplay in the iPhone Simulator, including one 32-bit game (Flappy Bird). Not in the one-tap converter yet.
-- Unreal Engine 5: Horse Poker plays a full hand in the iPhone Simulator (its Vulkan graphics run on Metal). Not in the one-tap converter yet.
-- Godot, GameMaker and LÖVE: converted by the one-tap converter.
+- Unreal Engine 5: Horse Poker plays a full hand in the iPhone Simulator, and USPSA Match plays on the Linux test bench. Not in the one-tap converter yet.
+- Godot: Dice Roller and Merge 2048 play in the iPhone Simulator. Godot, GameMaker and LÖVE games are converted by the one-tap converter.
+- Games draw only a few frames a second in the Simulator, which uses Apple's software graphics; real speed needs a real iPhone.
 
-The full app-by-app results are on the `r-droid-wide` branch (droid wide 33).
+The full app-by-app results are on the `r-droid-wide` branch (droid wide 35).
 <!-- status:end -->
 
 ## Start here
@@ -45,8 +51,9 @@ LiveContainer, TrollStore and so on).
 | Godot games | the game's data goes in a prebuilt Godot iPhone build | yes |
 | GameMaker games | the game's data runs on the open-source Butterscotch runner | yes |
 | LÖVE games | `game.love` runs on LÖVE's own iPhone build | yes |
-| Unity and Unreal games, other native code | the Android native code is translated for iPhone | not yet (in testing) |
-| Flutter, React Native and others | detected; the run names the route that handles them | partly |
+| Unity and Unreal games | the Android native code is translated for iPhone | not yet (in testing) |
+| Flutter, React Native and libGDX apps | the app's own code and its engine's native code are translated, on the same runtime | yes |
+| Anything else | detected; the run names the route that handles it | no |
 
 Package handling: split packages (XAPK, APKM, APKS) are merged into one APK, an AAB becomes bundletool's universal
 APK, and an XAPK's OBB game data goes inside the app. The format is read from the file itself, not its name.
@@ -92,9 +99,23 @@ Some apps can't be converted, by this tool or any other:
 ## Your own copy
 
 Fork this repo (or copy it), keep the name `apk-to-ipa-lab`, open its **Actions** tab once and allow workflows, and
-it works as is. Keep it public: on GitHub's free plan, public repos get Actions minutes and storage for free. Every
+it works as is. Keep it public: on GitHub's free plan, public repos get Actions minutes and storage for free. Mind that in a public copy, the apps you send and the IPAs it builds are public downloads too, so send only apps you're allowed to share, or keep your copy private (fewer free Actions minutes). Every
 workflow uses its own repo's releases, and the web route borrows this lab's prebuilt shell until your copy builds its
 own (`fast-shell`).
+
+## Keeping it private
+
+In a public copy, the apps you send and the IPAs it builds can be downloaded by anyone. Two ways to keep an app to
+yourself:
+
+- **A private copy on GitHub.** A fork of a public repo can't be made private, so use GitHub's **Import repository**
+  (the **+** at the top right) with this repo's address, and choose **Private**. Conversions then work the same way.
+  The catch is Actions minutes: private repos get 2,000 free minutes a month on GitHub's free plan, and macOS minutes
+  count ten times over, so one big game can use them up.
+- **On your own PC.** The Windows and Linux apps convert Java/Kotlin apps and web apps on the PC itself, with no Mac,
+  and the app never goes to GitHub. Other kinds (games, Flutter, React Native) can't be converted on the PC yet: the
+  app asks before it sends one to your lab online. On the PC there's no iPhone Simulator test run. If you turn on the
+  AI fill-in, the missing parts and the code that calls them go to the AI provider you picked.
 
 ## From a script or an AI agent
 

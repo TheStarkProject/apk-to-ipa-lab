@@ -5,6 +5,7 @@ or online in your own copy of the lab on GitHub (agent/apk2ipa.py's calls).
 
   apk2ipa                 the window (installed by linux/install.sh)
   apk2ipa --convert app.apk [--out folder] [--name Name] [--quick] [--offline]   the same from a terminal (or ci/local/convert.sh)
+  apk2ipa --convert app.apk --online [--repo owner/lab]    convert in your lab on GitHub (token: APK2IPA_GH_TOKEN, else the saved one)
 
 Settings: ~/.config/apk2ipa/settings.json. Secrets (GitHub token, AI key) go in the desktop's keyring through
 secret-tool where it is installed, else ~/.config/apk2ipa/secrets.json, readable only by you (mode 600).
@@ -18,7 +19,15 @@ sys.path.insert(0, str(LAB / "agent"))
 sys.path.insert(0, str(LAB / "ci/local"))
 H = Path(os.environ.get("APK2IPA_HOME", Path.home() / ".apk2ipa"))
 CONF = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "apk2ipa"
-TOKEN_PAGE = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=APK%20to%20IPA%20for%20Linux"
+# a fine-grained token with Actions and Contents (read and write) filled in; GitHub can't pre-pick the repository, so
+# the person picks their apk-to-ipa-lab under "Only select repositories"
+TOKEN_PAGE = ("https://github.com/settings/personal-access-tokens/new?name=APK%20to%20IPA%20for%20Linux"
+              "&description=Converts%20apps%20in%20your%20own%20apk-to-ipa-lab&expires_in=90&actions=write&contents=write")
+
+
+def is_classic(tok):
+    """A classic token (ghp_) reaches every repository of the account; a fine-grained one only the lab."""
+    return (tok or "").strip().startswith("ghp_")
 PROVS = ["Off", "Claude", "OpenAI", "Gemini", "OpenRouter", "Custom"]
 
 
@@ -245,13 +254,20 @@ class Lab:
         self.login = None
 
     def sign_in(self):
-        self.login = self.g.call("GET", "/user")["login"]
+        try:
+            self.login = self.g.call("GET", "/user")["login"]
+        except self.g.Apk2IpaError as e:
+            # a token made only for one repository (a GitHub App's or Actions' own) can't read /user: fine when named
+            if not self.repo or " 401 " in str(e):
+                raise
+            self.login = "GitHub token"
         if not self.repo:
             self.g.DEFAULT_REPO = None
             os.environ.pop("APK2IPA_REPO", None)
             self.repo = self.g.default_repo()
         r = self.g.call("GET", f"/repos/{self.repo}")
-        if not r.get("permissions", {}).get("push"):
+        # an app's or Actions' own token answers push: false even where it may run workflows; only a person's is checked
+        if self.login != "GitHub token" and not r.get("permissions", {"push": True}).get("push"):
             raise self.g.Apk2IpaError(f"{self.login} can't run {self.repo}. Make your own copy of the lab (Fork or "
                                       f"'Use this template' on GitHub), then sign in again.")
         return self.login, self.repo
@@ -823,11 +839,11 @@ def window():
     label(c.body, "Lab", small=True).pack(fill="x")
     entry(c.body, v["repo"], hint="owner/apk-to-ipa-lab (blank: your own copy)").pack(fill="x", pady=(4, 0))
     label(c.body, "Token", small=True).pack(fill="x", pady=(10, 0))
-    entry(c.body, v["token"], show="•", hint="GitHub token (repo + workflow)").pack(fill="x", pady=(4, 0))
+    entry(c.body, v["token"], show="•", hint="Fine-grained GitHub token, for your lab only").pack(fill="x", pady=(4, 0))
     btnrow(c.body, Pill(c.body, "Make a token on GitHub", lambda: opendir(TOKEN_PAGE)),
            Pill(c.body, "Sign in", lambda: work(sign_in)), Pill(c.body, "Sign out", lambda: sign_out())).pack(fill="x", pady=(12, 0))
     Info(c.body, v["who"], "@").pack(fill="x", pady=(8, 0))
-    label(c.body, "Leave Lab blank to use your own copy named apk-to-ipa-lab. The token needs the repo and workflow permissions; \"Make a token on GitHub\" opens the page with both ticked. It stays in your keyring (or a file only you can read) and only goes to GitHub.", small=True).pack(fill="x", pady=(8, 0))
+    label(c.body, "Leave Lab blank to use your own copy named apk-to-ipa-lab. Use a fine-grained token that can only reach that copy: \"Make a token on GitHub\" opens the page with Actions and Contents set to Read and write; under Repository access, pick Only select repositories and choose your apk-to-ipa-lab. It stays in your keyring (or a file only you can read) and only goes to GitHub.", small=True).pack(fill="x", pady=(8, 0))
 
     c = card(left, "Converter on this PC", "The lab's translator and its tools, set up once.")
     Info(c.body, v["status"], "⚙").pack(fill="x")
@@ -856,6 +872,7 @@ def window():
     btnrow(c.body, Pill(c.body, "Save key to my lab", lambda: work(lab_key, True)),
            Pill(c.body, "Remove it from my lab", lambda: work(lab_key, False))).pack(fill="x", pady=(10, 0))
     Info(c.body, v["labkey"], "✦").pack(fill="x", pady=(8, 0))
+    label(c.body, "Save key to my lab needs one more permission on your token: Secrets, Read and write.", small=True).pack(fill="x", pady=(6, 0))
 
     c = card(right, "Saving", "Where finished IPAs and their reports go.")
     row = tk.Frame(c.body, bg=T["card"])
@@ -1151,7 +1168,7 @@ def window():
         st.set("login", login)
         st.set("repo", repo)
         ui(v["repo"].set, repo)
-        ui(v["who"].set, f"Signed in as {login} · lab {repo}")
+        ui(v["who"].set, f"Signed in as {login} · lab {repo}" + (" · this is a classic token, which reaches all your repositories: a fine-grained one (Make a token on GitHub) is safer" if is_classic(v["token"].get()) else ""))
         k = g.ai_key_date()
         ui(v["labkey"].set, f"AI key in your lab (set {k})" if k else "No AI key in your lab")
         ui(save)
@@ -1346,6 +1363,38 @@ def window():
     return shots["rc"]
 
 
+def cli_online(f, arg, st):
+    """The window's "Online, in my lab" from a terminal: send, start, follow, download."""
+    tok = os.environ.get("APK2IPA_GH_TOKEN") or secret_get("github_token")
+    if not tok:
+        print("No GitHub token: set APK2IPA_GH_TOKEN, or sign in once in the window.")
+        return 2
+    try:
+        g = Lab(tok, arg("--repo") or st.get("repo"))
+        login, repo = g.sign_in()
+        print(f"Signed in as {login}, lab {repo}" + (" (classic token)" if is_classic(tok) else ""))
+        r = g.start(f, arg("--name") or "", arg("--ai") or "off", False)
+        print("Converting online: " + r.get("run_url", ""))
+        t0 = time.time()
+        while True:
+            time.sleep(30)
+            s = g.status(r["run_id"])
+            print(f"[{int((time.time() - t0) / 60)} min] {s.get('status')}")
+            if s["done"]:
+                break
+        if not s["ok"]:
+            t, fx = explain(s.get("why", ""), "online")
+            print("No IPA: " + s.get("why", ""), f"Problem: {t}", f"What to do: {fx}", sep="\n")
+            return 1
+        ipa = g.download(s["result"]["tag"], arg("--out") or st.out_dir)
+        print("IPA: " + str(ipa))
+        return 0 if ipa else 1
+    except Exception as e:
+        t, fx = explain(str(e), "online")
+        print("Failed: " + str(e), f"Problem: {t}", f"What to do: {fx}", sep="\n")
+        return 1
+
+
 def cli(a):
     def arg(n):
         return a[a.index(n) + 1] if n in a and a.index(n) + 1 < len(a) else None
@@ -1357,6 +1406,8 @@ def cli(a):
         print(__doc__)
         return 2
     st = Settings()
+    if "--online" in a:
+        return cli_online(f, arg, st)
     res = {}
     rc, ipa, why = convert_local(f, arg("--out") or st.out_dir, arg("--name") or "", arg("--ai") or "off",
                                  os.environ.get("APK2IPA_AI_KEY") or secret_get("ai_key"), "--quick" in a,

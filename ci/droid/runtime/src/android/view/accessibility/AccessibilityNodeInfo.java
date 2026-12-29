@@ -47,6 +47,13 @@ public class AccessibilityNodeInfo implements android.os.Parcelable {
 
     private View source, parent, labelFor, labeledBy, before, after;
     private final List<View> children = new ArrayList<View>();
+    // a virtual tree's ids (Flutter, Compose, ExploreByTouchHelper: AccessibilityNodeProvider): this node's own and its children's
+    private int lab$virtualId = AccessibilityNodeProvider.HOST_VIEW_ID;
+    private final List<Integer> lab$virtualKids = new ArrayList<Integer>();
+    /** this node's id in its view's AccessibilityNodeProvider (HOST_VIEW_ID: the view itself) */
+    public int lab$virtualId() { return lab$virtualId; }
+    /** the children given as ids of the same provider, in order */
+    public List<Integer> lab$virtualChildren() { return lab$virtualKids; }
     private final List<AccessibilityAction> actions = new ArrayList<AccessibilityAction>();
     private final Rect boundsInParent = new Rect(), boundsInScreen = new Rect(), boundsInWindow = new Rect();
     private boolean checkable, checked, focusable, focused, visible = true, a11yFocused, selected, clickable, longClickable, enabled = true,
@@ -72,7 +79,7 @@ public class AccessibilityNodeInfo implements android.os.Parcelable {
 
     private void copy(AccessibilityNodeInfo o) {
         if (o == null) return;
-        source = o.source; parent = o.parent; children.addAll(o.children); actions.addAll(o.actions);
+        source = o.source; parent = o.parent; children.addAll(o.children); actions.addAll(o.actions); lab$virtualId = o.lab$virtualId; lab$virtualKids.addAll(o.lab$virtualKids);
         boundsInParent.set(o.boundsInParent); boundsInScreen.set(o.boundsInScreen);
         checkable = o.checkable; checked = o.checked; focusable = o.focusable; focused = o.focused; visible = o.visible; selected = o.selected;
         clickable = o.clickable; longClickable = o.longClickable; enabled = o.enabled; password = o.password; scrollable = o.scrollable;
@@ -83,19 +90,23 @@ public class AccessibilityNodeInfo implements android.os.Parcelable {
     }
 
     public void setSource(View v) { source = v; }
-    public void setSource(View root, int virtualId) { source = root; }
+    public void setSource(View root, int virtualId) { source = root; lab$virtualId = virtualId; }
     public View lab$source() { return source; }
     public int getWindowId() { return -1; }
     public boolean refresh() { return source != null; }
     public boolean refreshWithExtraData(String key, Bundle args) { return refresh(); }
 
-    public int getChildCount() { return children.size(); }
-    public AccessibilityNodeInfo getChild(int i) { return i < 0 || i >= children.size() ? null : obtain(children.get(i)); }
+    public int getChildCount() { return children.size() + lab$virtualKids.size(); }
+    public AccessibilityNodeInfo getChild(int i) {
+        if (i >= 0 && i < children.size()) return obtain(children.get(i));
+        int v = i - children.size(); if (v < 0 || v >= lab$virtualKids.size() || source == null) return null;
+        AccessibilityNodeProvider p = source.getAccessibilityNodeProvider(); return p == null ? null : p.createAccessibilityNodeInfo(lab$virtualKids.get(v));
+    }
     public AccessibilityNodeInfo getChild(int i, int prefetch) { return getChild(i); }
     public void addChild(View v) { if (v != null) children.add(v); }
-    public void addChild(View root, int virtualId) { addChild(root); }
+    public void addChild(View root, int virtualId) { if (virtualId == AccessibilityNodeProvider.HOST_VIEW_ID) addChild(root); else if (!lab$virtualKids.contains(virtualId)) lab$virtualKids.add(virtualId); }
     public boolean removeChild(View v) { return children.remove(v); }
-    public boolean removeChild(View root, int virtualId) { return removeChild(root); }
+    public boolean removeChild(View root, int virtualId) { return virtualId == AccessibilityNodeProvider.HOST_VIEW_ID ? removeChild(root) : lab$virtualKids.remove(Integer.valueOf(virtualId)); }
     public AccessibilityNodeInfo getParent() { return parent == null ? null : obtain(parent); }
     public AccessibilityNodeInfo getParent(int prefetch) { return getParent(); }
     public void setParent(View v) { parent = v; }
@@ -108,7 +119,11 @@ public class AccessibilityNodeInfo implements android.os.Parcelable {
     public void removeAction(int mask) { for (int bit = 1; bit != 0 && bit <= ACTION_SET_TEXT; bit <<= 1) if ((mask & bit) != 0) removeAction(AccessibilityAction.of(bit)); }
     public boolean removeAction(AccessibilityAction a) { if (a == null) return false; for (int i = 0; i < actions.size(); i++) if (actions.get(i).getId() == a.getId()) { actions.remove(i); return true; } return false; }
     public boolean performAction(int action) { return performAction(action, null); }
-    public boolean performAction(int action, Bundle args) { return source != null && source.performAccessibilityAction(action, args); }
+    public boolean performAction(int action, Bundle args) {
+        if (source == null) return false;
+        if (lab$virtualId != AccessibilityNodeProvider.HOST_VIEW_ID) { AccessibilityNodeProvider p = source.getAccessibilityNodeProvider(); return p != null && p.performAction(lab$virtualId, action, args); }
+        return source.performAccessibilityAction(action, args);
+    }
     public List<AccessibilityNodeInfo> findAccessibilityNodeInfosByText(String t) { return new ArrayList<AccessibilityNodeInfo>(); }
     public List<AccessibilityNodeInfo> findAccessibilityNodeInfosByViewId(String id) { return new ArrayList<AccessibilityNodeInfo>(); }
     public AccessibilityNodeInfo findFocus(int focus) { return null; }

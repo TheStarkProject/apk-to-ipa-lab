@@ -33,6 +33,7 @@ robovm() {   # MobiVM compiler + runtime jars (cached in /tmp)
   [ -d "$RVM" ] || { mkdir -p /tmp/rvm; mget "com/mobidevelop/robovm/robovm-dist/$RVM_VERSION/robovm-dist-$RVM_VERSION.tar.gz" /tmp/rvm/dist.tgz && tar xzf /tmp/rvm/dist.tgz -C /tmp/rvm && rm -f /tmp/rvm/dist.tgz; }
   RL="$RVM/lib"; rtadd
   python3 "$HERE/rvmbox.py" "$RVM"/lib/vm/ios/{arm64,arm64-simulator,x86_64-simulator}/librobovm-core.a 2>&1 | tee -a "$MD" || true   # the VM's boxing of numbers near Integer.MAX_VALUE
+  python3 "$HERE/rvmargs.py" "$RVM"/lib/vm/ios/{arm64,arm64-simulator}/librobovm-core.a 2>&1 | tee -a "$MD" || true   # stack arguments of reflective and JNI calls
 }
 rtadd() {   # members Android's Java library has and MobiVM's lacks, added to its classes so native code finds them by name (RtAdd.java)
   # (the note names the patched jar's own checksum: a restored cache can put an older jar back beside a newer note)
@@ -57,6 +58,12 @@ sqlitejdbc() {   # SQLite for the Linux test bench (on iPhone the app uses the s
   SQLFN=/tmp/lab-sqlfn; { [ -f $SQLFN/lab/sqlfn/LabSqlFn.class ] && [ $SQLFN/lab/sqlfn/LabSqlFn.class -nt "$HERE/runtime/sqljdbc/lab/sqlfn/LabSqlFn.java" ]; } || { mkdir -p $SQLFN; jc -source 8 -target 8 -cp $SQLJ -d $SQLFN "$HERE/runtime/sqljdbc/lab/sqlfn/LabSqlFn.java"; }
   SLF="$SLF:$SQLFN"
   BCP=/tmp/bcprov-jdk18on-1.79.jar; [ -f $BCP ] || mget org/bouncycastle/bcprov-jdk18on/1.79/bcprov-jdk18on-1.79.jar $BCP || BCP=""
+  # the iPhone reads WebP images itself (ImageIO); the bench JDK has no WebP reader, so it gets TwelveMonkeys' (pure Java)
+  WEBP=""; local a n
+  for a in imageio/imageio-webp imageio/imageio-core imageio/imageio-metadata common/common-lang common/common-io common/common-image; do
+    n=${a#*/}; [ -f /tmp/tm-$n-3.12.0.jar ] || mget com/twelvemonkeys/$a/3.12.0/$n-3.12.0.jar /tmp/tm-$n-3.12.0.jar || { rm -f /tmp/tm-$n-3.12.0.jar; WEBP=""; break; }
+    WEBP="$WEBP:/tmp/tm-$n-3.12.0.jar"
+  done
 }
 asm() {   # ASM core, tree and analysis (TypeFix)
   local a; for a in asm asm-tree asm-analysis; do [ -f /tmp/$a-9.7.jar ] || mget org/ow2/asm/$a/9.7/$a-9.7.jar /tmp/$a-9.7.jar; done
@@ -89,11 +96,20 @@ autostub() {   # give a compiled runtime every Android member the app reaches (s
 # setting) and every runtime build adds runtime/ads, compiled against runtime/adsapi (stand-ins for Google's classes
 # the app keeps: AdRequest, AdSize, listeners), whose own classes are then deleted again.
 ads_on() { [ -f "$W/bundle/lab-ads.properties" ]; }
-ads_src() { ads_on && find "$HERE/runtime/ads" "$HERE/runtime/adsapi" -name '*.java' || true; }
+# runtime/adsengine (Google's engine seam, lab.droid.gms.AdsEngine) goes in always: native ads, and every ad of an app
+# whose shrinker (R8) renamed Google's classes (shrunk=1), go through it; such an app gets nothing else, since its kept
+# names (AdView, MobileAds) no longer match the rest of its renamed kit.
+ads_shrunk() { grep -q '^shrunk=1' "$W/bundle/lab-ads.properties" 2>/dev/null; }
+ads_src() {
+  ads_on || return 0
+  if ads_shrunk; then find "$HERE/runtime/adsengine" -name '*.java'
+  else find "$HERE/runtime/ads" "$HERE/runtime/adsapi" "$HERE/runtime/adsengine" -name '*.java'; fi
+}
 ads_strip() {   # $1 = compiled runtime: drop the stand-ins so the app's own copies run
   ads_on || return 0
+  ads_shrunk && return 0
   local f c j l=""
-  for j in "$W/app.jar" "$W/app-own.jar" "$W/app-raw.jar"; do [ -f "$j" ] && { l=$(unzip -Z1 "$j" 2>/dev/null | grep '^com/google/android/gms/ads/' || true); break; }; done
+  for j in "$W/app.jar" "$W/app-own.jar" "$W/app-raw.jar"; do [ -f "$j" ] && { l=$(unzip -Z1 "$j" 2>/dev/null | grep -E '^com/google/android/(gms/ads|ump)/' || true); break; }; done
   for f in $(cd "$HERE/runtime/adsapi" && find . -name '*.java'); do
     c="${f#./}"; c="${c%.java}"
     # an older version of Google's kit lacks some of them (Jump Ball's has VersionInfo elsewhere, and Unity's plugin then
@@ -349,15 +365,22 @@ headless() {
   rm -f "$OUT/threads-stuck.txt"
   # on an arm64 Linux machine the app's own native code runs too (ci/natives/bench): real game code, no Mac
   NB=""; NBP=""
-  if [ "$(uname)-$(uname -m)" = Linux-aarch64 ] && ls "$W/dec/lib/arm64-v8a/"*.so > /dev/null 2>&1; then
+  # libGDX's own libraries are left to its desktop build here, as the iPhone build links libGDX's iOS ones in their place
+  NBL="$W/dec/lib/arm64-v8a"
+  if [ -f "$W/gdx.txt" ] && ls "$NBL/"*.so > /dev/null 2>&1; then
+    rm -rf "$W/benchlibs"; mkdir -p "$W/benchlibs"
+    for l in "$NBL/"*.so; do case "$(basename "$l")" in libgdx*.so) ;; *) ln -s "$l" "$W/benchlibs/";; esac; done
+    NBL="$W/benchlibs"
+  fi
+  if [ "$(uname)-$(uname -m)" = Linux-aarch64 ] && ls "$NBL/"*.so > /dev/null 2>&1; then
     if "$ROOT/ci/natives/bench/build.sh" "$W/bench" > "$OUT/bench-build.log" 2>&1; then
       mkdir -p "$W/bb"; ln -sfn "$W/bundle" "$W/bb/droid"; cp "$HERE/runtime/fonts/"*.ttf "$W/bb/"
-      if sh "$ROOT/ci/natives/lx/wants-vulkan.sh" "$W/dec/lib/arm64-v8a/"*.so; then echo "Vulkan 1.2 on MoltenVK" > "$W/bundle/lab-vulkan.txt"; else rm -f "$W/bundle/lab-vulkan.txt"; export BENCH_VULKAN=0; fi
-      export BENCH_BUNDLE="$W/bb"; NBP="$W/bench/libbenchtls.so"; NB="-Dlab.bench.so=$W/bench/libbench.so -Dlab.bench.libs=$W/dec/lib/arm64-v8a -Djava.system.class.loader=lab.droid.headless.BenchLoader -Djava.library.path=$W/bench/jl"
+      if sh "$ROOT/ci/natives/lx/wants-vulkan.sh" "$NBL/"*.so; then echo "Vulkan 1.2 on MoltenVK" > "$W/bundle/lab-vulkan.txt"; else rm -f "$W/bundle/lab-vulkan.txt"; export BENCH_VULKAN=0; fi
+      export BENCH_BUNDLE="$W/bb"; NBP="$W/bench/libbenchtls.so"; NB="-Dlab.bench.so=$W/bench/libbench.so -Dlab.bench.libs=$NBL -Djava.system.class.loader=lab.droid.headless.BenchLoader -Djava.library.path=$W/bench/jl"
       # System.loadLibrary called through reflection (Unity's C#) looks here: an empty library by each name, since the real ones run already
-      rm -rf "$W/bench/jl"; mkdir -p "$W/bench/jl"; echo > "$W/bench/none.c"; gcc -shared -o "$W/bench/none.so" "$W/bench/none.c" && for l in "$W/dec/lib/arm64-v8a/"*.so; do cp "$W/bench/none.so" "$W/bench/jl/$(basename "$l")"; done
+      rm -rf "$W/bench/jl"; mkdir -p "$W/bench/jl"; echo > "$W/bench/none.c"; gcc -shared -o "$W/bench/none.so" "$W/bench/none.c" && for l in "$NBL/"*.so; do cp "$W/bench/none.so" "$W/bench/jl/$(basename "$l")"; done
     else say "the app's native code isn't run here: the bench didn't compile"; tail -20 "$OUT/bench-build.log" | tee -a "$MD"; fi
-  elif [ "$(uname)-$(uname -m)" = Linux-aarch64 ] && ls "$W/dec/lib/armeabi-v7a/"*.so > /dev/null 2>&1; then
+  elif [ "$(uname)-$(uname -m)" = Linux-aarch64 ] && [ ! -f "$W/gdx.txt" ] && ! ls "$W/dec/lib/arm64-v8a/"*.so > /dev/null 2>&1 && ls "$W/dec/lib/armeabi-v7a/"*.so > /dev/null 2>&1; then
     # 32-bit ARM libraries only: recompiled as for the iPhone (ci/natives/a32) into one Linux library beside the bench's
     if "$ROOT/ci/natives/bench/build.sh" "$W/bench" > "$OUT/bench-build.log" 2>&1 && \
        A32_JAR="$W/app.jar" "$ROOT/ci/natives/a32/bench.sh" "$W/a32b" "$W/bench" "$W/dec/lib/armeabi-v7a/"*.so > "$OUT/a32-bench.log" 2>&1; then
@@ -370,7 +393,7 @@ headless() {
   fi
   ( sleep 200; p=$(pgrep -f "lab.droid.headless.Main $W/bundle" | head -1); [ -n "$p" ] && timeout 30 jcmd "$p" Thread.print > "$OUT/threads-at-200s.txt" 2>&1; [ -n "$p" ] && timeout 20 jcmd "$p" GC.heap_info >> "$OUT/threads-at-200s.txt" 2>&1 ) &
   WATCH=$!
-  timeout --signal=QUIT --kill-after=15 ${BENCH_LIMIT:-300} env ${NBP:+LD_PRELOAD=$NBP} java $NB $OPENS -Xmx2g -Xlog:gc,safepoint:file="$OUT/jvm.log":uptime -XX:+UnlockDiagnosticVMOptions -XX:+SafepointTimeout -XX:SafepointTimeoutDelay=20000 -XX:+AbortVMOnSafepointTimeout -XX:-BytecodeVerificationRemote -XX:-BytecodeVerificationLocal -XX:ErrorFile="$OUT/hs_err.log" -Xlog:class+resolve=debug:file="$W/resolve.log":tags:filecount=0 -Djava.awt.headless=true -Dlab.fonts="$HERE/runtime/fonts" -Dlab.sqljdbc="$SQLJ:$SLF" -Dlab.bcprov="$BCP" -cp "$W/rt-headless:$W/app.jar$GCP" \
+  timeout --signal=QUIT --kill-after=15 ${BENCH_LIMIT:-300} env ${NBP:+LD_PRELOAD=$NBP} java $NB $OPENS -Xmx2g -Xlog:gc,safepoint:file="$OUT/jvm.log":uptime -XX:+UnlockDiagnosticVMOptions -XX:+SafepointTimeout -XX:SafepointTimeoutDelay=20000 -XX:+AbortVMOnSafepointTimeout -XX:-BytecodeVerificationRemote -XX:-BytecodeVerificationLocal -XX:ErrorFile="$OUT/hs_err.log" -Xlog:class+resolve=debug:file="$W/resolve.log":tags:filecount=0 -Djava.awt.headless=true -Dlab.fonts="$HERE/runtime/fonts" -Dlab.sqljdbc="$SQLJ:$SLF" -Dlab.bcprov="$BCP" -cp "$W/rt-headless:$W/app.jar$GCP$WEBP" \
     lab.droid.headless.Main "$W/bundle" "$OUT/headless" "$S" > "$OUT/headless-console.log" 2>&1
   rc=$?; kill $WATCH 2>/dev/null; set -e
   # the bench runs on a full JDK: list the Java classes the app's own code used that the iPhone's runtime lacks
@@ -473,8 +496,13 @@ typelimit() {   # big methods are typed with Soot's older type assigner when it 
 ios() {
   robovm; abclimit; typelimit
   B="$W/ios"; rm -rf "$B"; mkdir -p "$B/classes" "$B/res"
+  # IosGlM: the Java side's GL calls to ANGLE (Frameworks/libLabGL.dylib, OpenGL ES through Metal): IosGl and IosGlBase
+  # again, bound to that library instead of Apple's OpenGLES (lab.droid.ios.IosAngle picks one when the app starts)
+  GLM="$W/glm/lab/droid/ios"; rm -rf "$W/glm"; mkdir -p "$GLM"; IG="$HERE/runtime/ios/lab/droid/ios"
+  sed 's/\bIosGlBase\b/IosGlBaseM/g; s/@Library("OpenGLES")/@Library("LabGL")/' "$IG/IosGlBase.java" > "$GLM/IosGlBaseM.java"
+  sed 's/\bIosGlBase\b/IosGlBaseM/g; s/\bIosGl\b/IosGlM/g; s/@Library("OpenGLES")/@Library("LabGL")/' "$IG/IosGl.java" > "$GLM/IosGlM.java"
   jc -source 8 -target 8 -bootclasspath "$RL/robovm-rt.jar" -cp "$RL/robovm-objc.jar:$RL/robovm-cocoatouch.jar" -d "$B/classes" \
-     $(find "$HERE/runtime/src" "$HERE/runtime/ios" -name '*.java') $(ads_src)
+     $(find "$HERE/runtime/src" "$HERE/runtime/ios" "$W/glm" -name '*.java') $(ads_src)
   [ -f "$B/classes/lab/droid/ios/Main.class" ] || { say "runtime didn't compile"; exit 1; }
   ads_strip "$B/classes"
   fills "$B/classes"
@@ -626,20 +654,33 @@ P
 )
   # the app's own native code (lib/arm64-v8a/*.so): translated by ci/natives/lx and linked in, for the iPhone build
   # and, on an Apple-silicon Mac, the Simulator build. lab.natives.Lx runs their JNI_OnLoad before the app starts.
+  # Metal for the translated code: MoltenVK (Vulkan) and ANGLE (OpenGL ES), each with its licence in the app
+  lxfw() { [ -f "$W/lx/frameworks.xml" ] && LXFW=$(tr -d '\n' < "$W/lx/frameworks.xml")
+    if [ -f "$W/lx/vulkan-on" ]; then echo "Vulkan 1.2 on MoltenVK" > "$B/res/droid/lab-vulkan.txt"; cp "$W/lx/MoltenVK-LICENSE.txt" "$B/res/droid/" 2>/dev/null || true; fi
+    if [ -f "$W/lx/angle-on" ]; then cp "$W/lx/ANGLE-LICENSE.txt" "$B/res/droid/" 2>/dev/null || true; fi; return 0; }
   LXLIBS=""; SIMARCH=x86_64-simulator; SIMLX=""; [ "$(uname -m)" = arm64 ] && SIMARCH=arm64-simulator
   # on Linux (ci/nomac's tools) the Simulator app is made for Apple-chip Macs, where the translated code runs too; SIM_ARCH picks another
   [ "$(uname)" = Linux ] && SIMARCH=arm64-simulator; [ -n "${SIM_ARCH:-}" ] && SIMARCH=$SIM_ARCH
   if ls "$W/dec/lib/arm64-v8a/"*.so > /dev/null 2>&1; then
     if LX_JAR="$W/app.jar" "$ROOT/ci/natives/lx/robovm.sh" "$W/lx" "$W/dec/lib/arm64-v8a/"*.so 2>&1 | tail -3 | tee -a "$MD"; then
-      LXLIBS="<lib>z</lib><lib>c++</lib>$(tr -d '\n' < "$W/lx/libs.xml")"; if [ -f "$W/lx/frameworks.xml" ]; then LXFW=$(tr -d '\n' < "$W/lx/frameworks.xml"); echo "Vulkan 1.2 on MoltenVK" > "$B/res/droid/lab-vulkan.txt"; cp "$W/lx/MoltenVK-LICENSE.txt" "$B/res/droid/" 2>/dev/null || true; fi; sed 's/^/    /' "$W/lx/translate.txt" >> "$MD"   # zlib, libc++: names translated code binds straight to iOS
+      LXLIBS="<lib>z</lib><lib>c++</lib>$(tr -d '\n' < "$W/lx/libs.xml")"; lxfw; sed 's/^/    /' "$W/lx/translate.txt" >> "$MD"   # zlib, libc++: names translated code binds straight to iOS
       if [ "$SIMARCH" = arm64-simulator ]; then SIMLX=1; else say "native libraries: in the iPhone build only (this Mac's Simulator is Intel)"; fi
     else say "native libraries: translation failed, the app is built without them"; fi
   elif ls "$W/dec/lib/armeabi-v7a/"*.so > /dev/null 2>&1; then
     # 32-bit only: the shim on its own (no 64-bit libraries) plus the recompiled 32-bit libraries
-    if "$ROOT/ci/natives/lx/robovm.sh" "$W/lx" 2>&1 | tail -2 | tee -a "$MD" && A32_JAR="$W/app.jar" "$ROOT/ci/natives/a32/robovm.sh" "$W/a32" "$W/dec/lib/armeabi-v7a/"*.so 2>&1 | tail -3 | tee -a "$MD"; then
-      LXLIBS="<lib>z</lib><lib>c++</lib>$(tr -d '\n' < "$W/lx/libs.xml")$(tr -d '\n' < "$W/a32/libs.xml")"; sed 's/^/    /' "$W/a32/a32.txt" >> "$MD" 2>/dev/null || true
+    if LX_GL_SCAN="$(ls "$W/dec/lib/armeabi-v7a/"*.so | tr '\n' ' ')" "$ROOT/ci/natives/lx/robovm.sh" "$W/lx" 2>&1 | tail -3 | tee -a "$MD" && A32_JAR="$W/app.jar" "$ROOT/ci/natives/a32/robovm.sh" "$W/a32" "$W/dec/lib/armeabi-v7a/"*.so 2>&1 | tail -3 | tee -a "$MD"; then
+      LXLIBS="<lib>z</lib><lib>c++</lib>$(tr -d '\n' < "$W/lx/libs.xml")$(tr -d '\n' < "$W/a32/libs.xml")"; lxfw; sed 's/^/    /' "$W/a32/a32.txt" >> "$MD" 2>/dev/null || true
       if [ "$SIMARCH" = arm64-simulator ]; then SIMLX=1; else say "native libraries: in the iPhone build only (this Mac's Simulator is Intel)"; fi
     else say "32-bit native libraries: recompiling failed, the app is built without them"; fi
+  fi
+  # an app whose own Java code draws with OpenGL ES (GLSurfaceView, EGL14) and has no native code: ANGLE all the same
+  if [ ! -f "$W/lx/angle-on" ] && [ "${LX_ANGLE:-}" != 0 ] && unzip -p "$W/app.jar" 2>/dev/null | grep -aqE 'android/opengl/(GLSurfaceView|EGL14|GLES[0-9]+)|javax/microedition/khronos/egl'; then
+    ANG="${LX_ANGLE_DIR:-$HOME/.cache/lx-angle}"
+    bash "$ROOT/ci/natives/lx/angle/fetch.sh" "$ANG" 2>&1 | tail -1 | tee -a "$MD" || true
+    if [ -f "$ANG/arm64/libLabGL.dylib" ] && [ -f "$ANG/arm64-simulator/libLabGL.dylib" ]; then
+      for a in arm64 arm64-simulator; do mkdir -p "$W/lx/$a"; cp "$ANG/$a/libLabGL.dylib" "$W/lx/$a/"; done
+      touch "$W/lx/angle-on"; cp "$ANG/LICENSE-ANGLE.txt" "$W/lx/ANGLE-LICENSE.txt"; lxfw; say "the app's Java side draws with OpenGL ES: through Metal (ANGLE)"
+    fi
   fi
   if ads_on; then
     if bash "$ROOT/ci/ads/ios.sh" "$W/gma" > "$OUT/ads-ios.log" 2>&1 && [ -f "$W/gma/libs.xml" ]; then
@@ -650,6 +691,14 @@ P
     else say "ads: Google's iPhone ads kit couldn't be prepared, so the app is built without it (its ads won't show)"
       grep -E "error|Error|fatal" "$OUT/ads-ios.log" | head -15 | tee -a "$MD"; fi
   fi
+  # licences of what goes into the app besides the app itself: the runtime (MIT), MobiVM's libraries and Roboto
+  # (Apache 2.0, with their NOTICE files), and when used the ThreeTen backport, Google's ads kit and MoltenVK
+  NOTES=(lab="$ROOT/LICENSE" roboto mobivm="$RVM")
+  unzip -Z1 "$W/app.jar" 2>/dev/null | grep -q '^org/threeten/bp/' && NOTES+=(threetenbp)
+  ads_on && NOTES+=(gma="$W/gma/Licenses")
+  [ -f "$B/res/droid/MoltenVK-LICENSE.txt" ] && { NOTES+=(moltenvk="$B/res/droid/MoltenVK-LICENSE.txt"); }
+  python3 -I "$ROOT/ci/notices/notices.py" "$B/res/droid/licenses" "${NOTES[@]}" 2>&1 | tee -a "$MD" || true
+  rm -f "$B/res/droid/MoltenVK-LICENSE.txt"
   # aggressive tree shaker by default (Dec 22): the test app 23.2 -> 17.5 MB and AntennaPod 48.2 -> 42.4 MB, both
   # passing every Simulator step; TREESHAKER=conservative (route-droid input treeshaker) keeps more code
   # but conservative for apps with translated native code: that code finds Java classes, methods and fields by name
@@ -698,6 +747,9 @@ P
     <pattern>com.android.org.bouncycastle.jcajce.provider.asymmetric.**</pattern>
     <!-- certificate checks (CertPathValidator/CertPathBuilder PKIX, CertStore Collection) are also found by name -->
     <pattern>com.android.org.bouncycastle.jce.provider.*</pattern>
+    <!-- the certificate check's blacklist test hashes keys through a digest factory it also finds by name (without it
+         every HTTPS connection that Java code makes fails its certificate check) -->
+    <pattern>com.android.org.bouncycastle.crypto.digests.AndroidDigestFactory*</pattern>
   </forceLinkClasses>
   <frameworks>
     <framework>UIKit</framework><framework>QuartzCore</framework><framework>CoreGraphics</framework><framework>CoreText</framework>
@@ -793,6 +845,7 @@ X
   { [ $rc = 0 ] || grep -q "linker command failed" "$OUT/robovm-sim.log"; } && ! grep -q "^Usage: robovm" "$OUT/robovm-sim.log" && python3 -I "$HERE/keepclasses.py" after "$RVMCACHE" "$SIMARCH" classes "$AJAR"
   fi
   [ -d "$OUT/sim-app/$NAME.app" ] && dotfiles "$OUT/sim-app/$NAME.app"
+  [ -d "$OUT/sim-app/$NAME.app" ] && labgl "$OUT/sim-app/$NAME.app" "$SIMARCH"
   [ -n "$APPEX_KINDS" ] && [ -d "$OUT/sim-app/$NAME.app" ] && python3 -I "$HERE/appex.py" inject "$W/bundle/res.json" "$OUT/sim-app/$NAME.app" "$BID" "$W/appex.entitlements" 2>&1 | tee -a "$MD" \
     && [ -f "$W/appex.entitlements" ] && "$HERE/appex-sign.sh" "$OUT/sim-app/$NAME.app" "$W/appex.entitlements" > /dev/null 2>&1
   grep -E "ERROR|error:" "$OUT/robovm-sim.log" | head -20 | tee -a "$MD"
@@ -834,7 +887,7 @@ X
   grep -q "^Usage: robovm" "$OUT/robovm-ipa.log" && [ $rc2 -eq 0 ] && { rc2=1; say "iPhone build: MobiVM stopped while setting up (usage text, no IPA)"; }
   grep -q "^Usage: robovm" "$OUT/robovm-ipa.log" && late_sootcheck
   { [ $rc2 = 0 ] || grep -q "linker command failed" "$OUT/robovm-ipa.log"; } && python3 -I "$HERE/keepclasses.py" after "$RVMCACHE" arm64 classes "$AJAR"
-  for f in "$OUT"/ipa/*.ipa; do [ -f "$f" ] && dotfiles "$f"; done
+  for f in "$OUT"/ipa/*.ipa; do [ -f "$f" ] && { dotfiles "$f"; labgl "$f" arm64; }; done
   if [ -n "$APPEX_KINDS" ]; then for f in "$OUT"/ipa/*.ipa; do [ -f "$f" ] && APPEX_SIGN="$HERE/appex-sign.sh" python3 -I "$HERE/appex.py" inject "$W/bundle/res.json" "$f" "$BID" "$W/appex.entitlements" 2>&1 | tee -a "$MD"; done; fi
   # MobiVM puts the binary's debug symbols in the IPA (Symbols/, for App Store crash reports): a quarter of the
   # download that installing never uses. They go next to it as NAME-symbols.zip instead (AntennaPod: 14 of 57 MB, Dec 22)
@@ -855,6 +908,26 @@ PY2
   set -e
   ls -la "$OUT/ipa" 2>/dev/null | tee -a "$MD" || true
   [ "$rc" = 0 ] && [ "$rc2" = 0 ]
+}
+
+labgl() {   # ANGLE (OpenGL ES on Metal, ci/natives/lx/angle) into Frameworks/ of the Simulator app ($1 = .app folder,
+  # $2 = arm64-simulator) or the IPA ($1 = .ipa file, $2 = arm64): lx_egl.c and lab.droid.ios.IosAngle open it from there
+  local L="$W/lx/$2/libLabGL.dylib"; [ -f "$L" ] || return 0
+  python3 -I - "$L" "$1" <<'PY2' | tee -a "$MD"
+import os, sys, shutil, zipfile
+lib, dst = sys.argv[1:3]
+if dst.endswith(".ipa"):
+    with zipfile.ZipFile(dst) as z:
+        names = z.namelist()
+    app = next((n.split("/")[1] for n in names if n.startswith("Payload/") and n.split("/")[1].endswith(".app")), None)
+    n = f"Payload/{app}/Frameworks/libLabGL.dylib"
+    if app and n not in names:
+        with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as z:
+            z.write(lib, n)
+else:
+    os.makedirs(os.path.join(dst, "Frameworks"), exist_ok=True); shutil.copy2(lib, os.path.join(dst, "Frameworks", "libLabGL.dylib"))
+print(f"OpenGL ES through Metal: libLabGL.dylib ({os.path.getsize(lib) // 1024} KB) in {os.path.basename(dst)}")
+PY2
 }
 
 dotfiles() {   # RoboVM's resource copy leaves out names that start with a dot (Godot keeps its exported scenes in

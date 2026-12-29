@@ -68,6 +68,9 @@ public final class Droid {
     /** With LAB_THREADS set (the lab's Simulator runs), every Java thread's stack goes to the log 20 and 50 seconds in:
      *  a game that sits on a black screen shows which thread waits where (the system sampler is far too slow on an
      *  app this size). */
+    private static String argCheck(Object a, Object b, Object c, Object d, Object e, Object f, int g, long h, boolean i, boolean j, short k, int mask) {
+        return g + " " + h + " " + i + " " + j + " " + k + " " + mask;
+    }
     static void dumpLater() {
         if (System.getenv("LAB_THREADS") == null && !new java.io.File(be.bundleDir(), "lab-threads.txt").isFile()) return;
         // what Unity's C# looks up in java.util.Locale by reflection (Capybara, Dec 22: toLanguageTag "not found")
@@ -80,6 +83,13 @@ public final class Droid {
             try { sb.append("toLanguageTag() = ").append(java.util.Locale.getDefault().toLanguageTag()); } catch (Throwable x) { sb.append("toLanguageTag() threw ").append(x); }
             log(sb.toString());
         } catch (Throwable x) { log("droid-check: Locale reflection threw " + x); }
+        // arguments past the eighth reach a method called by reflection in their own stack slots (ci/droid/rvmargs.py)
+        try {
+            java.lang.reflect.Method m = Droid.class.getDeclaredMethod("argCheck", Object.class, Object.class, Object.class, Object.class, Object.class, Object.class,
+                int.class, long.class, boolean.class, boolean.class, short.class, int.class);
+            Object r = m.invoke(null, "a", "b", "c", "d", "e", "f", 7, 8L, true, false, (short) -11, 12);
+            log("droid-check: reflection stack arguments " + ("7 8 true false -11 12".equals(r) ? "ok" : "WRONG: " + r));
+        } catch (Throwable x) { log("droid-check: reflection stack arguments threw " + x); }
         Thread t = new Thread(new Runnable() { public void run() {
             for (int s : new int[] { 20, 30 }) {
                 try { Thread.sleep(s * 1000L); } catch (InterruptedException e) { return; }
@@ -96,17 +106,83 @@ public final class Droid {
         t.setDaemon(true); t.start();
     }
 
+    /** set as early as the platform can (iPhone: first thing in main) */
+    public static void handler() {
+        if (Thread.getDefaultUncaughtExceptionHandler() == null) Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            public void uncaughtException(Thread t, Throwable e) {
+                if (slowFinalizer(e)) { log("droid: a clean-up was slow (" + e.getMessage() + "): the app goes on"); return; }
+                report("uncaught on " + t.getName(), e);
+            }
+        });
+    }
+    /** the finalizer watchdog's "X.finalize() timed out after 10 seconds" */
+    public static boolean slowFinalizer(Throwable e) {
+        return e instanceof java.util.concurrent.TimeoutException && e.getMessage() != null && e.getMessage().contains("finalize() timed out");
+    }
+    /** screens mirror (right to left): the app allows it (android:supportsRtl) and the phone's language is written right to left */
+    public static boolean rtl;
+    /** a screen reader is on (VoiceOver; DROID_SCREEN_READER=1 for tests): AccessibilityManager says enabled */
+    public static volatile boolean screenReader;
+    /** the platform's "the screen reader's view changed" (set by the iPhone backend) */
+    public static Runnable a11yHook;
+    /** an app told accessibility something changed (a virtual tree's content, a window): the screen reader looks again */
+    public static void a11yContentChanged() { Runnable h = a11yHook; if (screenReader && h != null) try { h.run(); } catch (Throwable t) { } }
+    /** the screen reader turned on or off: apps that listen (Flutter turns its accessibility tree on) hear it */
+    public static void setScreenReader(final boolean on) {
+        if (on == screenReader) return;
+        screenReader = on; log("droid: screen reader " + (on ? "on" : "off"));
+        if (be != null) be.post(new Runnable() { public void run() { android.view.accessibility.AccessibilityManager.lab$changed(on); } }, 0);
+    }
+    /** the app allows mirrored screens (android:supportsRtl="true"); without it every screen is left to right */
+    public static boolean rtlAllowed;
+    /** some view chose its own direction (android:layoutDirection): directions are then worked out view by view */
+    public static boolean ownDirections;
+    /** the phone's languages (lab.languages, set by the iPhone backend from iOS's list; LAB_LANGUAGES on the Linux bench):
+     *  the app's texts in the first it has (Res.useLanguage), Java's default Locale as the phone's own (numbers, dates),
+     *  and right-to-left screens for Arabic, Hebrew, Persian and Urdu when the app allows them */
+    static void language(Backend b) {
+        rtlAllowed = "true".equals(Res.str(res.manifest.get("supportsRtl")));
+        String l = System.getProperty("lab.languages");
+        if (l == null || l.isEmpty()) l = System.getenv("LAB_LANGUAGES");
+        if (l == null || l.isEmpty()) return;
+        java.util.List<String> pref = java.util.Arrays.asList(l.split(","));
+        try { res.useLanguage(pref, b.bundleDir()); } catch (Throwable t) { report("language", t); }
+        String[] p = pref.get(0).replace('_', '-').split("-");
+        String region = System.getProperty("lab.region", "");
+        if (region.isEmpty()) for (int i = 1; i < p.length; i++) if (p[i].length() == 2) region = p[i].toUpperCase(java.util.Locale.ROOT);
+        String lang = p[0].toLowerCase(java.util.Locale.ROOT);
+        java.util.Locale loc = new java.util.Locale(lang, region);   // (MobiVM's Locale has no script part)
+        try { java.util.Locale.setDefault(loc); } catch (Throwable t) { log("droid: default locale not set: " + t); }
+        java.util.List<java.util.Locale> all = new java.util.ArrayList<java.util.Locale>(); all.add(loc);
+        for (int i = 1; i < pref.size(); i++) { String[] q = pref.get(i).replace('_', '-').split("-"); String rg = ""; for (int k = 1; k < q.length; k++) if (q[k].length() == 2) rg = q[k].toUpperCase(java.util.Locale.ROOT);
+            java.util.Locale x = new java.util.Locale(q[0].toLowerCase(java.util.Locale.ROOT), rg); if (!all.contains(x)) all.add(x); }
+        locales = all;
+        rtl = rtlAllowed && rtlLanguage(lang);
+        log("droid: locale " + java.util.Locale.getDefault() + (rtl ? ", screens right to left" : rtlLanguage(lang) ? " (written right to left; the app doesn't mirror its screens)" : ""));
+    }
+    /** the phone's languages as locales, in its order (LocaleList.getDefault, Configuration.getLocales) */
+    public static java.util.List<java.util.Locale> locales;
+    public static boolean rtlLanguage(String lang) {
+        return lang != null && java.util.Arrays.asList("ar", "fa", "he", "iw", "ur", "ps", "sd", "ug", "yi", "ji", "dv", "ckb", "ks").contains(lang.toLowerCase(java.util.Locale.ROOT));
+    }
+
     /** the app without a screen of its own yet: its Application, providers and extensions, and the empty screen. The
      *  iPhone app then starts the launcher activity; a keyboard or share extension starts its own component (lab.droid.Ime). */
     public static void boot(Backend b) {
+        // Java's finalizer watchdog ends the app when a clean-up (finalize) waits 10 s, and it does so at once when no
+        // handler is set yet: on a busy test Mac a freshly started app was stopped 12 s in (Fossify Notes, KeePassDX, Dec 29).
+        // A handler from the first moment: a slow clean-up is logged, anything else is reported as before
+        handler();
         System.setProperty("lab.fonts", new java.io.File(b.bundleDir(), "fonts").getPath());   // /system/fonts for Java code (ci/droid/rtadd/libcore/io)
         be = b;
+        OemCharsets.install();   // IBM437 / IBM850, which Android has and the iPhone's Java library lacks
         if (b.isMainThread()) android.os.Looper.lab$main(Thread.currentThread());
         // as on Android, a thread's context class loader is the app's PathClassLoader (threads made later inherit it):
         // native code saves it in JNI_OnLoad and casts it to BaseDexClassLoader (Unity's library lookup)
         try { Thread.currentThread().setContextClassLoader(dalvik.system.PathClassLoader.app()); } catch (Throwable t) { }
         res = Res.load(new File(b.bundleDir(), "res.json"));
         res.density = b.density();
+        language(b);
         // the few /proc and /sys files Java code reads about its own process (same place as the fonts: LabBlockGuardOs)
         System.setProperty("lab.pid", String.valueOf(android.os.Process.myPid())); System.setProperty("lab.package", String.valueOf(res.pkg));
         System.setProperty("lab.proc", new File(System.getProperty("java.io.tmpdir", "/tmp"), "labproc").getPath());
