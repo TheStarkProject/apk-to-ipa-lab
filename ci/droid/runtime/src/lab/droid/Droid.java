@@ -96,6 +96,19 @@ public final class Droid {
         t.setDaemon(true); t.start();
     }
 
+    /** set as early as the platform can (iPhone: first thing in main) */
+    public static void handler() {
+        if (Thread.getDefaultUncaughtExceptionHandler() == null) Thread.setDefaultUncaughtExceptionHandler(new Thread.UncaughtExceptionHandler() {
+            public void uncaughtException(Thread t, Throwable e) {
+                if (slowFinalizer(e)) { log("droid: a clean-up was slow (" + e.getMessage() + "): the app goes on"); return; }
+                report("uncaught on " + t.getName(), e);
+            }
+        });
+    }
+    /** the finalizer watchdog's "X.finalize() timed out after 10 seconds" */
+    public static boolean slowFinalizer(Throwable e) {
+        return e instanceof java.util.concurrent.TimeoutException && e.getMessage() != null && e.getMessage().contains("finalize() timed out");
+    }
     /** screens mirror (right to left): the app allows it (android:supportsRtl) and the phone's language is written right to left */
     public static boolean rtl;
     /** a screen reader is on (VoiceOver; DROID_SCREEN_READER=1 for tests): AccessibilityManager says enabled */
@@ -146,6 +159,10 @@ public final class Droid {
     /** the app without a screen of its own yet: its Application, providers and extensions, and the empty screen. The
      *  iPhone app then starts the launcher activity; a keyboard or share extension starts its own component (lab.droid.Ime). */
     public static void boot(Backend b) {
+        // Java's finalizer watchdog ends the app when a clean-up (finalize) waits 10 s, and it does so at once when no
+        // handler is set yet: on a busy test Mac a freshly started app was stopped 12 s in (Fossify Notes, KeePassDX, Dec 29).
+        // A handler from the first moment: a slow clean-up is logged, anything else is reported as before
+        handler();
         System.setProperty("lab.fonts", new java.io.File(b.bundleDir(), "fonts").getPath());   // /system/fonts for Java code (ci/droid/rtadd/libcore/io)
         be = b;
         if (b.isMainThread()) android.os.Looper.lab$main(Thread.currentThread());
