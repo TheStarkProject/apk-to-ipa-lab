@@ -155,6 +155,16 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
         int pv = a.has("paddingVertical") ? Math.round(a.dimen("paddingVertical", 0)) : p;
         mPaddingLeft = Math.round(a.dimen("paddingLeft", a.dimen("paddingStart", Math.max(ph, 0))));
         mPaddingRight = Math.round(a.dimen("paddingRight", a.dimen("paddingEnd", Math.max(ph, 0))));
+        if (Droid.rtlAllowed) {   // start/end padding, turned into right/left when the view lays out right to left (lab$resolvePadding)
+            lab$padL = mPaddingLeft; lab$padR = mPaddingRight;
+            lab$padLOnly = Math.round(a.dimen("paddingLeft", Math.max(ph, 0))); lab$padROnly = Math.round(a.dimen("paddingRight", Math.max(ph, 0)));
+            if (a.has("paddingStart")) lab$padStart = Math.round(a.dimen("paddingStart", 0));
+            if (a.has("paddingEnd")) lab$padEnd = Math.round(a.dimen("paddingEnd", 0));
+            String ld = a.get("layoutDirection");
+            if (ld != null) { Object r = Droid.res.resolve(ld); String v = r == null ? "" : r.toString();
+                int d = v.equals("rtl") || v.equals("1") ? LAYOUT_DIRECTION_RTL : v.equals("ltr") || v.equals("0") ? LAYOUT_DIRECTION_LTR : v.equals("locale") || v.equals("3") ? LAYOUT_DIRECTION_LOCALE : LAYOUT_DIRECTION_INHERIT;
+                if (d != LAYOUT_DIRECTION_INHERIT) { lab$dir = d; Droid.ownDirections = true; } }
+        }
         mPaddingTop = Math.round(a.dimen("paddingTop", Math.max(pv, 0)));
         mPaddingBottom = Math.round(a.dimen("paddingBottom", Math.max(pv, 0)));
         if (a.has("background")) setBackground(lab.droid.Drawables.from(a.get("background"), getContext() == null ? null : getContext().getTheme().lab$style));
@@ -301,21 +311,55 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     // as Android's resolveLayoutParams: layout params turn start/end into left/right for the view's direction
     // (ConstraintLayout's start/end constraints only take effect here), once per params object
     private ViewGroup.LayoutParams lab$resolvedParams;
-    final void lab$resolveParams() { ViewGroup.LayoutParams p = mLayoutParams; if (p != null && p != lab$resolvedParams) { lab$resolvedParams = p; p.resolveLayoutDirection(getLayoutDirection()); } }
-    public void setPadding(int l, int t, int r, int b) { if (l == mPaddingLeft && t == mPaddingTop && r == mPaddingRight && b == mPaddingBottom) return; mPaddingLeft = l; mPaddingTop = t; mPaddingRight = r; mPaddingBottom = b; requestLayout(); }
-    public void setPaddingRelative(int s, int t, int e, int b) { setPadding(s, t, e, b); }
+    private int lab$resolvedDir = -1;
+    final void lab$resolveParams() {
+        ViewGroup.LayoutParams p = mLayoutParams; if (p == null) return;
+        int d = getLayoutDirection();
+        if (p != lab$resolvedParams || d != lab$resolvedDir) { lab$resolvedParams = p; lab$resolvedDir = d; p.resolveLayoutDirection(d); }
+    }
+    // ---- right to left (Arabic, Hebrew...: Droid.rtl) ----
+    private static final int UNDEF = Integer.MIN_VALUE;
+    private int lab$dir = LAYOUT_DIRECTION_INHERIT;
+    private int lab$padStart = UNDEF, lab$padEnd = UNDEF, lab$padL, lab$padR, lab$padLOnly, lab$padROnly, lab$padDir = LAYOUT_DIRECTION_LTR;
+    /** start/end padding as right/left for the direction the view now lays out in (before each measure) */
+    final void lab$resolvePadding() {
+        if (lab$padStart == UNDEF && lab$padEnd == UNDEF) return;
+        int d = getLayoutDirection(); if (d == lab$padDir) return;
+        lab$padDir = d;
+        if (d == LAYOUT_DIRECTION_RTL) { mPaddingLeft = lab$padEnd != UNDEF ? lab$padEnd : lab$padLOnly; mPaddingRight = lab$padStart != UNDEF ? lab$padStart : lab$padROnly; }
+        else { mPaddingLeft = lab$padL; mPaddingRight = lab$padR; }
+    }
+    public void setPadding(int l, int t, int r, int b) {
+        lab$padStart = lab$padEnd = UNDEF;   // as on Android: left and right given, start and end forgotten
+        if (l == mPaddingLeft && t == mPaddingTop && r == mPaddingRight && b == mPaddingBottom) return; mPaddingLeft = l; mPaddingTop = t; mPaddingRight = r; mPaddingBottom = b; requestLayout();
+    }
+    public void setPaddingRelative(int s, int t, int e, int b) {
+        boolean rtl = isLayoutRtl();
+        setPadding(rtl ? e : s, t, rtl ? s : e, b);
+        if (Droid.rtlAllowed) { lab$padStart = s; lab$padEnd = e; lab$padL = lab$padLOnly = s; lab$padR = lab$padROnly = e; lab$padDir = rtl ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR; }
+    }
     public int getPaddingLeft() { return mPaddingLeft; }
     public int getPaddingTop() { return mPaddingTop; }
     public int getPaddingRight() { return mPaddingRight; }
     public int getPaddingBottom() { return mPaddingBottom; }
-    public int getPaddingStart() { return mPaddingLeft; }
-    public int getPaddingEnd() { return mPaddingRight; }
-    public boolean isPaddingRelative() { return false; }
-    public int getLayoutDirection() { return LAYOUT_DIRECTION_LTR; }
+    public int getPaddingStart() { lab$resolvePadding(); return isLayoutRtl() ? mPaddingRight : mPaddingLeft; }
+    public int getPaddingEnd() { lab$resolvePadding(); return isLayoutRtl() ? mPaddingLeft : mPaddingRight; }
+    public boolean isPaddingRelative() { return lab$padStart != UNDEF || lab$padEnd != UNDEF; }
+    /** left to right, unless the app allows mirroring (supportsRtl) and the phone's language reads right to left, or the
+     *  view (or one it sits in) says otherwise (android:layoutDirection) */
+    public int getLayoutDirection() {
+        if (!Droid.rtlAllowed || !Droid.rtl && !Droid.ownDirections) return LAYOUT_DIRECTION_LTR;
+        int d = lab$dir;
+        if (d == LAYOUT_DIRECTION_LTR || d == LAYOUT_DIRECTION_RTL) return d;
+        if (d == LAYOUT_DIRECTION_LOCALE) return Droid.rtl ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR;
+        return mParent instanceof View ? ((View) mParent).getLayoutDirection() : Droid.rtl ? LAYOUT_DIRECTION_RTL : LAYOUT_DIRECTION_LTR;
+    }
+    public boolean isLayoutRtl() { return getLayoutDirection() == LAYOUT_DIRECTION_RTL; }
+    public int getRawLayoutDirection() { return lab$dir; }
     public boolean isLayoutDirectionResolved() { return true; }
     public boolean isTextDirectionResolved() { return true; }
     public boolean isTextAlignmentResolved() { return true; }
-    public void setLayoutDirection(int d) {}
+    public void setLayoutDirection(int d) { if (d == lab$dir) return; lab$dir = d; if (d != LAYOUT_DIRECTION_INHERIT) Droid.ownDirections = true; requestLayout(); }
     private int lab$textAlign = 1; public void setTextAlignment(int a) { lab$textAlign = a; } public int getTextAlignment() { return lab$textAlign; }
     private int lab$textDir;
     public void setTextDirection(int d) { lab$textDir = d; }
@@ -746,7 +790,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
         if (fresh) { lab$measuredOnce = true; Droid.freshMeasures++; }
         if (!lab$measureDirty && widthMeasureSpec == lab$oldWSpec && heightMeasureSpec == lab$oldHSpec) return;
         Droid.measures++;
-        lab$resolveParams();
+        lab$resolveParams(); lab$resolvePadding();
         lab$measureDirty = false;   // cleared first: a request made while measuring (by this view or a child) holds for the next pass
         lab$oldWSpec = widthMeasureSpec; lab$oldHSpec = heightMeasureSpec;
         lab$layoutRequired = true;

@@ -133,7 +133,25 @@ public class TextView extends View {
         if (mHint != null) n.setHint(mHint.toString(), mHintColor);
         n.setInputType(mInputType);
     }
-    void lab$pushStyle() { if (lab$hasNative()) { lab.droid.NView n = nv(); n.setTextStyle(lab$currentColor(), mTextSizePx, lab$font(), mGravity, mMaxLines); if (n instanceof lab.droid.Node) ((lab.droid.Node) n).setLineExtra(lab$lineExtra()); } }
+    void lab$pushStyle() { if (lab$hasNative()) { lab.droid.NView n = nv(); n.setTextStyle(lab$currentColor(), mTextSizePx, lab$font(), lab$absGravity(), mMaxLines); if (n instanceof lab.droid.Node) ((lab.droid.Node) n).setLineExtra(lab$lineExtra()); } }
+    /** gravity "start"/"end" as left/right: start is where the text's own direction begins (as Android's first-strong rule:
+     *  Arabic or Hebrew text starts at the right even on a left-to-right screen), else the view's direction */
+    private int lab$absGravity() {
+        if ((mGravity & Gravity.RELATIVE_LAYOUT_DIRECTION) == 0) return mGravity;
+        lab$paraRtl = lab$firstStrongRtl(mText != null && mText.length() > 0 ? mText : mHint);
+        return Gravity.getAbsoluteGravity(mGravity, lab$paraRtl == 0 ? (isLayoutRtl() ? 1 : 0) : lab$paraRtl > 0 ? 1 : 0);
+    }
+    private int lab$paraRtl;
+    /** 1: the first letter is from a right-to-left script (Hebrew, Arabic, Syriac, Thaana...), -1: another script, 0: no letter */
+    static int lab$firstStrongRtl(CharSequence s) {
+        if (s == null) return 0;
+        for (int i = 0, n = Math.min(s.length(), 400); i < n; i++) {
+            char c = s.charAt(i);
+            if (c >= 0x0590 && c <= 0x08FF || c >= 0xFB1D && c <= 0xFDFF || c >= 0xFE70 && c <= 0xFEFF) return 1;
+            if (Character.isLetter(c)) return -1;
+        }
+        return 0;
+    }
     int lab$currentColor() { return mColors != null ? mColors.getColorForState(getDrawableState(), mTextColor) : mTextColor; }
     void lab$pushText() { if (lab$hasNative() && !lab$fromNative) nv().setText(lab$display()); }
     String lab$display() { String s = mText == null ? "" : mText.toString(); return mAllCaps ? s.toUpperCase() : s; }
@@ -148,6 +166,7 @@ public class TextView extends View {
         boolean same = old != null && old.toString().equals(text.toString());
         for (TextWatcher w : new ArrayList<TextWatcher>(mWatchers)) w.beforeTextChanged(old, 0, old.length(), text.length());
         mText = lab$wrap(lab$autoLink(text));
+        if ((mGravity & Gravity.RELATIVE_LAYOUT_DIRECTION) != 0 && lab$firstStrongRtl(mText) != lab$paraRtl) lab$pushStyle();   // its direction changed
         lab$pushText();
         lab$wireTouch();
         for (TextWatcher w : new ArrayList<TextWatcher>(mWatchers)) w.onTextChanged(mText, 0, old.length(), mText.length());

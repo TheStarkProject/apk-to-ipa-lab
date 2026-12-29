@@ -96,6 +96,35 @@ public final class Droid {
         t.setDaemon(true); t.start();
     }
 
+    /** screens mirror (right to left): the app allows it (android:supportsRtl) and the phone's language is written right to left */
+    public static boolean rtl;
+    /** the app allows mirrored screens (android:supportsRtl="true"); without it every screen is left to right */
+    public static boolean rtlAllowed;
+    /** some view chose its own direction (android:layoutDirection): directions are then worked out view by view */
+    public static boolean ownDirections;
+    /** the phone's languages (lab.languages, set by the iPhone backend from iOS's list; LAB_LANGUAGES on the Linux bench):
+     *  the app's texts in the first it has (Res.useLanguage), Java's default Locale as the phone's own (numbers, dates),
+     *  and right-to-left screens for Arabic, Hebrew, Persian and Urdu when the app allows them */
+    static void language(Backend b) {
+        rtlAllowed = "true".equals(Res.str(res.manifest.get("supportsRtl")));
+        String l = System.getProperty("lab.languages");
+        if (l == null || l.isEmpty()) l = System.getenv("LAB_LANGUAGES");
+        if (l == null || l.isEmpty()) return;
+        java.util.List<String> pref = java.util.Arrays.asList(l.split(","));
+        try { res.useLanguage(pref, b.bundleDir()); } catch (Throwable t) { report("language", t); }
+        String[] p = pref.get(0).replace('_', '-').split("-");
+        String region = System.getProperty("lab.region", "");
+        if (region.isEmpty()) for (int i = 1; i < p.length; i++) if (p[i].length() == 2) region = p[i].toUpperCase(java.util.Locale.ROOT);
+        String lang = p[0].toLowerCase(java.util.Locale.ROOT);
+        java.util.Locale loc = new java.util.Locale(lang, region);   // (MobiVM's Locale has no script part)
+        try { java.util.Locale.setDefault(loc); } catch (Throwable t) { log("droid: default locale not set: " + t); }
+        rtl = rtlAllowed && rtlLanguage(lang);
+        log("droid: locale " + java.util.Locale.getDefault() + (rtl ? ", screens right to left" : rtlLanguage(lang) ? " (written right to left; the app doesn't mirror its screens)" : ""));
+    }
+    public static boolean rtlLanguage(String lang) {
+        return lang != null && java.util.Arrays.asList("ar", "fa", "he", "iw", "ur", "ps", "sd", "ug", "yi", "ji", "dv", "ckb", "ks").contains(lang.toLowerCase(java.util.Locale.ROOT));
+    }
+
     /** the app without a screen of its own yet: its Application, providers and extensions, and the empty screen. The
      *  iPhone app then starts the launcher activity; a keyboard or share extension starts its own component (lab.droid.Ime). */
     public static void boot(Backend b) {
@@ -107,6 +136,7 @@ public final class Droid {
         try { Thread.currentThread().setContextClassLoader(dalvik.system.PathClassLoader.app()); } catch (Throwable t) { }
         res = Res.load(new File(b.bundleDir(), "res.json"));
         res.density = b.density();
+        language(b);
         // the few /proc and /sys files Java code reads about its own process (same place as the fonts: LabBlockGuardOs)
         System.setProperty("lab.pid", String.valueOf(android.os.Process.myPid())); System.setProperty("lab.package", String.valueOf(res.pkg));
         System.setProperty("lab.proc", new File(System.getProperty("java.io.tmpdir", "/tmp"), "labproc").getPath());

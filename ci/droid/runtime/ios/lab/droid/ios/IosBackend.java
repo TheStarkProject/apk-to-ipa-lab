@@ -19,6 +19,15 @@ public final class IosBackend implements Backend {
     final boolean keyboard;
     INode root; Runnable back; String orientation = "any";
 
+    static {   // the phone's languages, for the app's texts and Java's default locale (lab.droid.Droid.language)
+        try {
+            java.util.List<String> l = org.robovm.apple.foundation.NSLocale.getPreferredLanguages();
+            StringBuilder b = new StringBuilder(); if (l != null) for (String x : l) { if (b.length() > 0) b.append(','); b.append(x); }
+            if (b.length() > 0) System.setProperty("lab.languages", b.toString());
+            String c = org.robovm.apple.foundation.NSLocale.getCurrentLocale().getCountryCode();
+            if (c != null) System.setProperty("lab.region", c);
+        } catch (Throwable t) { System.err.println("droid: languages not read: " + t); }
+    }
     IosBackend(UIViewController vc, UIView content) {
         this.vc = vc; this.content = content;
         keyboard = vc instanceof UIInputViewController;
