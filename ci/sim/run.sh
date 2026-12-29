@@ -422,6 +422,7 @@ PM
           if [ -n "${KBH:-}" ]; then RUN "kbtap $a $b" axe tap -x "$(( SW * ${a%\%} / 100 ))" -y "$(( SH - KBH + KBH * ${b%\%} / 100 ))" --udid "$UDID"
           else echo "kbtap $a $b FAILED: the keyboard's height isn't in the log (keyboard not up?)" >> "$OUT/sim.md"; SF=$((SF+1)); fi;;
         open)   # open a link in the Simulator (Safari for http): a page with a text field to type into, say
+          a=${a//\{BID\}/$BID}   # {BID}: the app's own id, which is also its link scheme (a Control Center control's lab-tile link)
           RUN "open $a" xcrun simctl openurl "$UDID" "$a"
           case "$a" in http://*|https://*) ;; *)   # an app's own link: the Simulator first asks "Open in <app>?" (a real widget tap doesn't)
             for i in 1 2 3 4 5 6; do sleep 2; UI "$OUT/ui-now.json"

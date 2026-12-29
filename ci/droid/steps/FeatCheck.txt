@@ -15,6 +15,8 @@ dump 02-tapped
 expect text:PASS notification tap
 back
 wait 800
+tile 0
+wait 2500
 dump 03-all
 expectnot text:FAIL
 expect text:PASS notification posted
@@ -36,3 +38,5 @@ expect text:PASS calendar insert intent
 expect text:PASS speech
 expect text:PASS speech intent
 expect text:PASS print
+expect text:PASS foreground service
+expect text:PASS tile click

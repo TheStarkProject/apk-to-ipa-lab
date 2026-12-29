@@ -104,6 +104,7 @@ public class MainActivity extends FragmentActivity {
         check("speech intent", 7600, new Runnable() { public void run() { speechIntent(); } });
         check("brightness", 8800, new Runnable() { public void run() { brightness(); } });
         check("print", 9000, new Runnable() { public void run() { print(); } });
+        check("foreground service", 9400, new Runnable() { public void run() { startForegroundService(new android.content.Intent(MainActivity.this, Fg.class)); } });
     }
 
     // ---- notifications: tapped, a button and a reply come from the bench's notifytap steps ----
@@ -221,7 +222,9 @@ public class MainActivity extends FragmentActivity {
     void print() {
         Bitmap bm = Bitmap.createBitmap(300, 200, Bitmap.Config.ARGB_8888); Canvas c = new Canvas(bm); c.drawColor(Color.rgb(30, 136, 229));
         PrintHelper ph = new PrintHelper(this); ph.setScaleMode(PrintHelper.SCALE_MODE_FIT);
-        ph.printBitmap("Feat Check page", bm, new PrintHelper.OnPrintFinishCallback() { public void onFinish() { report("print", true, "the print sheet took the page"); } });
+        ph.printBitmap("Feat Check page", bm, new PrintHelper.OnPrintFinishCallback() { public void onFinish() { java.util.List<android.print.PrintJob> js = ((android.print.PrintManager) getSystemService(PRINT_SERVICE)).getPrintJobs();
+            boolean bad = !js.isEmpty() && (js.get(js.size() - 1).isFailed() || js.get(js.size() - 1).isCancelled());
+            report("print", !bad, bad ? "the print job failed" : "the print sheet took the page"); } });
     }
 
     @Override protected void onActivityResult(int req, int code, Intent data) {

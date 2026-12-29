@@ -29,8 +29,8 @@ def kinds(m):
     if any(c.get("kind") == "service" and "android.view.InputMethod" in (c.get("actions") or []) and c.get("enabled") != "false"
            for c in comps.values()):
         out.append("keyboard")
-    if widget_providers(m):
-        out.append("widgets")
+    if widget_providers(m) or qs_tiles(m) or live_activities(m):
+        out.append("widgets")   # one WidgetKit extension: home screen widgets, Control Center controls, Live Activities
     if share_targets(m):
         out.append("share")
     return out
@@ -66,6 +66,18 @@ def activation_rule(m):
     return rule
 
 
+def qs_tiles(m):
+    """the app's Quick Settings tiles (TileService), in the order lab.droid.Tiles numbers them"""
+    return [(cls, c.get("label")) for cls, c in (m.get("components") or {}).items()
+            if c.get("kind") == "service" and "android.service.quicksettings.action.QS_TILE" in (c.get("actions") or [])
+            and c.get("enabled") != "false"]
+
+
+def live_activities(m):
+    """ongoing notifications as Live Activities: apps that run foreground services (downloads, syncs, timers, uploads)"""
+    return "android.permission.FOREGROUND_SERVICE" in (m.get("permissions") or [])
+
+
 def widget_providers(m):
     """the app's widget providers, in the order lab.droid.Widgets numbers them"""
     out = []
@@ -94,6 +106,8 @@ def plistfix(m, path, bid):
     p["LabAppGroup"] = group(bid)
     if "widgets" in k:
         p["LabAppScheme"] = bid
+        if live_activities(m):
+            p["NSSupportsLiveActivities"] = True
         types = p.setdefault("CFBundleURLTypes", [])
         if not any(bid in (t.get("CFBundleURLSchemes") or []) for t in types):
             types.append({"CFBundleURLName": bid + ".widgets", "CFBundleURLSchemes": [bid]})
@@ -253,12 +267,155 @@ struct LabWidget%(i)d: Widget {
 }
 '''
 
+TILE_SWIFT = r'''
+import AppIntents
+// The app's Quick Settings tiles as Control Center controls (iOS 18): the app writes each tile's label and state to
+// tiles.json (lab.droid.Tiles); a tap opens the app at lab-tile?n=N, which runs the tile's onClick.
+@available(iOS 18.0, *)
+struct LabTileValue { let label: String; let on: Bool; let off: Bool }
+@available(iOS 18.0, *)
+func labTile(_ n: Int, _ fallback: String) -> LabTileValue {
+    if let dir = labFolder(), let d = try? Data(contentsOf: dir.appendingPathComponent("tiles.json")),
+       let a = (try? JSONSerialization.jsonObject(with: d)) as? [[String: Any]], n < a.count {
+        let l = (a[n]["label"] as? String) ?? ""
+        let st = (a[n]["state"] as? Int) ?? 1   // Tile.STATE_UNAVAILABLE 0, INACTIVE 1, ACTIVE 2
+        return LabTileValue(label: l.isEmpty ? fallback : l, on: st == 2, off: st == 0)
+    }
+    return LabTileValue(label: fallback, on: false, off: false)
+}
+'''
+
+TILE_ONE = r'''
+@available(iOS 18.0, *)
+struct LabTileProvider%(i)d: ControlValueProvider {
+    var previewValue: LabTileValue { LabTileValue(label: %(label)s, on: false, off: false) }
+    func currentValue() async throws -> LabTileValue { labTile(%(i)d, %(label)s) }
+}
+@available(iOS 18.0, *)
+struct LabTile%(i)d: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: %(kind)s, provider: LabTileProvider%(i)d()) { v in
+            ControlWidgetButton(action: OpenURLIntent(URL(string: "\(labScheme)://lab-tile?n=%(i)d")!)) {
+                Label(v.label, systemImage: v.on ? "circle.inset.filled" : (v.off ? "circle.slash" : "circle"))
+            }
+            .tint(v.on ? Color.accentColor : Color.gray)
+        }
+        .displayName(%(label)s)
+        .description(%(desc)s)
+    }
+}
+'''
+
+LIVE_ATTRS = r'''
+@available(iOS 16.1, *)
+struct LabActivityAttributes: ActivityAttributes {
+    public struct ContentState: Codable, Hashable { var title: String; var text: String; var sub: String; var progress: Double }
+    var id: Int
+    var app: String
+}
+'''
+
+LIVE_SWIFT = r'''
+import ActivityKit
+// The app's ongoing notifications (lab.droid.NotifyHub.ongoing) as Live Activities on the Lock Screen and in the
+// Dynamic Island; the app starts and updates them through libLabWidgets.dylib (lab.droid.ios.IosLive).
+''' + LIVE_ATTRS + r'''
+@available(iOS 16.1, *)
+func labLiveURL(_ id: Int) -> URL { URL(string: "\(labScheme)://lab-notification?id=\(id)")! }
+@available(iOS 16.1, *)
+struct LabLiveView: View {
+    let s: LabActivityAttributes.ContentState
+    let app: String
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(app).font(.caption).foregroundColor(.secondary)
+                Spacer()
+                if !s.sub.isEmpty { Text(s.sub).font(.caption).foregroundColor(.secondary).lineLimit(1) }
+            }
+            Text(s.title).font(.headline).lineLimit(1)
+            if !s.text.isEmpty { Text(s.text).font(.subheadline).lineLimit(2) }
+            if s.progress >= 0 { ProgressView(value: min(max(s.progress, 0), 1)) }
+        }
+        .padding()
+    }
+}
+@available(iOS 16.1, *)
+struct LabLive: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: LabActivityAttributes.self) { c in
+            LabLiveView(s: c.state, app: c.attributes.app).widgetURL(labLiveURL(c.attributes.id))
+        } dynamicIsland: { c in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) { Text(c.attributes.app).font(.caption).lineLimit(1) }
+                DynamicIslandExpandedRegion(.trailing) {
+                    if c.state.progress >= 0 { Text("\(Int(min(max(c.state.progress, 0), 1) * 100))%").font(.caption) }
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(c.state.title).font(.headline).lineLimit(1)
+                        if !c.state.text.isEmpty { Text(c.state.text).font(.caption).lineLimit(1) }
+                        if c.state.progress >= 0 { ProgressView(value: min(max(c.state.progress, 0), 1)) }
+                    }
+                }
+            } compactLeading: {
+                Text(String(c.attributes.app.prefix(1))).font(.caption).bold()
+            } compactTrailing: {
+                if c.state.progress >= 0 { Text("\(Int(min(max(c.state.progress, 0), 1) * 100))%").font(.caption2) }
+                else { Image(systemName: "ellipsis") }
+            } minimal: {
+                Text(String(c.attributes.app.prefix(1))).font(.caption).bold()
+            }
+            .widgetURL(labLiveURL(c.attributes.id))
+        }
+    }
+}
+'''
+
 RELOAD_SWIFT = r'''
 import WidgetKit
 // lab.droid.ios.IosWidgets calls this when the app has drawn a widget afresh
 @_cdecl("lab_widgets_reload")
 public func labWidgetsReload() {
     if #available(iOS 14.0, *) { WidgetCenter.shared.reloadAllTimelines() }
+    if #available(iOS 18.0, *) { ControlCenter.shared.reloadAllControls() }
+}
+'''
+
+# the app's side of Live Activities (lab.droid.ios.IosLive): 1 when one shows, 0 when this phone can't (the app then
+# shows an ordinary notification)
+RELOAD_LIVE = r'''
+import ActivityKit
+import Foundation
+''' + LIVE_ATTRS + r'''
+struct LabLiveJSON: Decodable { let title: String; let text: String; let sub: String; let progress: Double; let app: String }
+let labLiveLock = NSLock()
+var labLiveActs: [Int32: Any] = [:]
+@_cdecl("lab_live_update")
+public func labLiveUpdate(_ id: Int32, _ json: UnsafePointer<CChar>) -> Int32 {
+    guard #available(iOS 16.2, *) else { return 0 }
+    guard ActivityAuthorizationInfo().areActivitiesEnabled,
+          let j = try? JSONDecoder().decode(LabLiveJSON.self, from: Data(String(cString: json).utf8)) else { return 0 }
+    let content = ActivityContent(state: LabActivityAttributes.ContentState(title: j.title, text: j.text, sub: j.sub, progress: j.progress), staleDate: nil)
+    labLiveLock.lock(); defer { labLiveLock.unlock() }
+    if let a = labLiveActs[id] as? Activity<LabActivityAttributes>, a.activityState == .active {
+        Task { await a.update(content) }
+        return 1
+    }
+    do {
+        labLiveActs[id] = try Activity<LabActivityAttributes>.request(attributes: LabActivityAttributes(id: Int(id), app: j.app), content: content, pushType: nil)
+        return 1
+    } catch { return 0 }   // (a Live Activity can only start while the app is on screen)
+}
+@_cdecl("lab_live_end")
+public func labLiveEnd(_ id: Int32) {
+    guard #available(iOS 16.2, *) else { return }
+    labLiveLock.lock()
+    let all = Activity<LabActivityAttributes>.activities
+    let mine = id < 0 ? all : all.filter { $0.attributes.id == Int(id) }
+    if id < 0 { labLiveActs.removeAll() } else { labLiveActs[id] = nil }
+    labLiveLock.unlock()
+    for a in mine { Task { await a.end(nil, dismissalPolicy: .immediate) } }
 }
 '''
 
@@ -313,9 +470,25 @@ def widget_source(res, m, app_label):
         parts.append(WIDGET_ONE % {"i": i, "key": swift_str(key_of(cls)), "label": swift_str(label),
                                     "desc": swift_str(f"{app_label}: {label}" if label != app_label else app_label)})
         names.append(f"LabWidget{i}()")
+    if live_activities(m):
+        parts.append(LIVE_SWIFT)
+        names.append("if #available(iOS 16.1, *) { LabLive() }")
+    tiles = qs_tiles(m)
+    if tiles:
+        parts.append(TILE_SWIFT)
+        for i, (cls, lab) in enumerate(tiles):
+            label = resolve(res, lab) or app_label
+            if label.startswith("@"):
+                label = app_label
+            parts.append(TILE_ONE % {"i": i, "kind": swift_str("tile_" + key_of(cls)), "label": swift_str(label),
+                                      "desc": swift_str(f"{app_label}: {label}" if label != app_label else app_label)})
+        names.append("if #available(iOS 18.0, *) { " + "; ".join(f"LabTile{i}()" for i in range(len(tiles))) + " }")
     body = "\n        ".join(names)
     parts.append("@main\nstruct LabWidgets: WidgetBundle {\n    @WidgetBundleBuilder\n    var body: some Widget {\n        " + body + "\n    }\n}\n")
     return "".join(parts)
+
+
+WEAK = ("ActivityKit", "AppIntents")
 
 
 def swiftc(sim, *args, ent=None):
@@ -327,6 +500,8 @@ def swiftc(sim, *args, ent=None):
     else:
         target = "arm64-apple-ios14.0"
     cmd = ["xcrun", "-sdk", sdk, "swiftc", "-target", target, "-O", *args]
+    for fw in WEAK:   # newer than iOS 14: weak, so the widgets still load on phones without them
+        cmd += ["-Xlinker", "-weak_framework", "-Xlinker", fw]
     if sim and ent:   # the Simulator reads entitlements (the app group) from the program itself, not from its signature
         cmd += ["-Xlinker", "-sectcreate", "-Xlinker", "__TEXT", "-Xlinker", "__entitlements", "-Xlinker", ent]
     r = subprocess.run(cmd, capture_output=True, text=True)
@@ -437,11 +612,15 @@ def add_widgets(app_dir, info, m, bid, res, label, sim):
         # the app's way to tell WidgetKit at once that a picture is new
         fw = os.path.join(app_dir, "Frameworks"); os.makedirs(fw, exist_ok=True)
         rsrc = os.path.join(tmp, "reload.swift"); open(rsrc, "w").write(RELOAD_SWIFT)
+        srcs = [rsrc]
+        if live_activities(m):
+            lsrc = os.path.join(tmp, "live.swift"); open(lsrc, "w").write(RELOAD_LIVE); srcs.append(lsrc)
         if not swiftc(sim, "-emit-library", "-module-name", "LabWidgetsReload", "-Xlinker", "-install_name", "-Xlinker", "@rpath/libLabWidgets.dylib",
-                      "-o", os.path.join(fw, "libLabWidgets.dylib"), rsrc):
+                      "-o", os.path.join(fw, "libLabWidgets.dylib"), *srcs):
             print("appex: the reload library didn't build; iPhone widgets then refresh every 15 minutes")
-        n = len(widget_providers(m))
-        print(f"appex: widget extension {bid}.widgets added ({n} widget{'s' if n != 1 else ''}, small, medium and large)")
+        n, t = len(widget_providers(m)), len(qs_tiles(m))
+        print(f"appex: widget extension {bid}.widgets added ({n} widget{'s' if n != 1 else ''}, small, medium and large; "
+              f"{t} Control Center control{'s' if t != 1 else ''}; Live Activities {'on' if live_activities(m) else 'off'})")
         return [ext]
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
@@ -451,7 +630,7 @@ def inject(res_json, target, bid, ent_path):
     res = json.load(open(res_json, encoding="utf-8"))
     m = res.get("manifest", {})
     if not kinds(m):
-        print("appex: no keyboard, widget or share target in this app")
+        print("appex: no keyboard, widget, tile, ongoing work or share target in this app")
         return 0
     with open(ent_path, "wb") as f:
         plistlib.dump(entitlements(bid), f)

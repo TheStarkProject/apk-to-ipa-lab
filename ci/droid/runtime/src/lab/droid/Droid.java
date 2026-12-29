@@ -63,6 +63,7 @@ public final class Droid {
         Shortcuts.ready();
         NotifyHub.ready();
         Background.started();
+        Tiles.started();
         Widgets.appStarted();
         dumpLater();
     }

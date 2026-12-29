@@ -27,3 +27,9 @@ shot sheets-4
 trytap Cancel
 wait 3
 shot later
+wait 8
+shot live-activity
+open {BID}://lab-tile?n=0
+wait 3
+groupfiles tiles
+shot tile

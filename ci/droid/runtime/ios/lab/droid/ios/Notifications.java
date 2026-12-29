@@ -31,9 +31,13 @@ final class Notifications {
                     if (done != null) { final Runnable d = done; NSOperationQueue.getMainQueue().addOperation(new Runnable() { public void run() { later(d, 3); } }); }
                 }
             });
+            // Live Activities outlive the app: ones from before it was ended stand for notifications that are gone
+            org.robovm.apple.dispatch.DispatchQueue.getGlobalQueue(org.robovm.apple.dispatch.DispatchQueue.PRIORITY_BACKGROUND, 0).after(2, java.util.concurrent.TimeUnit.SECONDS, new Runnable() { public void run() { IosLive.end(-1); } });
             NotifyHub.platform = new NotifyHub.Platform() {
                 public void post(NotifyHub.Card c) { Notifications.post(c); }
                 public void cancel(int id) { Notifications.cancel(id); }
+                public boolean ongoing(int id, String title, String text, String sub, double progress, Map<String, String> tap) { return IosLive.update(id, title, text, sub, progress); }
+                public void endOngoing(int id) { IosLive.end(id); }
             };
         } catch (Throwable t) { Droid.log("droid: notifications unavailable: " + t); }
     }

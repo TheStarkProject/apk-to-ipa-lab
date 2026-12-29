@@ -19,7 +19,9 @@ public final class PrintManager {
     public boolean isPrintServiceEnabled() { return true; }
 
     public PrintJob print(final String name, final PrintDocumentAdapter adapter, PrintAttributes attrs) {
-        final PrintAttributes a = attrs != null && attrs.getMediaSize() != null ? attrs : defaults(attrs);
+        // UNKNOWN_PORTRAIT/LANDSCAPE (PrintHelper) only hint the orientation; the real paper comes from the print system
+        boolean real = attrs != null && attrs.getMediaSize() != null && !attrs.getMediaSize().getId().startsWith("UNKNOWN_");
+        final PrintAttributes a = real ? attrs : defaults(attrs);
         final PrintJob job = new PrintJob(new PrintJobInfo(new PrintJobId(UUID.randomUUID().toString()), name, a));
         synchronized (sJobs) { sJobs.add(job); }
         Droid.runOnMain(new Runnable() { public void run() { Droid.guard("print " + name, new Runnable() { public void run() { run1(name, adapter, a, job); } }); } });
@@ -28,7 +30,9 @@ public final class PrintManager {
     private static PrintAttributes defaults(PrintAttributes given) {
         String c = Locale.getDefault().getCountry();
         boolean letter = c.equals("US") || c.equals("CA") || c.equals("MX") || c.equals("PH") || c.equals("CL") || c.equals("CO");
-        return new PrintAttributes.Builder().setMediaSize(letter ? PrintAttributes.MediaSize.NA_LETTER : PrintAttributes.MediaSize.ISO_A4)
+        PrintAttributes.MediaSize m = letter ? PrintAttributes.MediaSize.NA_LETTER : PrintAttributes.MediaSize.ISO_A4;
+        if (given != null && given.getMediaSize() != null && !given.getMediaSize().isPortrait()) m = m.asLandscape();
+        return new PrintAttributes.Builder().setMediaSize(m)
             .setResolution(new PrintAttributes.Resolution("lab", "300 dpi", 300, 300)).setMinMargins(PrintAttributes.Margins.NO_MARGINS)
             .setColorMode(given != null && given.getColorMode() == PrintAttributes.COLOR_MODE_MONOCHROME ? PrintAttributes.COLOR_MODE_MONOCHROME : PrintAttributes.COLOR_MODE_COLOR).build();
     }

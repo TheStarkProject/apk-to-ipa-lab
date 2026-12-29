@@ -85,6 +85,7 @@ public final class Main {
                 else if (cmd.equals("type")) { HNode n = be.find(p[1]); res = n != null && be.type(n, p.length > 2 ? p[2] : "") ? "ok" : "FAIL"; if (!res.equals("ok")) ok = false; be.run(200); }
                 else if (cmd.equals("keys")) { res = keys(be, s.length() > 5 ? s.substring(5) : ""); if (!res.startsWith("ok")) ok = false; be.run(300); }
                 else if (cmd.equals("notifytap") || cmd.equals("notifyswipe")) { res = HeadlessNotes.tap(s.substring(cmd.length() + 1), cmd.equals("notifyswipe")); if (!res.equals("ok")) ok = false; be.run(600); }
+                else if (cmd.equals("tile")) { res = lab.droid.Tiles.link("lab://lab-tile?n=" + p[1]) ? "ok" : "FAIL"; be.run(800); }   // a Control Center control tapped
                 else if (cmd.equals("push")) { res = HeadlessExtras.testPush(s.substring(5)) ? "ok" : "FAIL (the app never registered for push)"; if (!res.equals("ok")) ok = false; be.run(400); }
                 else if (cmd.equals("back")) { be.back(); be.run(400); res = "ok"; }
                 else if (cmd.equals("rotate")) { be.setOrientation(p[1]); Droid.requestLayout(); be.run(200); res = "ok"; }

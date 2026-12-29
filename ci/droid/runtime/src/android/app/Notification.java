@@ -78,20 +78,22 @@ public class Notification implements Parcelable {
     protected Notification(Parcel p) {}
 
     /** what iOS shows: the title, and the text (or, with no text, a style's longer text, then the ticker) */
-    String lab$shownText() {
+    /** a media player's notification (MediaStyle): Now Playing shows it on iPhone */
+    public boolean lab$isMedia() { return lab$style != null && lab$style.getClass().getName().contains("MediaStyle"); }
+    public String lab$shownText() {
         CharSequence t = lab$text;
         if (t == null) t = extras.getCharSequence(EXTRA_BIG_TEXT);
         if (t == null) { CharSequence[] lines = extras.getCharSequenceArray(EXTRA_TEXT_LINES); if (lines != null && lines.length > 0) { StringBuilder b = new StringBuilder(); for (CharSequence l : lines) { if (b.length() > 0) b.append('\n'); b.append(l); } t = b; } }
         if (t == null) t = tickerText;
         return t == null ? "" : t.toString();
     }
-    // an ongoing or foreground-service notification is Android's "still working" sign (a download, playback, a sync); iOS has
-    // none, and posting each update would ask for notification permission at launch and show a banner per update. A
-    // group summary only stands for the notifications in its group, which iOS groups itself.
+    // an ongoing or foreground-service notification is Android's "still working" sign (a download, playback, a sync):
+    // a banner per update would be wrong on iPhone, so it becomes a Live Activity (NotifyHub.ongoing), and a media
+    // player's is Now Playing. A group summary only stands for the notifications in its group, which iOS groups itself.
     boolean lab$shows() { return (flags & (FLAG_ONGOING_EVENT | FLAG_FOREGROUND_SERVICE | FLAG_GROUP_SUMMARY)) == 0; }
     void lab$post(int id) {
-        if (!lab$shows()) return;
         CharSequence title = lab$title != null ? lab$title : extras.getCharSequence(EXTRA_TITLE_BIG);
+        if (!lab$shows()) { lab.droid.NotifyHub.ongoing(id, this, title == null ? "" : title.toString(), lab$shownText()); return; }
         lab.droid.NotifyHub.post(id, this, title == null ? "" : title.toString(), lab$shownText());
     }
     public String getChannelId() { return lab$channel; }

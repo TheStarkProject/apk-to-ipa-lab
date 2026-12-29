@@ -48,7 +48,7 @@ public final class Services {
     public static void stopSelf(Service s) { for (Map.Entry<String, Service> e : new HashMap<String, Service>(sRunning).entrySet()) if (e.getValue() == s) stopNamed(e.getKey()); }
     static boolean stopNamed(String cls) {
         final Service s = sRunning.remove(cls); if (s == null) return false;
-        Droid.guard("Service.onDestroy", new Runnable() { public void run() { s.onDestroy(); } });
+        Droid.guard("Service.onDestroy", new Runnable() { public void run() { s.onDestroy(); s.lab$stopped(); } });
         return true;
     }
     public static boolean bind(Context c, final Intent intent, final ServiceConnection conn) {

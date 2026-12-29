@@ -31,7 +31,15 @@ public final class NotifyHub {
         /** kept with the notification and given back to tapped(): the intents to run */
         public final Map<String, String> info = new LinkedHashMap<String, String>();
     }
-    public interface Platform { void post(Card c); void cancel(int id); }
+    public interface Platform {
+        void post(Card c);
+        void cancel(int id);
+        /** an ongoing notification (a download, a sync, a running timer): a Live Activity on iPhone, shown on the Lock Screen
+         *  and in the Dynamic Island. progress 0-1, -1 for none, -2 for "working" with no amount. tap is what tapping it opens
+         *  (info keys tap / tap.kind as in Card.info). False where the phone has no Live Activities. */
+        boolean ongoing(int id, String title, String text, String sub, double progress, Map<String, String> tap);
+        void endOngoing(int id);
+    }
     /** set by the platform part at startup; null: plain notifications through Backend.notify */
     public static Platform platform;
 
@@ -76,7 +84,52 @@ public final class NotifyHub {
     }
     public static void cancel(int id) {
         synchronized (live) { live.remove(id); }
-        if (platform != null) platform.cancel(id); else Droid.be.cancelNotification(id);
+        boolean was; synchronized (ongoingAt) { was = ongoingAt.remove(id) != null; ongoingLast.remove(id); }
+        if (platform != null) { platform.cancel(id); if (was) platform.endOngoing(id); } else Droid.be.cancelNotification(id);
+    }
+
+    // ---- ongoing notifications as Live Activities, at most one update a second (iPhone limits how often they change) ----
+    private static final Map<Integer, Long> ongoingAt = new HashMap<Integer, Long>();
+    private static final Map<Integer, String> ongoingLast = new HashMap<Integer, String>();
+    private static final Map<Integer, Runnable> ongoingLater = new HashMap<Integer, Runnable>();
+    /** an ongoing or foreground-service notification (Notification.lab$post); media players are Now Playing instead */
+    public static void ongoing(final int id, Notification n, final String title, final String text) {
+        if (platform == null || (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0) return;
+        if (n.extras.containsKey("android.mediaSession") || n.lab$isMedia()) return;
+        int max = n.extras.getInt(Notification.EXTRA_PROGRESS_MAX, 0), at = n.extras.getInt(Notification.EXTRA_PROGRESS, 0);
+        boolean ind = n.extras.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false);
+        final double progress = ind ? -2 : max > 0 ? Math.max(0, Math.min(1, at / (double) max)) : -1;
+        CharSequence sub0 = n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+        final String sub = sub0 == null ? null : sub0.toString();
+        final Map<String, String> tap = new LinkedHashMap<String, String>(); put(tap, "tap", n.contentIntent);
+        String sig = title + "\u0001" + text + "\u0001" + sub + "\u0001" + Math.round(progress * 100);
+        long now = System.currentTimeMillis();
+        synchronized (ongoingAt) {
+            if (sig.equals(ongoingLast.get(id))) return;
+            Long last = ongoingAt.get(id);
+            if (last != null && now - last < 1000) {   // too soon: show the newest state when a second has passed
+                if (ongoingLater.get(id) == null) {
+                    Runnable r = new Runnable() { public void run() { synchronized (ongoingAt) { ongoingLater.remove(id); } Notification cur; synchronized (live) { cur = live.get(id); } if (cur != null) ongoing(id, cur, title(cur), cur.lab$shownText()); } };
+                    ongoingLater.put(id, r); Droid.be.post(r, 1000 - (now - last));
+                }
+                synchronized (live) { live.put(id, n); }
+                return;
+            }
+            ongoingAt.put(id, now); ongoingLast.put(id, sig);
+        }
+        synchronized (live) { live.put(id, n); }
+        final Platform p = platform;
+        Droid.guard("live activity", new Runnable() { public void run() { if (!p.ongoing(id, title, text, sub, progress, tap)) Droid.log("droid: ongoing notification " + id + " (" + title + ") not shown: no Live Activities on this phone"); } });
+    }
+    private static String title(Notification n) { CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE); return t == null ? "" : t.toString(); }
+    /** a tap on a Live Activity (its link lab-notification?id=) */
+    public static boolean link(String url) {
+        if (url == null || !url.contains("://lab-notification")) return false;
+        int i = url.indexOf("id="); if (i < 0) return true;
+        int id; try { id = Integer.parseInt(url.substring(i + 3).replaceAll("[^0-9-].*$", "")); } catch (Exception e) { return true; }
+        Notification n; synchronized (live) { n = live.get(id); }
+        if (n != null && n.contentIntent != null) { Map<String, String> m = new HashMap<String, String>(); put(m, "tap", n.contentIntent); tapped(id, -1, null, m); }
+        return true;
     }
 
     private static RemoteInput firstFree(RemoteInput[] in) { for (RemoteInput r : in) if (r != null && r.getAllowFreeFormInput()) return r; return null; }

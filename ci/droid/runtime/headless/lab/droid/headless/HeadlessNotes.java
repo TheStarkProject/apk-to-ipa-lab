@@ -20,6 +20,10 @@ final class HeadlessNotes {
                     + (c.silent ? " (silent)" : "") + (c.group != null ? " group " + c.group : "") + (c.picture != null ? " with picture" : ""));
             }
             public void cancel(int id) { synchronized (shown) { cancel1(id); } }
+            public boolean ongoing(int id, String title, String text, String sub, double progress, Map<String, String> tap) {
+                Droid.log("headless: live activity " + id + " " + title + " / " + text + (progress >= 0 ? " " + Math.round(progress * 100) + "%" : progress == -2 ? " (working)" : "")); return true;
+            }
+            public void endOngoing(int id) { Droid.log("headless: live activity " + id + " ended"); }
         };
     }
     private static void cancel1(int id) { for (Iterator<NotifyHub.Card> it = shown.iterator(); it.hasNext(); ) if (it.next().id == id) it.remove(); }
