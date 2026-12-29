@@ -40,10 +40,6 @@ public final class IosVpn {
         @Bridge(symbol = "lab_vpn_footprint", optional = true) static native long footprint();
     }
 
-    /** MobiVM's garbage collector (Boehm's, inside the program) */
-    @Library(Library.INTERNAL)
-    static final class Gc { @Bridge(symbol = "GC_set_free_space_divisor", optional = true) static native void divisor(long n); }
-
     /** the library, beside the extension's program or in the app's Frameworks */
     private static synchronized boolean bind() {
         if (bound) return true;
@@ -112,9 +108,6 @@ public final class IosVpn {
     /** the extension's start (Ext.main, before Apple's extension main makes LabTunnel): iOS's calls then reach hook() */
     static void extensionMain() {
         Vpn.inTunnel = true;
-        // the heap grows less before collecting (Boehm's default 3 let a burst of packets take VPN Check from 41 to 57 MB
-        // in the Simulator, past iOS's 50 MB for a packet tunnel)
-        try { Bro.bind(Gc.class); Gc.divisor(8); } catch (Throwable t) { Foundation.log("droid-vpn: collector setting not made: " + t); }
         if (bind()) Vpn.host = new Tunnel();
     }
     private static boolean booted;
@@ -151,7 +144,6 @@ public final class IosVpn {
     static void startTunnelOnly() {
         Droid.log("droid-vpn: the app starts as its VPN extension (Simulator check)");
         Vpn.inTunnel = true;
-        try { Bro.bind(Gc.class); Gc.divisor(8); } catch (Throwable t) { Foundation.log("droid-vpn: collector setting not made: " + t); }
         bind();
         boot();
         Vpn.host = new Here();
