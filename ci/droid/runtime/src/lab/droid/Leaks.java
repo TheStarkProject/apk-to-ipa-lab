@@ -101,12 +101,16 @@ public final class Leaks {
     private static void drain() {
         for (Reference<?> r; (r = Q.poll()) != null; ) { String k = LIVE.remove(r); if (k != null) COUNT.get(k)[1]--; }
     }
+    // objects a finalizer must run for keep all they reach until it has; if finalizers stall, nothing they reach goes
+    static volatile int finalized, sentinels;
+    static final class Sentinel { @Override protected void finalize() { finalized++; } }
     private static void startLogger() {
         Thread t = new Thread(new Runnable() { public void run() {
             while (true) {
                 try { Thread.sleep(60000); } catch (InterruptedException e) { return; }
                 for (int i = 0; i < 3; i++) { System.gc(); try { Thread.sleep(300); } catch (InterruptedException e) { return; } }
-                StringBuilder b = new StringBuilder("droid-mem:");
+                new Sentinel(); sentinels++;
+                StringBuilder b = new StringBuilder("droid-mem: finalizers ran for " + finalized + " of " + sentinels + " sentinels;");
                 synchronized (LIVE) {
                     drain();
                     for (Map.Entry<String, int[]> e : COUNT.entrySet()) b.append(' ').append(e.getKey()).append(' ').append(e.getValue()[1]).append(" alive of ").append(e.getValue()[0]).append(';');
