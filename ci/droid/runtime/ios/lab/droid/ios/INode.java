@@ -729,6 +729,9 @@ final class INode extends Node {
         final INode n; boolean userScrolling;
         Scroll(final INode n) {
             super(new CGRect(0, 0, 1, 1)); this.n = n;
+            // the runtime mirrors right-to-left screens itself; left to UIKit, a Hebrew or Arabic phone also moved the
+            // scroll bar, to just off the screen's left edge (Fossify Notes, Read Me in Hebrew, iOS 27), so it never showed
+            setSemanticContentAttribute(org.robovm.apple.uikit.UISemanticContentAttribute.ForceLeftToRight);
             setDelegate(new UIScrollViewDelegateAdapter() {
                 @Override public void willBeginDragging(UIScrollView s) { userScrolling = true; n.be.hideKeyboard(); }
                 @Override public void didEndDecelerating(UIScrollView s) { userScrolling = false; }
