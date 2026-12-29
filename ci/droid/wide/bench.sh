@@ -23,7 +23,7 @@ PY
   kv src "$SRC"; kv url "$URL"
   t0=$(date +%s)
   if ! curl -sSfL --retry 3 --retry-delay 5 --max-time 900 -A "$UA" -o "$T/in/input" "$URL" 2>"$R/download.log"; then
-    kv download failure; echo "::endgroup::"; rm -rf "$T"; continue
+    kv download failure; echo "download failed: $(tail -2 "$R/download.log" | tr '\n' ' ' | cut -c1-300)"; echo "::endgroup::"; rm -rf "$T"; continue
   fi
   kv download success; kv size "$(stat -c %s "$T/in/input")"
   # one APK from whatever came (APK, XAPK, APKM, APKS, AAB)

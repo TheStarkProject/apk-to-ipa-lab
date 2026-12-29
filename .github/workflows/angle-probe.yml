@@ -1,0 +1,46 @@
+name: angle-probe
+# Looks at Godot's prebuilt ANGLE (OpenGL ES on Metal) for iPhone: what the archives hold and whether they link with
+# ci/nomac's tools. Linux only, no Mac.
+on: { workflow_dispatch: {} }
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch
+        run: |
+          set -x
+          mkdir -p /tmp/a && cd /tmp/a
+          curl -sI https://github.com/godotengine/godot-angle-static/releases/latest | grep -i '^location' || true
+          for z in arm64-ios arm64-ios-sim x86_64-ios-sim; do
+            curl -sSfL --retry 3 -o $z.zip "https://github.com/godotengine/godot-angle-static/releases/latest/download/godot-angle-static-$z-release.zip" && mkdir -p $z && unzip -q -o $z.zip -d $z
+          done
+          ls -laR /tmp/a | head -60
+      - name: Look
+        run: |
+          cd /tmp/a
+          for f in $(find . -name '*.a'); do echo "== $f"; ls -la $f
+            llvm-nm --defined-only $f 2>/dev/null | grep -E ' T _(EGL_GetProcAddress|EGL_GetPlatformDisplay|EGL_CreateWindowSurface|glDrawArrays|GL_DrawArrays|eglGetProcAddress|GL_AlphaFunc|glAlphaFunc)$' || true
+            llvm-ar t $f | head -3; llvm-ar t $f | wc -l
+          done
+          A=$(find . -path '*arm64-ios/*' -name 'libANGLE*.a' | head -1); mkdir -p x && (cd x && llvm-ar x ../$A && ls | head -3 && llvm-objdump --macho --private-headers $(ls | head -1) | grep -A4 LC_BUILD_VERSION | head -8)
+          echo "== undefined, all three archives of arm64-ios, not in any of them"
+          for f in arm64-ios/*.a; do llvm-nm --defined-only -j $f; done | sort -u > def.txt
+          for f in arm64-ios/*.a; do llvm-nm -u -j $f; done | sort -u > und.txt
+          comm -23 und.txt def.txt | grep -v '^_OBJC_CLASS_\$_\|^_objc_' | head -150
+          echo "== ObjC classes"; comm -23 und.txt def.txt | grep '^_OBJC_CLASS_' | head -60
+      - name: Link a test with ci/nomac
+        run: |
+          sudo apt-get install -y -qq lld > /dev/null 2>&1 || true
+          bash ci/nomac/setup.sh ~/.nomac > /dev/null && export PATH=~/.nomac/bin:$PATH
+          cat > /tmp/t.c <<'C'
+          #include <stdio.h>
+          void *EGL_GetProcAddress(const char *);
+          int main(void) { void *p = EGL_GetProcAddress("glDrawArrays"); printf("%p\n", p); return 0; }
+          C
+          for t in arm64-ios:arm64-apple-ios14.0 arm64-ios-sim:arm64-apple-ios14.0-simulator; do d=${t%%:*}; tr=${t#*:}
+            SDK=$(xcrun --sdk $( [ "$d" = arm64-ios ] && echo iphoneos || echo iphonesimulator) --show-sdk-path)
+            echo "== $d"; $(xcrun -f clang) --target=$tr -isysroot $SDK /tmp/t.c -o /tmp/t-$d /tmp/a/$d/libANGLE*.a /tmp/a/$d/libGLES*.a -lc++ -lz \
+              -framework Metal -framework IOSurface -framework QuartzCore -framework CoreGraphics -framework Foundation -framework UIKit -framework CoreFoundation 2>&1 | head -60
+            ls -la /tmp/t-$d 2>/dev/null || true
+          done

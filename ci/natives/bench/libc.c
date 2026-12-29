@@ -274,6 +274,11 @@ F(void, __cxa_finalize, void *d) { (void)d; }
 F(int, atexit, void (*f)(void)) { (void)f; return 0; }
 F(int, __cxa_thread_atexit_impl, void (*f)(void *), void *a, void *d) { (void)d; extern int __cxa_thread_atexit_impl(void (*)(void *), void *, void *); static char dso; return __cxa_thread_atexit_impl(f, a, &dso); }
 F(int, pthread_atfork, void (*a)(void), void (*b)(void), void (*c)(void)) { (void)a; (void)b; (void)c; return 0; }
+// bionic's pthread_cleanup_push/pop, as ../lx/shim/lx_posix.c has them for the iPhone (VLC, Dec 29)
+struct bench_cleanup { struct bench_cleanup *prev; void (*fn)(void *); void *arg; };
+static _Thread_local struct bench_cleanup *cleanups_;
+F(void, __pthread_cleanup_push, struct bench_cleanup *c, void (*fn)(void *), void *arg) { c->prev = cleanups_; c->fn = fn; c->arg = arg; cleanups_ = c; }
+F(void, __pthread_cleanup_pop, struct bench_cleanup *c, int run) { cleanups_ = c->prev; if (run && c->fn) c->fn(c->arg); }
 F(int, __register_atfork, void (*a)(void), void (*b)(void), void (*c)(void), void *d) { (void)a; (void)b; (void)c; (void)d; return 0; }
 F(int, fork, void) { errno = ENOSYS; return -1; }   // an iPhone app can't start processes
 F(int, vfork, void) { errno = ENOSYS; return -1; }

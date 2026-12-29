@@ -14,7 +14,10 @@
 # Writes <out>/sim.md (a summary line first; then launched? still running? crash? each step), <out>/sim-<n>s.png
 # screenshots, sim-console.log, sim-applog.log, crash reports, and for steps a recording (sim-steps.mp4/.gif,
 # sim-sheet.png). Exit 0 only if the app is still running at the end and every step and expect passed.
-# Env: SIM_DEVICE="iPhone 16" picks that simulator (name contains it) instead of the last iPhone on the newest iOS.
+# Env: SIM_DEVICE="iPhone 16" picks that simulator (name contains it) instead of the last iPhone on the newest iOS
+# ("iPad Air" picks an iPad). SIM_APP_ARGS are given to the app at launch (e.g. "-AppleLanguages (ar) -AppleLocale ar_SA"
+# starts it in Arabic, as a phone set to Arabic would). SIM_ROTATE=1 loads ci/sim/rotate.m into the app, for the
+# "rotate left|right|portrait" step (turn the screen sideways and back).
 set -u
 # macOS may not have GNU timeout: fall back to perl's alarm (same "timeout SECONDS command..." usage)
 command -v timeout > /dev/null || timeout() { local s="$1"; shift; perl -e 'alarm shift; exec @ARGV or exit 127' "$s" "$@"; }
@@ -38,7 +41,9 @@ rts=sorted([k for k in d if 'iOS' in k], key=lambda k:[int(x) for x in re.findal
 # (56 s vs 67 s). SIM_RUNTIME=newest|oldest overrides.
 order=os.environ.get('SIM_RUNTIME') or ('oldest' if os.uname().machine=='x86_64' else 'newest')
 for rt in (rts if order=='oldest' else list(reversed(rts))):
-    ph=[x for x in d[rt] if x['name'].startswith('iPhone') and want in x['name']]
+    # SIM_DEVICE=iPad... picks an iPad (an iPhone otherwise)
+    kind='iPad' if want.startswith('iPad') else 'iPhone'
+    ph=[x for x in d[rt] if x['name'].startswith(kind) and want in x['name']]
     # not the folding iPhone: with two screens, screenshots and recordings fail (Dec 24). Xcode 27's Macs have iOS versions with no other
     ph=[x for x in ph if want or not re.search('Duo|Fold',x['name'])]
     if ph: print(ph[-1]['udid']); break")
@@ -88,12 +93,23 @@ MEMCAP=${SIM_MEM_MB:-$(( $(sysctl -n hw.memsize) / 3 / 1048576 ))}
     fi
   done ) & MEMW=$!
 trap 'kill $MEMW 2>/dev/null' EXIT
+[ -n "${SIM_APP_ARGS:-}" ] && echo "app launched with: $SIM_APP_ARGS" >> "$OUT/sim.md"
+ROTF=""
+if [ "${SIM_ROTATE:-}" = 1 ]; then   # the rotate step's helper, built once per Mac (ci/sim/rotate.m)
+  RL=/tmp/labrotate.dylib
+  [ -f "$RL" ] || { xcrun -sdk iphonesimulator clang -arch "$(uname -m)" -mios-simulator-version-min=14.0 -dynamiclib -fobjc-arc \
+    -framework UIKit -framework Foundation "$HERE/rotate.m" -o "$RL" 2>> "$OUT/sim.md" && codesign --force --sign - "$RL" > /dev/null 2>&1; }
+  if [ -f "$RL" ]; then ROTF=/tmp/labrotate-$UDID.txt; : > "$ROTF"
+    export SIMCTL_CHILD_LAB_ROTATE_FILE=$ROTF SIMCTL_CHILD_DYLD_INSERT_LIBRARIES="$RL${SIMCTL_CHILD_DYLD_INSERT_LIBRARIES:+:$SIMCTL_CHILD_DYLD_INSERT_LIBRARIES}"
+  else echo "rotate helper didn't build: rotate steps will fail" >> "$OUT/sim.md"; fi
+fi
+ROTN=0
 for try in 1 2 3; do
   export SIMCTL_CHILD_DROID_LAUNCH_MS=$(python3 -c 'import time; print(int(time.time()*1000))')   # launch time, for launch-to-first-frame
   LAUNCHED_MS=$SIMCTL_CHILD_DROID_LAUNCH_MS
   if [ "$try" = 1 ]; then args=(--terminate-running-process --stdout="$OUT/sim-console.log" --stderr="$OUT/sim-console.log")
   else args=(--terminate-running-process); fi   # later tries: plain launch, in case the redirect is what's refused
-  if timeout 150 xcrun simctl launch "${args[@]}" "$UDID" "$BID" >> "$OUT/sim.md" 2>&1; then
+  if timeout 150 xcrun simctl launch "${args[@]}" "$UDID" "$BID" ${SIM_APP_ARGS:-} >> "$OUT/sim.md" 2>&1; then
     echo "launched (try $try)" | tee -a "$OUT/sim.md"; break
   fi
   # a heavy app (Unity) can keep the launch command waiting past the time limit while it is in fact up
@@ -258,12 +274,12 @@ PYREP
     RL=0   # restarts of the app by relaunch or update: each writes its output to sim-console-N.log
     LOGNOW() { [ "$RL" = 0 ] && echo "$OUT/sim-console.log" || echo "$OUT/sim-console-$RL.log"; }
     LAUNCH2() {   # start the app again, its output kept (sim-console-N.log)
-      RL=$((RL+1)); RUN "$1" xcrun simctl launch --stdout="$OUT/sim-console-$RL.log" --stderr="$OUT/sim-console-$RL.log" "$UDID" "$BID"; }
+      RL=$((RL+1)); RUN "$1" xcrun simctl launch --stdout="$OUT/sim-console-$RL.log" --stderr="$OUT/sim-console-$RL.log" "$UDID" "$BID" ${SIM_APP_ARGS:-}; }
     while IFS= read -r line <&3 || [ -n "$line" ]; do
       line="${line%$'\r'}"; cmd="${line%% *}"; arg="${line#"$cmd"}"; arg="${arg# }"
       read -r a b c d <<< "$arg"
       # gone part way, and no later step starts it again: the rest is left out
-      case "$cmd" in tap|swipe|hold|tapon|trytap|type|softtype|key|wait|moving|expect|uiat|ui|sample)
+      case "$cmd" in tap|swipe|hold|tapon|trytap|type|softtype|key|wait|moving|expect|uiat|ui|sample|rotate)
         if [ -z "$GONE" ] && ! ALIVE; then GONE=steps; echo "the app is gone (before: $line)" >> "$OUT/sim.md"
           xcrun simctl io "$UDID" screenshot "$OUT/sim-gone.png" > /dev/null 2>&1; fi
         if [ "$GONE" = steps ] && ! grep -qE '^(relaunch|update)' "$STEPS"; then echo "the steps from \"$line\" on are skipped" >> "$OUT/sim.md"; SF=$((SF+1)); break; fi;; esac
@@ -335,6 +351,11 @@ PYREP
         type) RUN "type \"$arg\"" axe type "$arg" --udid "$UDID";;
         key) RUN "key $arg" axe key "$(KEY "$a")" --udid "$UDID";;
         wait) sleep "$a";;
+        rotate)   # "rotate left|right|portrait": the app's screen turns (SIM_ROTATE=1); its own log says if it refused
+          if [ -z "$ROTF" ]; then echo "rotate $a: FAILED (no rotate helper; set SIM_ROTATE=1)" >> "$OUT/sim.md"; SF=$((SF+1))
+          else ROTN=$((ROTN+1)); echo "$ROTN $a" > "$ROTF"; sleep 3
+            r=$(grep -a "lab-rotate: refused" "$OUT/sim-console.log" 2>/dev/null | tail -1 | sed 's/.*lab-rotate: //')
+            echo "rotate $a${r:+ (the app: $r)}" >> "$OUT/sim.md"; SN=$((SN+1)); fi;;
         landscape)   LANDSCAPE=1   # the game turns sideways after the screen was measured (SuperTuxKart, Dec 15): X and Y are then
           # landscape percentages of the wide screen
           # when the screen was already measured wide (AXe 2 reads a landscape app's tree in landscape points, Capybara
