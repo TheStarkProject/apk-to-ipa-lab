@@ -84,6 +84,12 @@ mv $B/core-compat.jar $B/core.jar
 # 6. App files: the APK's assets/ at the top of the app (where libGDX's Gdx.files.internal looks on iOS)
 cp -R "$G/assets" $B/assets 2>/dev/null || mkdir -p $B/assets
 cp $B/jdkrefs.txt $B/assets/lab-jdkrefs.txt
+# licences of what goes into the app besides the game: the lab's launcher glue (MIT), libGDX's iOS backend and natives
+# and MobiVM's libraries (Apache 2.0, with their NOTICE files), the ThreeTen backport when used
+GDXEXT=""; for ext in box2d freetype bullet; do case " $libs " in *" libgdx-$ext.so "*) GDXEXT="$GDXEXT,$ext";; esac; done
+NOTES=(lab="$HERE/../../LICENSE" libgdx="${GDXEXT#,}" mobivm="$RVM")
+unzip -Z1 $B/core-compat.jar 2>/dev/null | grep -q '^org/threeten/bp/' && NOTES+=(threetenbp)
+python3 -I "$HERE/../notices/notices.py" $B/assets/licenses "${NOTES[@]}" | tee -a "$MD" || true
 ORIENT=""
 $PORT && ORIENT="$ORIENT<string>UIInterfaceOrientationPortrait</string>"
 $LAND && ORIENT="$ORIENT<string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string>"

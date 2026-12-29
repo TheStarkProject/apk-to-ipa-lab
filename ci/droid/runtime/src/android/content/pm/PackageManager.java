@@ -159,6 +159,12 @@ public class PackageManager {
         p.versionCode = Res.parseInt(String.valueOf(Droid.res.manifest.get("versionCode") == null ? "1" : Droid.res.manifest.get("versionCode")));
         p.applicationInfo = lab$appInfo(); p.firstInstallTime = p.lastUpdateTime = System.currentTimeMillis();
         p.signatures = new Signature[] { Signature.lab$app() }; p.signingInfo = new SigningInfo(p.signatures);
+        if ((flags & GET_PERMISSIONS) != 0) {   // the manifest's uses-permission list (Conversations checks it holds READ_CONTACTS)
+            Object l = Droid.res.manifest.get("permissions");
+            List<String> ps = new ArrayList<String>(); if (l instanceof List) for (Object o : (List<?>) l) if (o != null) ps.add(String.valueOf(o));
+            p.requestedPermissions = ps.toArray(new String[0]); p.requestedPermissionsFlags = new int[ps.size()];
+            for (int i = 0; i < ps.size(); i++) p.requestedPermissionsFlags[i] = 1 | (lab.droid.Permissions.granted(ps.get(i)) ? 2 : 0);   // REQUESTED, GRANTED
+        }
         return p;
     }
     public PackageInfo getPackageInfo(String packageName, PackageInfoFlags flags) throws NameNotFoundException { return getPackageInfo(packageName, (int) flags.v); }

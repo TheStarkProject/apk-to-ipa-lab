@@ -9,6 +9,8 @@ Usage:
                     fails if nothing matches, so a changed shell layout is caught
 --rmtree DEST       delete a path in the .app before --put
 --set KEY=JSON      set an Info.plist key (value parsed as JSON when possible, else a string)
+--notices PART      licence notices put in the app's licenses/ folder (ci/notices/notices.py parts, e.g. godot=4);
+                    without it the engine is told from the shell's name (godot-, love-, gamemaker-, renpy-, rn-)
 
 Shells are .app folders zipped by the fast-shell jobs and stored as assets of the engine-shells release.
 """
@@ -39,6 +41,27 @@ def inside(app, rel):
     return p
 
 
+def engine_parts(shell):
+    """the notices for an engine shell, told from its name (the fast routes' keys)"""
+    s = shell.lower()
+    if s.startswith("godot-"): return ["godot=" + s[6:7]]
+    if s.startswith("love-"): return ["love"]
+    if s.startswith("gamemaker-"): return ["gamemaker=" + s.split("-")[1]]
+    if s.startswith("renpy-"): return ["renpy"]
+    if s.startswith("rn-"): return ["rn"]
+    return []
+
+
+def notices(app, parts):
+    """licence texts and THIRD-PARTY-NOTICES.txt in the app's licenses/ folder (ci/notices/notices.py)"""
+    if not parts:
+        return
+    import subprocess
+    root = Path(__file__).resolve().parents[2]
+    subprocess.run([sys.executable, "-I", str(root / "ci/notices/notices.py"), str(app / "licenses"),
+                    "lab=" + str(root / "LICENSE"), *parts], check=False)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--shell", required=True, type=Path)
@@ -54,6 +77,7 @@ def main():
     ap.add_argument("--set", action="append", default=[])
     ap.add_argument("--dylib", action="append", default=[], type=Path,
                     help="put a library in Frameworks/ and have the app load it at start (a weak load command; macho.py)")
+    ap.add_argument("--notices", action="append", default=[])
     a = ap.parse_args()
 
     with tempfile.TemporaryDirectory() as t:
@@ -91,6 +115,8 @@ def main():
                 d.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(src, d)
             print(f"- put {src} -> {dest}")
+
+        notices(app, a.notices or engine_parts(a.shell.name))
 
         ip = app / "Info.plist"
         info = plistlib.loads(ip.read_bytes())
