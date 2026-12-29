@@ -110,7 +110,35 @@ public class MainActivity extends FragmentActivity {
         check("speech intent", 7600, new Runnable() { public void run() { speechIntent(); } });
         check("brightness", 8800, new Runnable() { public void run() { brightness(); } });
         check("print", 9000, new Runnable() { public void run() { print(); } });
+        check("bonjour find", 9600, new Runnable() { public void run() { bonjour(); } });
         check("foreground service", 9400, new Runnable() { public void run() { startForegroundService(new android.content.Intent(MainActivity.this, Fg.class)); } });
+    }
+
+    // ---- local network services (NsdManager): find printers, announce one of our own ----
+    void bonjour() {
+        final android.net.nsd.NsdManager nsd = (android.net.nsd.NsdManager) getSystemService(NSD_SERVICE);
+        nsd.discoverServices("_ipp._tcp", android.net.nsd.NsdManager.PROTOCOL_DNS_SD, new android.net.nsd.NsdManager.DiscoveryListener() {
+            public void onStartDiscoveryFailed(String t, int c) { report("bonjour find", false, "search failed " + c); }
+            public void onStopDiscoveryFailed(String t, int c) {}
+            public void onDiscoveryStarted(String t) { info("bonjour search", t); }
+            public void onDiscoveryStopped(String t) {}
+            public void onServiceLost(android.net.nsd.NsdServiceInfo i) {}
+            public void onServiceFound(final android.net.nsd.NsdServiceInfo i) {
+                final android.net.nsd.NsdManager.DiscoveryListener me = this;
+                nsd.resolveService(i, new android.net.nsd.NsdManager.ResolveListener() {
+                    public void onResolveFailed(android.net.nsd.NsdServiceInfo x, int c) { report("bonjour find", false, "found " + x.getServiceName() + ", resolve failed " + c); }
+                    public void onServiceResolved(android.net.nsd.NsdServiceInfo x) { report("bonjour find", x.getPort() > 0 && x.getHost() != null, x.getServiceName() + " at " + x.getHost() + ":" + x.getPort()); nsd.stopServiceDiscovery(me); }
+                });
+            }
+        });
+        android.net.nsd.NsdServiceInfo mine = new android.net.nsd.NsdServiceInfo();
+        mine.setServiceName("Feat Check"); mine.setServiceType("_featcheck._tcp"); mine.setPort(41234); mine.setAttribute("v", "1");
+        nsd.registerService(mine, android.net.nsd.NsdManager.PROTOCOL_DNS_SD, new android.net.nsd.NsdManager.RegistrationListener() {
+            public void onRegistrationFailed(android.net.nsd.NsdServiceInfo i, int c) { report("bonjour announce", false, "failed " + c); }
+            public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo i, int c) {}
+            public void onServiceRegistered(android.net.nsd.NsdServiceInfo i) { report("bonjour announce", true, "as " + i.getServiceName()); }
+            public void onServiceUnregistered(android.net.nsd.NsdServiceInfo i) {}
+        });
     }
 
     // ---- game controllers: buttons as keys, sticks as joystick motion ----

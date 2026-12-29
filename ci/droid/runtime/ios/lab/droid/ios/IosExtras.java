@@ -33,7 +33,7 @@ public final class IosExtras implements Extras {
         IosExtras x = new IosExtras((IosBackend) Droid.be);
         Extras.Holder.extras = x;
         GlHolder.set(x.gl);
-        IosHaptics.install(); IosGamepads.install();
+        IosHaptics.install(); IosGamepads.install(); IosNsd.install();
         IosFeatures.install(x);
     }
 

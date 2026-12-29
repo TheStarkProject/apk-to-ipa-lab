@@ -16,6 +16,7 @@ import lab.droid.Haptics;
 final class HeadlessFeatures extends Features.Platform {
     static void install() {
         Features.platform = new HeadlessFeatures();
+        lab.droid.Nsd.platform = new BenchNsd();
         Haptics.platform = new Haptics.Platform() {
             public void tap(int kind, float scale) { Droid.log("headless: feature haptic tap " + kind); }
             public void play(long[] t, float[] s, int repeat) { Droid.log("headless: feature vibration " + Arrays.toString(t) + (repeat >= 0 ? " repeating" : "")); }
@@ -87,6 +88,17 @@ final class HeadlessFeatures extends Features.Platform {
         Droid.be.post(new Runnable() { public void run() { done.done(new String[] { "hello from the bench" }); } }, 600);
     }
     @Override public void brightness(float level) { log("brightness " + (level < 0 ? "back to the person's" : String.valueOf(level))); }
+    /** a bench network with one service of each type the app looks for: "Bench <type>" at 127.0.0.1:8631 */
+    static final class BenchNsd implements lab.droid.Nsd.Platform {
+        public Object browse(String type, lab.droid.Nsd.Found f) { log("bonjour search " + type); f.found("Bench " + type.split("\\.")[0].substring(1), type); return type; }
+        public void stopBrowse(Object h) { log("bonjour search stopped"); }
+        public void resolve(String name, String type, lab.droid.Nsd.Resolved r) {
+            try { java.util.Map<String, byte[]> t = new java.util.HashMap<String, byte[]>(); t.put("note", "bench".getBytes()); r.resolved("bench.local.", new java.net.InetAddress[] { java.net.InetAddress.getByName("127.0.0.1") }, 8631, t); }
+            catch (Exception e) { r.failed(0); }
+        }
+        public Object publish(String name, String type, int port, java.util.Map<String, byte[]> txt, lab.droid.Nsd.Published p) { log("bonjour announce " + name + " " + type + " port " + port); p.published(name); return name; }
+        public void unpublish(Object h) { log("bonjour announce stopped"); }
+    }
     @Override public void print(String job, File f, final Features.Done<Boolean> done) {
         boolean pdf = false;
         try { java.io.FileInputStream in = new java.io.FileInputStream(f); byte[] h = new byte[5]; pdf = in.read(h) == 5 && new String(h, "US-ASCII").equals("%PDF-"); in.close(); } catch (Exception e) {}

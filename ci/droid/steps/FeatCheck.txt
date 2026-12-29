@@ -51,3 +51,5 @@ expect text:PASS spam filter clean
 expect text:PASS gamepad connect
 expect text:PASS gamepad button
 expect text:PASS gamepad stick
+expect text:PASS bonjour find
+expect text:PASS bonjour announce

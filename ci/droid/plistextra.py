@@ -8,6 +8,7 @@
 - its Documents folder in the Files app (where ACTION_CREATE_DOCUMENT saves land)
 - background modes in one list: push (remote-notification) for Firebase Cloud Messaging, audio for media players,
   fetch + the BGTaskScheduler wake (lab.droid.refresh) for apps with alarms, jobs or WorkManager
+- the Bonjour service types its code uses (NSBonjourServices) and the local network sentence
 - the languages it is translated into (CFBundleLocalizations)
 """
 import json, re, sys
@@ -38,6 +39,17 @@ def main():
     key("NSMotionUsageDescription", f"{label} reads air pressure and your step count for the features that need them, as it does on Android.")
     key("NSFaceIDUsageDescription", f"{label} uses Face ID to unlock, as it uses your fingerprint or face on Android.")
     key("NSSpeechRecognitionUsageDescription", f"{label} turns what you say into text for the features that need it.")
+    # Bonjour (NsdManager, lab.droid.Nsd): iPhone browses and announces only the service types named here, so they come
+    # from the app's own code ("_ipp._tcp" and the like in its dex files)
+    key("NSLocalNetworkUsageDescription", f"{label} looks for and talks to devices on your local network, as it does on Android.")
+    types = set()
+    if len(sys.argv) > 2:
+        import glob, os
+        for dx in glob.glob(os.path.join(os.path.dirname(sys.argv[2]), "*.dex")):
+            with open(dx, "rb") as f:
+                types |= {m.decode() for m in re.findall(rb"(?<![A-Za-z0-9_.-])(_[a-z0-9][a-z0-9-]{0,14}\._(?:tcp|udp))(?![A-Za-z0-9])", f.read())}
+    if types:
+        out.append("<key>NSBonjourServices</key><array>" + "".join(f"<string>{escape(t)}</string>" for t in sorted(types)[:64]) + "</array>")
     if perms & {"android.permission.BLUETOOTH", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_ADVERTISE"}:
         key("NSBluetoothAlwaysUsageDescription", f"{label} connects to Bluetooth devices, as it does on Android.")
     if perms & {"android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR"}:
