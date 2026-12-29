@@ -200,7 +200,7 @@ final class IosAv implements Av {
     /** a still from a video through AVAssetImageGenerator, upright as the video's track says */
     public byte[] videoFrame(String path, long timeUs, int maxW, int maxH) {
         try {
-            NSURL u = path.startsWith("http:") || path.startsWith("https:") ? new NSURL(path) : new NSURL(new File(path));
+            NSURL u = path.startsWith("http:") || path.startsWith("https:") ? new NSURL(path) : new NSURL(new File(lab.droid.Moved.at(path)));
             AVAssetImageGenerator g = new AVAssetImageGenerator(new AVURLAsset(u, null));
             g.setAppliesPreferredTrackTransform(true);
             if (maxW > 0 && maxH > 0) g.setMaximumSize(new CGSize(maxW, maxH));

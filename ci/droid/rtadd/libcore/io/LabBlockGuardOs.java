@@ -17,6 +17,7 @@ public final class LabBlockGuardOs {
     private LabBlockGuardOs() {}
     static String at(String p) {
         if (p == null) return p;
+        p = moved(p);
         if (p.startsWith("/proc/") || p.startsWith("/sys/devices/system/cpu/")) return proc(p);
         if (!p.startsWith("/system/")) return p;
         String d = System.getProperty("lab.fonts"); if (d == null) return p;
@@ -52,6 +53,26 @@ public final class LabBlockGuardOs {
     private static void put(String d, String p, String text) throws Exception {
         File f = new File(d + p); f.getParentFile().mkdirs(); FileOutputStream o = new FileOutputStream(f); try { o.write(text.getBytes("US-ASCII")); } finally { o.close(); }
     }
+    /**
+     * After an app update iPhone gives the app's folders new names; a path the app saved before (in its settings or
+     * database) to the old place goes to the new one (lab.droid.Moved writes the property at start).
+     */
+    static String moved(String p) {
+        if (p.isEmpty() || p.charAt(0) != '/') return p;
+        String m = System.getProperty("lab.moved"); if (m == null) return p;
+        int i = 0;
+        while (i < m.length()) {
+            int t = m.indexOf('\t', i), e = m.indexOf('\n', i); if (t < 0 || e < 0) break;
+            String old = m.substring(i, t);
+            if (p.startsWith(old) && (p.length() == old.length() || p.charAt(old.length()) == '/')) return m.substring(t + 1, e) + p.substring(old.length());
+            i = e + 1;
+        }
+        return p;
+    }
+    public static void remove(BlockGuardOs self, String path) throws ErrnoException { self.os.remove(at(path)); }
+    public static void rename(BlockGuardOs self, String from, String to) throws ErrnoException { self.os.rename(at(from), at(to)); }
+    public static void mkdir(BlockGuardOs self, String path, int mode) throws ErrnoException { self.os.mkdir(at(path), mode); }
+    public static void chmod(BlockGuardOs self, String path, int mode) throws ErrnoException { self.os.chmod(at(path), mode); }
     /** in place of BlockGuardOs's own, which only adds StrictMode's disk checks */
     public static FileDescriptor open$over(BlockGuardOs self, String path, int flags, int mode) throws ErrnoException { return self.os.open(at(path), flags, mode); }
     public static boolean access(BlockGuardOs self, String path, int mode) throws ErrnoException { return self.os.access(at(path), mode); }

@@ -20,7 +20,7 @@ import org.robovm.rt.bro.ptr.MachineSizedSIntPtr;
 final class IosAudio implements Audio {
     public int fileDuration(String path) {
         try {
-            AVURLAsset a = new AVURLAsset(path.startsWith("file:") ? new NSURL(path) : new NSURL(new File(path)), null);
+            AVURLAsset a = new AVURLAsset(path.startsWith("file:") ? new NSURL(lab.droid.Moved.url(path)) : new NSURL(new File(lab.droid.Moved.at(path))), null);
             return IPlayer.ms(a.getDuration());
         } catch (Throwable t) { return -1; }
     }
@@ -333,7 +333,7 @@ final class IosAudio implements Audio {
         Runnable end; boolean loop, playing, released; float speed = 1f;
         IPlayer(String src) {
             session();
-            NSURL u = src.startsWith("http:") || src.startsWith("https:") || src.startsWith("file:") ? new NSURL(src) : new NSURL(new File(src));
+            NSURL u = src.startsWith("http:") || src.startsWith("https:") || src.startsWith("file:") ? new NSURL(lab.droid.Moved.url(src)) : new NSURL(new File(lab.droid.Moved.at(src)));
             item = new AVPlayerItem(u);
             p = new AVPlayer(item);
             obs = NSNotificationCenter.getDefaultCenter().addObserver(AVPlayerItem.DidPlayToEndTimeNotification(), item, NSOperationQueue.getMainQueue(), new VoidBlock1<NSNotification>() {
