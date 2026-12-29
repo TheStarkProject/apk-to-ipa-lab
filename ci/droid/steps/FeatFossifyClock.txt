@@ -1,19 +1,18 @@
 # Fossify Clock (F-Droid org.fossify.clock): an alarm switched on becomes an iPhone alarm (setAlarmClock -> AlarmKit),
-# a running timer is a foreground service whose notification becomes a Live Activity.
+# a running timer is a foreground service whose notification becomes a Live Activity. Pages by tab and by swipe.
 wait 3000
 shot 01-launch
 tap text:Alarm
 wait 1500
+shot 02-alarm-tab
+swipe 90% 40% 10% 40% 300
+wait 1500
+shot 03-alarm-swiped
+dump 03-alarm-swiped
+trytap text:OK
+wait 800
 tap id:alarm_switch
 wait 1500
-shot 02-warning
-tap text:OK
-wait 1500
-shot 02-alarm-on
-dump 02-alarm-on
-tap text:Timer
-wait 1500
-tap id:timer_play_pause
-wait 3000
-shot 03-timer
-dump 03-timer
+trytap text:OK
+wait 1000
+shot 04-alarm-on
