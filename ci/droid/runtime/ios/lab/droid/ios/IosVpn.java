@@ -36,6 +36,7 @@ public final class IosVpn {
         @Bridge(symbol = "lab_tunnel_stopped", optional = true) static native void stopped();
         @Bridge(symbol = "lab_vpn_close", optional = true) static native void close(int fd);
         @Bridge(symbol = "lab_vpn_test_flow", optional = true) static native void testFlow();
+        @Bridge(symbol = "lab_vpn_dns", optional = true) static native int dns(BytePtr out, int size);
     }
 
     /** the library, beside the extension's program or in the app's Frameworks */
@@ -74,6 +75,11 @@ public final class IosVpn {
         public int establish(String json) { return -1; }
         public void stopped() {}
         public void close(int fd) { Lib.close(fd); }
+        public String dns() { return IosVpn.dns(); }
+    }
+    static String dns() {
+        try { BytePtr b = org.robovm.rt.bro.Struct.allocate(BytePtr.class, 1024); Lib.dns(b, 1024); return b.toStringZ(UTF8); }
+        catch (Throwable t) { Droid.log("droid-vpn: the phone's DNS servers not read: " + t); return null; }
     }
     static String label() {
         try { NSObject n = NSBundle.getMainBundle().getInfoDictionary().get(new NSString("CFBundleDisplayName")); if (n != null) return n.toString(); } catch (Throwable t) { }
@@ -90,6 +96,7 @@ public final class IosVpn {
         public int establish(String json) { return Lib.establish(json); }
         public void stopped() { Lib.stopped(); }
         public void close(int fd) { Lib.close(fd); }
+        public String dns() { return IosVpn.dns(); }
     }
     /** the Simulator: the service in the app, its packets to the test flow */
     static final class Here extends Tunnel {

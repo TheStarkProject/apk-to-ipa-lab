@@ -25,6 +25,34 @@ func vlog(_ s: String) { NSLog("droid-vpn: %@", s) }
 #endif
 }
 
+/// the phone's own DNS servers (Android's LinkProperties.getDnsServers: DNS-blocking VPNs forward to them), from
+/// libresolv's res_9_getservers (Swift has no module for resolv.h, so it is looked up by name), comma-separated in out
+@_cdecl("lab_vpn_dns") public func labVpnDns(_ out: UnsafeMutablePointer<CChar>, _ size: Int32) -> Int32 {
+    typealias Init = @convention(c) (UnsafeMutableRawPointer) -> Int32
+    typealias Get = @convention(c) (UnsafeMutableRawPointer, UnsafeMutableRawPointer, Int32) -> Int32
+    typealias Done = @convention(c) (UnsafeMutableRawPointer) -> Void
+    var list: [String] = []
+    if let h = dlopen("/usr/lib/libresolv.9.dylib", RTLD_NOW), let ni = dlsym(h, "res_9_ninit"), let gs = dlsym(h, "res_9_getservers"), let nd = dlsym(h, "res_9_ndestroy") {
+        let state = UnsafeMutableRawPointer.allocate(byteCount: 8192, alignment: 16)   // (struct __res_state is about 550 bytes)
+        state.initializeMemory(as: UInt8.self, repeating: 0, count: 8192)
+        let addrs = UnsafeMutableRawPointer.allocate(byteCount: 128 * 16, alignment: 16)   // union res_9_sockaddr_union: 128 bytes each
+        defer { state.deallocate(); addrs.deallocate() }
+        if unsafeBitCast(ni, to: Init.self)(state) == 0 {
+            let n = Int(unsafeBitCast(gs, to: Get.self)(state, addrs, 16))
+            for i in 0..<max(0, n) {
+                let sa = addrs.advanced(by: i * 128).assumingMemoryBound(to: sockaddr.self)
+                var host = [CChar](repeating: 0, count: 256)
+                if getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 { list.append(String(cString: host)) }
+            }
+            unsafeBitCast(nd, to: Done.self)(state)
+        }
+    }
+    let b = Array(list.joined(separator: ",").utf8.prefix(Int(size) - 1))
+    for (i, c) in b.enumerated() { out[i] = CChar(bitPattern: c) }
+    out[b.count] = 0
+    return Int32(list.count)
+}
+
 let paidHint = "An iPhone VPN only switches on when the app is signed with a paid Apple developer account that has the Network Extensions capability. Free Apple IDs (SideStore, AltStore) can't give it."
 func describe(_ e: Error) -> String {
     let n = e as NSError

@@ -36,6 +36,8 @@ public final class Vpn {
         void stopped();
         /** close a descriptor establish gave */
         void close(int fd);
+        /** the phone's own DNS servers, comma-separated */
+        String dns();
     }
     public interface Done { void ok(boolean allowed, String why); }
 
@@ -43,6 +45,14 @@ public final class Vpn {
     /** this process is the VPN extension, which runs the service */
     public static volatile boolean inTunnel;
 
+    /** the phone's DNS servers (LinkProperties.getDnsServers): DNS-blocking VPN apps forward their queries to them */
+    public static List<java.net.InetAddress> systemDns() {
+        List<java.net.InetAddress> out = new ArrayList<java.net.InetAddress>();
+        Host h = host;
+        String s = h == null ? null : h.dns();
+        if (s != null) for (String a : s.split(",")) { a = a.trim(); int pct = a.indexOf('%'); if (pct > 0) a = a.substring(0, pct); if (!a.isEmpty()) try { out.add(java.net.InetAddress.getByName(a)); } catch (Exception e) { } }
+        return out;
+    }
     public static boolean prepared() { Host h = host; return h != null && h.prepared(); }
 
     /** the settings an app's VpnService.Builder collects */
