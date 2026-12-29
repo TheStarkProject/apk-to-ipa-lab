@@ -33,9 +33,10 @@ VK=""; if [ -z "${LX_ASSEMBLE_ONLY:-}" ] && sh "$HERE/wants-vulkan.sh" "$@"; the
   fi
   [ -d "$MVK/MoltenVK" ] && VK=1
 fi
-# OpenGL ES through Metal (ANGLE, BSD-3-Clause, Godot's static build: angle/fetch.sh) when the app's libraries use OpenGL ES:
-# Apple's own OpenGL ES is deprecated, and in the Simulator it draws on the processor (3-24 fps). lx_egl.c asks ANGLE for
-# every EGL and GL function (angle/on.c); Info.plist LabGL=Apple or LAB_GL=apple goes back to Apple's at run time.
+# OpenGL ES through Metal (ANGLE, BSD-3-Clause, Godot's static build linked into Frameworks/libLabGL.dylib: angle/fetch.sh)
+# when the app's libraries use OpenGL ES: Apple's own OpenGL ES is deprecated, and in the Simulator it draws on the
+# processor (3-24 fps). build.sh puts the library in the app; lx_egl.c opens it (Info.plist LabGL=Apple, or LAB_GL=apple,
+# keeps Apple's at run time). OUT/<arch>/libLabGL.dylib + OUT/angle-on.
 GL=""; if [ -z "${LX_ASSEMBLE_ONLY:-}" ] && sh "$HERE/angle/wants.sh" "$@"; then
   ANG="${LX_ANGLE_DIR:-$HOME/.cache/lx-angle}"
   if bash "$HERE/angle/fetch.sh" "$ANG"; then GL=1; else echo "lx: ANGLE could not be fetched; OpenGL ES stays on Apple's"; fi
@@ -60,9 +61,8 @@ for arch in arm64 arm64-simulator; do
       echo "char lx_no_moltenvk;" > "$D/stub/nomvk.c"; clang "${T[@]}" -c "$D/stub/nomvk.c" -o "$D/stub/nomvk.o"; libtool -static -o "$D/libMoltenVK.a" "$D/stub/nomvk.o" 2>/dev/null   # same link line for both targets
     fi
   else (cd "$D/o" && clang "${T[@]}" -O2 -w -c "$HERE/vk/off.c" -o vk.o); fi
-  if [ -n "$GL" ]; then cp "$ANG/$arch/libLabANGLE.a" "$D/libLabANGLE.a"; (cd "$D/o" && clang "${T[@]}" -O2 -w -c "$HERE/angle/on.c" -o gl.o)
-    echo "lx: $arch: OpenGL ES through Metal (ANGLE $(sed 's/%2F/\//' "$ANG/$arch/tag"))" >> "$OUT/translate.txt"
-  else (cd "$D/o" && clang "${T[@]}" -O2 -w -c "$HERE/angle/off.c" -o gl.o); rm -f "$D/libLabANGLE.a"; fi
+  if [ -n "$GL" ]; then cp "$ANG/$arch/libLabGL.dylib" "$D/libLabGL.dylib"; echo "lx: $arch: OpenGL ES through Metal (ANGLE $(cat "$ANG/$arch/tag"))" >> "$OUT/translate.txt"
+  else rm -f "$D/libLabGL.dylib"; fi
   libtool -static -o "$D/liblxapp.a" "$D"/o/*.o 2>/dev/null
   for n in $NAMES; do
     echo "char lx_linked_$(echo "$n" | tr -c 'A-Za-z0-9_' '_');" > "$D/stub/$n.c"
@@ -74,12 +74,11 @@ if [ -n "${LX_ASSEMBLE_ONLY:-}" ]; then rm -rf "$OUT/tr"; echo "lx: assembled$NA
 [ "$PRE" = 1 ] && echo "lx: translation and assembly done on Linux; compiled the shim here"
 ln -sfn arm64 "$OUT/current"
 { echo "<lib>$OUT/current/liblxapp.a</lib>"; for n in $NAMES; do echo "<lib>$OUT/current/lib$n.a</lib>"; done
-  [ -f "$OUT/arm64/libMoltenVK.a" ] && echo "<lib>$OUT/current/libMoltenVK.a</lib>"
-  [ -f "$OUT/arm64/libLabANGLE.a" ] && echo "<lib>$OUT/current/libLabANGLE.a</lib>"; } > "$OUT/libs.xml"
+  [ -f "$OUT/arm64/libMoltenVK.a" ] && echo "<lib>$OUT/current/libMoltenVK.a</lib>"; } > "$OUT/libs.xml"
 rm -f "$OUT/frameworks.xml" "$OUT/vulkan-on" "$OUT/angle-on" "$OUT/ANGLE-LICENSE.txt"
-if [ -f "$OUT/arm64/libMoltenVK.a" ] || [ -f "$OUT/arm64/libLabANGLE.a" ]; then echo "<framework>Metal</framework><framework>IOSurface</framework><framework>QuartzCore</framework>" > "$OUT/frameworks.xml"; fi
+if [ -f "$OUT/arm64/libMoltenVK.a" ]; then echo "<framework>Metal</framework><framework>IOSurface</framework>" > "$OUT/frameworks.xml"; fi
 if [ -f "$OUT/arm64/libMoltenVK.a" ]; then touch "$OUT/vulkan-on"; echo "lx: Vulkan on MoltenVK linked in"
   L=$(find "$MVK" -maxdepth 3 -iname 'LICENSE*' | head -1); [ -n "$L" ] && cp "$L" "$OUT/MoltenVK-LICENSE.txt"   # Apache-2.0: shipped with the app
 fi
-if [ -f "$OUT/arm64/libLabANGLE.a" ]; then touch "$OUT/angle-on"; cp "$ANG/LICENSE-ANGLE.txt" "$OUT/ANGLE-LICENSE.txt"; echo "lx: OpenGL ES through Metal (ANGLE) linked in"; fi   # BSD-3-Clause: shipped with the app
+if [ -f "$OUT/arm64/libLabGL.dylib" ]; then touch "$OUT/angle-on"; cp "$ANG/LICENSE-ANGLE.txt" "$OUT/ANGLE-LICENSE.txt"; echo "lx: OpenGL ES through Metal (ANGLE) linked in"; fi   # BSD-3-Clause: shipped with the app
 echo "lx: translated$NAMES for MobiVM ($(grep -c . "$OUT/libs.xml") archives per target)"

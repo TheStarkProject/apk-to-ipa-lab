@@ -473,8 +473,13 @@ typelimit() {   # big methods are typed with Soot's older type assigner when it 
 ios() {
   robovm; abclimit; typelimit
   B="$W/ios"; rm -rf "$B"; mkdir -p "$B/classes" "$B/res"
+  # IosGlM: the Java side's GL calls to ANGLE (Frameworks/libLabGL.dylib, OpenGL ES through Metal): IosGl and IosGlBase
+  # again, bound to that library instead of Apple's OpenGLES (lab.droid.ios.IosAngle picks one when the app starts)
+  GLM="$W/glm/lab/droid/ios"; rm -rf "$W/glm"; mkdir -p "$GLM"; IG="$HERE/runtime/ios/lab/droid/ios"
+  sed 's/\bIosGlBase\b/IosGlBaseM/g; s/@Library("OpenGLES")/@Library("LabGL")/' "$IG/IosGlBase.java" > "$GLM/IosGlBaseM.java"
+  sed 's/\bIosGlBase\b/IosGlBaseM/g; s/\bIosGl\b/IosGlM/g; s/@Library("OpenGLES")/@Library("LabGL")/' "$IG/IosGl.java" > "$GLM/IosGlM.java"
   jc -source 8 -target 8 -bootclasspath "$RL/robovm-rt.jar" -cp "$RL/robovm-objc.jar:$RL/robovm-cocoatouch.jar" -d "$B/classes" \
-     $(find "$HERE/runtime/src" "$HERE/runtime/ios" -name '*.java') $(ads_src)
+     $(find "$HERE/runtime/src" "$HERE/runtime/ios" "$W/glm" -name '*.java') $(ads_src)
   [ -f "$B/classes/lab/droid/ios/Main.class" ] || { say "runtime didn't compile"; exit 1; }
   ads_strip "$B/classes"
   fills "$B/classes"
@@ -642,6 +647,15 @@ P
       if [ "$SIMARCH" = arm64-simulator ]; then SIMLX=1; else say "native libraries: in the iPhone build only (this Mac's Simulator is Intel)"; fi
     else say "32-bit native libraries: recompiling failed, the app is built without them"; fi
   fi
+  # an app whose own Java code draws with OpenGL ES (GLSurfaceView, EGL14) and has no native code: ANGLE all the same
+  if [ ! -f "$W/lx/angle-on" ] && [ "${LX_ANGLE:-}" != 0 ] && unzip -p "$W/app.jar" 2>/dev/null | grep -aqE 'android/opengl/(GLSurfaceView|EGL14|GLES[0-9]+)|javax/microedition/khronos/egl'; then
+    ANG="${LX_ANGLE_DIR:-$HOME/.cache/lx-angle}"
+    bash "$ROOT/ci/natives/lx/angle/fetch.sh" "$ANG" 2>&1 | tail -1 | tee -a "$MD" || true
+    if [ -f "$ANG/arm64/libLabGL.dylib" ] && [ -f "$ANG/arm64-simulator/libLabGL.dylib" ]; then
+      for a in arm64 arm64-simulator; do mkdir -p "$W/lx/$a"; cp "$ANG/$a/libLabGL.dylib" "$W/lx/$a/"; done
+      touch "$W/lx/angle-on"; cp "$ANG/LICENSE-ANGLE.txt" "$W/lx/ANGLE-LICENSE.txt"; lxfw; say "the app's Java side draws with OpenGL ES: through Metal (ANGLE)"
+    fi
+  fi
   if ads_on; then
     if bash "$ROOT/ci/ads/ios.sh" "$W/gma" > "$OUT/ads-ios.log" 2>&1 && [ -f "$W/gma/libs.xml" ]; then
       tail -1 "$OUT/ads-ios.log" | tee -a "$MD"; echo "kit=1" >> "$B/res/droid/lab-ads.properties"
@@ -794,6 +808,7 @@ X
   { [ $rc = 0 ] || grep -q "linker command failed" "$OUT/robovm-sim.log"; } && ! grep -q "^Usage: robovm" "$OUT/robovm-sim.log" && python3 -I "$HERE/keepclasses.py" after "$RVMCACHE" "$SIMARCH" classes "$AJAR"
   fi
   [ -d "$OUT/sim-app/$NAME.app" ] && dotfiles "$OUT/sim-app/$NAME.app"
+  [ -d "$OUT/sim-app/$NAME.app" ] && labgl "$OUT/sim-app/$NAME.app" "$SIMARCH"
   [ -n "$APPEX_KINDS" ] && [ -d "$OUT/sim-app/$NAME.app" ] && python3 -I "$HERE/appex.py" inject "$W/bundle/res.json" "$OUT/sim-app/$NAME.app" "$BID" "$W/appex.entitlements" 2>&1 | tee -a "$MD" \
     && [ -f "$W/appex.entitlements" ] && "$HERE/appex-sign.sh" "$OUT/sim-app/$NAME.app" "$W/appex.entitlements" > /dev/null 2>&1
   grep -E "ERROR|error:" "$OUT/robovm-sim.log" | head -20 | tee -a "$MD"
@@ -835,7 +850,7 @@ X
   grep -q "^Usage: robovm" "$OUT/robovm-ipa.log" && [ $rc2 -eq 0 ] && { rc2=1; say "iPhone build: MobiVM stopped while setting up (usage text, no IPA)"; }
   grep -q "^Usage: robovm" "$OUT/robovm-ipa.log" && late_sootcheck
   { [ $rc2 = 0 ] || grep -q "linker command failed" "$OUT/robovm-ipa.log"; } && python3 -I "$HERE/keepclasses.py" after "$RVMCACHE" arm64 classes "$AJAR"
-  for f in "$OUT"/ipa/*.ipa; do [ -f "$f" ] && dotfiles "$f"; done
+  for f in "$OUT"/ipa/*.ipa; do [ -f "$f" ] && { dotfiles "$f"; labgl "$f" arm64; }; done
   if [ -n "$APPEX_KINDS" ]; then for f in "$OUT"/ipa/*.ipa; do [ -f "$f" ] && APPEX_SIGN="$HERE/appex-sign.sh" python3 -I "$HERE/appex.py" inject "$W/bundle/res.json" "$f" "$BID" "$W/appex.entitlements" 2>&1 | tee -a "$MD"; done; fi
   # MobiVM puts the binary's debug symbols in the IPA (Symbols/, for App Store crash reports): a quarter of the
   # download that installing never uses. They go next to it as NAME-symbols.zip instead (AntennaPod: 14 of 57 MB, Dec 22)
@@ -856,6 +871,26 @@ PY2
   set -e
   ls -la "$OUT/ipa" 2>/dev/null | tee -a "$MD" || true
   [ "$rc" = 0 ] && [ "$rc2" = 0 ]
+}
+
+labgl() {   # ANGLE (OpenGL ES on Metal, ci/natives/lx/angle) into Frameworks/ of the Simulator app ($1 = .app folder,
+  # $2 = arm64-simulator) or the IPA ($1 = .ipa file, $2 = arm64): lx_egl.c and lab.droid.ios.IosAngle open it from there
+  local L="$W/lx/$2/libLabGL.dylib"; [ -f "$L" ] || return 0
+  python3 -I - "$L" "$1" <<'PY2' | tee -a "$MD"
+import os, sys, shutil, zipfile
+lib, dst = sys.argv[1:3]
+if dst.endswith(".ipa"):
+    with zipfile.ZipFile(dst) as z:
+        names = z.namelist()
+    app = next((n.split("/")[1] for n in names if n.startswith("Payload/") and n.split("/")[1].endswith(".app")), None)
+    n = f"Payload/{app}/Frameworks/libLabGL.dylib"
+    if app and n not in names:
+        with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as z:
+            z.write(lib, n)
+else:
+    os.makedirs(os.path.join(dst, "Frameworks"), exist_ok=True); shutil.copy2(lib, os.path.join(dst, "Frameworks", "libLabGL.dylib"))
+print(f"OpenGL ES through Metal: libLabGL.dylib ({os.path.getsize(lib) // 1024} KB) in {os.path.basename(dst)}")
+PY2
 }
 
 dotfiles() {   # RoboVM's resource copy leaves out names that start with a dot (Godot keeps its exported scenes in

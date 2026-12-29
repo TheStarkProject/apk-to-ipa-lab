@@ -33,7 +33,17 @@ static void open_gles(void) {
 }
 static void gl_missing(void) {}
 // ---------- which way to draw: ANGLE on Metal, or Apple's OpenGL ES ----------
-void *lx_angle_proc(const char *name);   // ../angle/on.c: ANGLE's own lookup; ../angle/off.c: NULL (not linked in)
+// ANGLE is Frameworks/libLabGL.dylib (../angle/fetch.sh), shared with the Java side (lab.droid.ios.IosAngle): one ANGLE,
+// so a context either side makes is the other's too. NULL: the app has no such library.
+static void *(*angle_gpa)(const char *);
+static void angle_open(void) {
+  void *h = dlopen("@executable_path/Frameworks/libLabGL.dylib", RTLD_NOW | RTLD_LOCAL);
+  if (h) angle_gpa = (void *(*)(const char *))dlsym(h, "EGL_GetProcAddress");
+}
+static void *lx_angle_proc(const char *name) {
+  static pthread_once_t once = PTHREAD_ONCE_INIT; pthread_once(&once, angle_open);
+  return angle_gpa && name ? angle_gpa(name) : NULL;
+}
 static int angle;                        // 0 not chosen yet, 1 ANGLE, -1 Apple's
 static pthread_mutex_t angle_mu = PTHREAD_MUTEX_INITIALIZER;
 static int angle_off_by_user(void) {
@@ -44,8 +54,9 @@ static int angle_off_by_user(void) {
   if (CFGetTypeID(v) == CFStringGetTypeID()) return CFStringCompare((CFStringRef)v, CFSTR("Apple"), kCFCompareCaseInsensitive) == 0 || CFStringCompare((CFStringRef)v, CFSTR("NO"), kCFCompareCaseInsensitive) == 0;
   return 0;
 }
-// native: 1 when the app's native code opens EGL (eglGetDisplay), 0 for anything else that comes first (a GL call with
-// no EGL of the app's own: the context is the Java side's, Apple's)
+// ANGLE whenever the app has it and it isn't switched off: the Java side (IosExtras) decides the same way, from the
+// same library and the same switch. native: 0 when the Java side told us it draws with Apple's (an app built before
+// the Java side knew ANGLE, or LabGL off there only)
 static int angle_pick(int native) {
   if (angle) return angle > 0;
   pthread_mutex_lock(&angle_mu);
@@ -53,7 +64,7 @@ static int angle_pick(int native) {
     const char *why = NULL;
     if (!lx_angle_proc("eglGetPlatformDisplay")) why = "ANGLE isn't in this app";
     else if (angle_off_by_user()) why = "switched off (LabGL)";
-    else if (!native) why = "the app's Java side made the GL context";
+    else if (native < 0) why = "the app's Java side draws with Apple's";
     angle = why ? -1 : 1;
     char m[160]; snprintf(m, sizeof m, why ? "EGL: Apple's OpenGL ES (%s)" : "EGL: OpenGL ES drawn through Metal (ANGLE)%s", why ? why : "");
     lx_log(4, "lx", m);
@@ -629,7 +640,7 @@ LXS(void *, eglGetProcAddress, const char *n) {
 // lab.natives.Lx.defaultFbo: the runtime's own EGL (GLSurfaceView, Godot) made a surface current on this thread
 void Java_lab_natives_Lx_fbo0(void *env, void *cls, int32_t fbo) {
   (void)env; (void)cls;
-  if (fbo && !angle) angle_pick(0);   // the Java side drew first: Apple's OpenGL ES for the app's native code too
+  if (fbo && !angle) angle_pick(-1);   // the Java side drew with Apple's first: the app's native code follows it
   if (fbo && angle > 0) { static int said; if (!said++) lx_log(5, "lx", "EGL: the app's Java side draws with Apple's OpenGL ES, its native code through Metal: the two don't share"); }
   if (fbo && !default_fbo) { static int said; if (!said++) lx_log(4, "lx", "EGL: drawing to a window the app's Java side set up"); }
   default_fbo = (unsigned)fbo;
