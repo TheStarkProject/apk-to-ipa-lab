@@ -1,0 +1,5 @@
+# WireGuard (F-Droid): its tunnel is Go (libwg-go.so) behind a Java VpnService. With no server to reach, this only checks
+# that the converted app opens and its Go library loads; the Simulator runs no VPNs
+wait 12
+shot app
+ui app
