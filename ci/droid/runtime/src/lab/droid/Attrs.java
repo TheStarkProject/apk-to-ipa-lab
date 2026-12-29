@@ -11,13 +11,20 @@ public final class Attrs implements android.util.AttributeSet {
     public final LinkedHashMap<String, String> map = new LinkedHashMap<String, String>();
     public final String tag;
 
+    /** the theme (style name) of the context being inflated for, if it has its own (LayoutInflater sets it) */
+    public static final ThreadLocal<String> THEME = new ThreadLocal<String>();
     public Attrs(String tag, Map<String, Object> own) {
         this.tag = tag;
         Res r = Droid.res;
         Object style = own == null ? null : own.get("style");
         if (style != null && r != null) {
             Map<String, Object> items = new LinkedHashMap<String, Object>();
-            r.styleItems(r.styleName(style.toString()), items, 0);
+            String sn = style.toString(), th = THEME.get();
+            for (int i = 0; th != null && sn.startsWith("?") && i < 5; i++) {   // through the context's own theme first
+                String an = sn.substring(1).replace("attr/", ""); int c = an.indexOf(':'); if (c >= 0) an = an.substring(c + 1); an = an.replace("attr/", "");
+                Object v = r.styleItem(th, an, 0); if (v == null) break; sn = v.toString();
+            }
+            r.styleItems(r.styleName(sn), items, 0);
             for (Map.Entry<String, Object> e : items.entrySet()) {
                 String k = e.getKey(); if (!k.contains(":")) k = "app:" + k;
                 map.put(k, String.valueOf(e.getValue()));

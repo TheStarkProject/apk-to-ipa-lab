@@ -100,7 +100,14 @@ public class LayoutInflater {
             if (root != null) { ViewGroup.LayoutParams p = fw.getLayoutParams() != null ? fw.getLayoutParams() : root.generateLayoutParams(new Attrs("", new HashMap<String, Object>())); if (attachToRoot) { root.addView(fw, p); return root; } fw.setLayoutParams(root.generateLayoutParams(new Attrs("", lab$wh()))); }
             return fw;
         }
-        return lab$inflate(tree, root, attachToRoot);
+        // a layout element's style="?attr/x" is looked up in this inflater's own theme first (a dialog's theme overlay:
+        // Material 3's dialog title had none of its padding or size, Fossify Clock, Dec 29), then the app's
+        String was = Attrs.THEME.get();
+        try {
+            android.content.res.Resources.Theme t = mContext == null ? null : mContext.getTheme();
+            Attrs.THEME.set(t == null ? null : t.lab$style);
+            return lab$inflate(tree, root, attachToRoot);
+        } finally { Attrs.THEME.set(was); }
     }
     private static Map<String, Object> lab$wh() { Map<String, Object> m = new HashMap<String, Object>(); m.put("android:layout_width", "match_parent"); m.put("android:layout_height", "wrap_content"); return m; }
 
