@@ -53,3 +53,6 @@ expect text:PASS gamepad button
 expect text:PASS gamepad stick
 expect text:PASS bonjour find
 expect text:PASS bonjour announce
+expect text:PASS bluetooth scan
+expect text:PASS bluetooth read
+expect text:PASS bluetooth notify

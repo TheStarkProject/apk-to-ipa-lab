@@ -17,6 +17,7 @@ final class HeadlessFeatures extends Features.Platform {
     static void install() {
         Features.platform = new HeadlessFeatures();
         lab.droid.Nsd.platform = new BenchNsd();
+        lab.droid.Ble.platform = new BenchBle();
         Haptics.platform = new Haptics.Platform() {
             public void tap(int kind, float scale) { Droid.log("headless: feature haptic tap " + kind); }
             public void play(long[] t, float[] s, int repeat) { Droid.log("headless: feature vibration " + Arrays.toString(t) + (repeat >= 0 ? " repeating" : "")); }
@@ -88,6 +89,36 @@ final class HeadlessFeatures extends Features.Platform {
         Droid.be.post(new Runnable() { public void run() { done.done(new String[] { "hello from the bench" }); } }, 600);
     }
     @Override public void brightness(float level) { log("brightness " + (level < 0 ? "back to the person's" : String.valueOf(level))); }
+    /** a bench Bluetooth with one heart rate strap: heart rate (notifies 72, 73...), body sensor location (chest), battery 87% */
+    static final class BenchBle implements lab.droid.Ble.Platform {
+        static final String ID = "8F3C2A10-0000-4000-8000-00BENCHSTRAP".replace("BENCHSTRAP", "0000000001");
+        lab.droid.Ble.Link link; int beat = 72;
+        public int access() { return 1; }
+        public void requestAccess(lab.droid.Features.Done<Boolean> d) { d.done(true); }
+        public boolean on() { return true; }
+        public void scan(final lab.droid.Ble.Scan s) { log("bluetooth scan");
+            byte[] adv = { 2, 0x01, 0x06, 9, 0x09, 'B', 'e', 'n', 'c', 'h', ' ', 'H', 'R', 3, 0x03, 0x0D, 0x18, 5, (byte) 0xFF, 0x59, 0x00, 1, 2 };
+            Droid.be.post(new Runnable() { public void run() { s.found(ID, "Bench HR", -58, adv, true); } }, 100); }
+        public void stopScan() { log("bluetooth scan stopped"); }
+        public void connect(String id, final lab.droid.Ble.Link l) { link = l; log("bluetooth connect " + id); Droid.be.post(new Runnable() { public void run() { l.state(true, 0); } }, 100); }
+        public void disconnect(String id) { log("bluetooth disconnect"); final lab.droid.Ble.Link l = link; if (l != null) Droid.be.post(new Runnable() { public void run() { l.state(false, 0); } }, 50); }
+        public void discover(String id) {
+            java.util.List<lab.droid.Ble.Svc> out = new java.util.ArrayList<lab.droid.Ble.Svc>();
+            lab.droid.Ble.Svc hr = new lab.droid.Ble.Svc(); hr.uuid = "180D";
+            lab.droid.Ble.Chr m = new lab.droid.Ble.Chr(); m.handle = 1; m.uuid = "2A37"; m.props = 0x10; hr.chars.add(m);
+            lab.droid.Ble.Chr loc = new lab.droid.Ble.Chr(); loc.handle = 2; loc.uuid = "2A38"; loc.props = 0x02; hr.chars.add(loc);
+            lab.droid.Ble.Svc bat = new lab.droid.Ble.Svc(); bat.uuid = "180F";
+            lab.droid.Ble.Chr lv = new lab.droid.Ble.Chr(); lv.handle = 3; lv.uuid = "2A19"; lv.props = 0x12; bat.chars.add(lv);
+            out.add(hr); out.add(bat); link.services(out, 0); }
+        public void read(String id, int h) { link.read(h, h == 2 ? new byte[] { 1 } : new byte[] { 87 }, 0); }
+        public void write(String id, int h, byte[] v, boolean resp) { if (resp) link.wrote(h, 0); }
+        public void notify(String id, final int h, boolean on) { log("bluetooth notify " + h + " " + on); link.notifying(h, on, 0);
+            if (on) for (int k = 0; k < 3; k++) Droid.be.post(new Runnable() { public void run() { if (link != null) link.changed(h, new byte[] { 0, (byte) beat++ }); } }, 300 + 300 * k); }
+        public void readDesc(String id, int h) { link.descRead(h, new byte[0], 0); }
+        public void rssi(String id) { link.rssi(-58, 0); }
+        public int mtu(String id) { return 185; }
+        public String name(String id) { return "Bench HR"; }
+    }
     /** a bench network with one service of each type the app looks for: "Bench <type>" at 127.0.0.1:8631 */
     static final class BenchNsd implements lab.droid.Nsd.Platform {
         public Object browse(String type, lab.droid.Nsd.Found f) { log("bonjour search " + type); f.found("Bench " + type.split("\\.")[0].substring(1), type); return type; }

@@ -12,15 +12,19 @@ public final class Permissions {
     static String feature(String n) {
         if (n.equals("READ_CONTACTS") || n.equals("WRITE_CONTACTS") || n.equals("GET_ACCOUNTS")) return n.equals("GET_ACCOUNTS") ? null : "contacts";
         if (n.equals("READ_CALENDAR") || n.equals("WRITE_CALENDAR")) return "calendar";
+        if (n.equals("BLUETOOTH_SCAN") || n.equals("BLUETOOTH_CONNECT")) return "bluetooth";
         return null;
     }
+    /** iPhone's answer for a feature: 1 yes, 0 not asked, -1 no */
+    static int access(String f) { return f.equals("bluetooth") ? (Ble.platform == null ? -1 : Ble.platform.access()) : Features.platform.access(f); }
+    static void ask(String f, Features.Done<Boolean> d) { if (f.equals("bluetooth")) Ble.platform.requestAccess(d); else Features.platform.requestAccess(f, d); }
     static boolean isLocation(String n) { return n.equals("ACCESS_FINE_LOCATION") || n.equals("ACCESS_COARSE_LOCATION") || n.equals("ACCESS_BACKGROUND_LOCATION"); }
     public static boolean granted(String p) {
         if (p == null) return false;
         String n = p.substring(p.lastIndexOf('.') + 1);
         Extras x = Extras.Holder.extras;
         if (isLocation(n) && x != null && x.locationPermission() < 0) return false;   // the person said no in iPhone's prompt
-        String f = feature(n); if (f != null && Features.platform.access(f) < 0) return false;
+        String f = feature(n); if (f != null && access(f) < 0) return false;
         // SEND_SMS: allowed, as every text goes through the Messages sheet the person sends themselves
         if (n.equals("READ_SMS") || n.equals("RECEIVE_SMS") || n.equals("READ_CALL_LOG") || n.equals("WRITE_CALL_LOG") || n.equals("CALL_PHONE") || n.equals("READ_PHONE_STATE")
                 || n.equals("READ_PHONE_NUMBERS") || n.equals("SYSTEM_ALERT_WINDOW") || n.equals("REQUEST_INSTALL_PACKAGES") || n.equals("WRITE_SETTINGS") || n.equals("BIND_ACCESSIBILITY_SERVICE")
@@ -41,7 +45,7 @@ public final class Permissions {
             if (p == null) continue;
             String n = p.substring(p.lastIndexOf('.') + 1);
             if (isLocation(n)) ask = true;
-            String f = feature(n); if (f != null && !features.contains(f) && Features.platform.access(f) == 0) features.add(f);
+            String f = feature(n); if (f != null && !features.contains(f) && access(f) == 0) features.add(f);
         }
         final Runnable answer = new Runnable() { public void run() {
             int[] r = new int[perms.length];
@@ -52,7 +56,7 @@ public final class Permissions {
         final Runnable[] next = new Runnable[1];
         final boolean askLocation = ask && x != null && x.locationPermission() == 0;
         next[0] = new Runnable() { public void run() {
-            if (!features.isEmpty()) { String f = features.remove(0); Features.platform.requestAccess(f, new Features.Done<Boolean>() { public void done(Boolean ok) { Droid.be.post(next[0], 0); } }); return; }
+            if (!features.isEmpty()) { String f = features.remove(0); ask(f, new Features.Done<Boolean>() { public void done(Boolean ok) { Droid.be.post(next[0], 0); } }); return; }
             if (askLocation && x.locationPermission() == 0) { x.requestLocationPermission(new Extras.Done<Boolean>() { public void done(Boolean ok) { Droid.be.post(answer, 0); } }); return; }
             answer.run();
         }};

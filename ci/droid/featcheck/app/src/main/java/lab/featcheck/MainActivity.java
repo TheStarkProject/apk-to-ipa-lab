@@ -111,6 +111,7 @@ public class MainActivity extends FragmentActivity {
         check("brightness", 8800, new Runnable() { public void run() { brightness(); } });
         check("print", 9000, new Runnable() { public void run() { print(); } });
         check("bonjour find", 9600, new Runnable() { public void run() { bonjour(); } });
+        check("bluetooth", 9800, new Runnable() { public void run() { bluetooth(); } });
         check("foreground service", 9400, new Runnable() { public void run() { startForegroundService(new android.content.Intent(MainActivity.this, Fg.class)); } });
     }
 
@@ -138,6 +139,45 @@ public class MainActivity extends FragmentActivity {
             public void onUnregistrationFailed(android.net.nsd.NsdServiceInfo i, int c) {}
             public void onServiceRegistered(android.net.nsd.NsdServiceInfo i) { report("bonjour announce", true, "as " + i.getServiceName()); }
             public void onServiceUnregistered(android.net.nsd.NsdServiceInfo i) {}
+        });
+    }
+
+    // ---- Bluetooth LE: find a heart rate strap, read it, hear its beats ----
+    static final java.util.UUID HR = java.util.UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb"), HR_M = java.util.UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb"),
+        BAT = java.util.UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb"), BAT_L = java.util.UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb"),
+        CCCD = java.util.UUID.fromString("00002902-0000-1000-8000-00805f9b34fb");
+    void bluetooth() {
+        android.bluetooth.BluetoothManager bm = (android.bluetooth.BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+        final android.bluetooth.BluetoothAdapter a = bm == null ? null : bm.getAdapter();
+        if (a == null || !a.isEnabled()) { info("bluetooth", "no adapter, or Bluetooth is off (as in the Simulator)"); return; }
+        final android.bluetooth.le.BluetoothLeScanner sc = a.getBluetoothLeScanner();
+        java.util.List<android.bluetooth.le.ScanFilter> f = java.util.Collections.singletonList(new android.bluetooth.le.ScanFilter.Builder().setServiceUuid(new android.os.ParcelUuid(HR)).build());
+        sc.startScan(f, new android.bluetooth.le.ScanSettings.Builder().setScanMode(android.bluetooth.le.ScanSettings.SCAN_MODE_LOW_LATENCY).build(), new android.bluetooth.le.ScanCallback() {
+            boolean got;
+            @Override public void onScanResult(int type, android.bluetooth.le.ScanResult r) {
+                if (got) return; got = true; sc.stopScan(this);
+                android.bluetooth.le.ScanRecord rec = r.getScanRecord();
+                report("bluetooth scan", rec != null && "Bench HR".equals(rec.getDeviceName()) || rec != null && rec.getServiceUuids() != null, r.getDevice().getAddress() + " " + (rec == null ? "" : rec.getDeviceName()) + " rssi " + r.getRssi());
+                r.getDevice().connectGatt(MainActivity.this, false, new android.bluetooth.BluetoothGattCallback() {
+                    int beats;
+                    @Override public void onConnectionStateChange(android.bluetooth.BluetoothGatt g, int st, int ns) { if (ns == android.bluetooth.BluetoothProfile.STATE_CONNECTED) g.discoverServices(); }
+                    @Override public void onServicesDiscovered(android.bluetooth.BluetoothGatt g, int st) {
+                        android.bluetooth.BluetoothGattService b = g.getService(BAT);
+                        if (b == null) { report("bluetooth read", false, "no battery service"); return; }
+                        g.readCharacteristic(b.getCharacteristic(BAT_L));
+                    }
+                    @Override public void onCharacteristicRead(android.bluetooth.BluetoothGatt g, android.bluetooth.BluetoothGattCharacteristic c, byte[] v, int st) {
+                        report("bluetooth read", st == 0 && v.length == 1, "battery " + (v.length > 0 ? (v[0] & 0xFF) : -1) + "%");
+                        android.bluetooth.BluetoothGattCharacteristic m = g.getService(HR).getCharacteristic(HR_M);
+                        g.setCharacteristicNotification(m, true);
+                        g.writeDescriptor(m.getDescriptor(CCCD), android.bluetooth.BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE);
+                    }
+                    @Override public void onCharacteristicChanged(android.bluetooth.BluetoothGatt g, android.bluetooth.BluetoothGattCharacteristic c, byte[] v) {
+                        if (++beats == 2) { report("bluetooth notify", true, "heart rate " + (v[1] & 0xFF)); g.disconnect(); g.close(); }
+                    }
+                });
+            }
+            @Override public void onScanFailed(int code) { report("bluetooth scan", false, "failed " + code); }
         });
     }
 

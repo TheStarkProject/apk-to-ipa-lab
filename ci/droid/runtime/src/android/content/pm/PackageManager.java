@@ -342,6 +342,8 @@ public class PackageManager {
     public boolean hasSystemFeature(String name) {
         // every iPhone screen takes five or more fingers: games pick their touch controls from the multitouch features
         // (Pixel Wheels said "Player #1: Disconnected" without them, Dec 15)
+        if (name.equals("android.hardware.bluetooth_le")) return lab.droid.Ble.platform != null;   // CoreBluetooth (lab.droid.Ble); classic Bluetooth has no match
+        if (name.equals("android.hardware.gamepad")) return true;
         if (name.startsWith("android.hardware.vulkan.")) return lab$vulkan();
         // Face ID / Touch ID answer Android's biometric prompt (lab.droid.Features)
         if (name.equals("android.hardware.fingerprint") || name.equals("android.hardware.biometrics.face")) return lab.droid.Features.platform.biometrics(false) != 12;
