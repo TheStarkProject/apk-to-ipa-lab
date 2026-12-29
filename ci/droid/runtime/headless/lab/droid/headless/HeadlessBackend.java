@@ -225,9 +225,23 @@ public final class HeadlessBackend implements Backend {
             HNode n = (HNode) hits.get(i)[0]; float x = (Float) hits.get(i)[1], y = (Float) hits.get(i)[2];
             lab.droid.Fingers f = new lab.droid.Fingers(); f.down(1, x, y);
             if (!f.send(n.sink, lab.droid.Fingers.DOWN, 0) && i > 0) continue;
-            for (int k = 1; k <= 12; k++) { run(Math.max(1, ms / 12)); f.move(1, x + (X2 - X1) * k / 12f, y + (Y2 - Y1) * k / 12f); f.send(n.sink, lab.droid.Fingers.MOVE, 0); }
+            // each move in the view's own coordinates as it stands then, as a phone gives them: a page that moves under
+            // the finger (a ViewPager's) sees the finger where it is, not where the page was when it went down
+            float[] o0 = origin(n);
+            for (int k = 1; k <= 12; k++) {
+                run(Math.max(1, ms / 12)); float[] o = origin(n);
+                f.move(1, x + o0[0] - o[0] + (X2 - X1) * k / 12f, y + o0[1] - o[1] + (Y2 - Y1) * k / 12f); f.send(n.sink, lab.droid.Fingers.MOVE, 0);
+            }
             run(16); f.send(n.sink, lab.droid.Fingers.UP, 0); return true;
         }
+        return false;
+    }
+    /** where node t is on the screen now */
+    private float[] origin(HNode t) { float[] r = { 0, 0 }; return root != null && find(root, 0, 0, t, r) ? r : r; }
+    private static boolean find(HNode n, float ox, float oy, HNode t, float[] r) {
+        float ax = ox + n.x, ay = oy + n.y;
+        if (n == t) { r[0] = ax; r[1] = ay; return true; }
+        for (HNode k : n.children()) if (find(k, ax - n.sx, ay - n.sy, t, r)) return true;
         return false;
     }
     private static void hitAll(HNode n, float ox, float oy, float X, float Y, List<Object[]> hits) {

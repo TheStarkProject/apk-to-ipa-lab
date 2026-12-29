@@ -21,3 +21,16 @@ trytap text:OK
 wait 1000
 shot 06-alarm-on
 dump 06-alarm-on
+# more of the app's dialogs (ones with a title): a new alarm, and an alarm's own settings
+tap text:Alarm
+wait 1500
+tap id:alarm_fab
+wait 1500
+shot 07-new-alarm
+dump 07-new-alarm
+back
+wait 1000
+tap text:7:00 am
+wait 1500
+shot 08-edit-alarm
+dump 08-edit-alarm
