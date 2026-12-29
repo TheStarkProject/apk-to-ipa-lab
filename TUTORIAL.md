@@ -156,6 +156,40 @@ Google's ads), web games (nothing from the internet loads, and the page reads as
 nothing: the runner they use has no network functions, so they never go online. An Android game's own native code
 that opens its own connections is not covered yet.
 
+### VPN apps (paid account needed)
+
+An Android VPN app (one with a `VpnService`, such as a DNS ad blocker) gets an iPhone VPN: the IPA carries a VPN
+extension (`PlugIns/VPN.appex`, a Network Extension packet tunnel) that runs the app's own VPN code. When you tap
+the app's Connect button, iPhone asks once to add the VPN, then it shows in **Settings > VPN** and can be switched on
+and off there as well.
+
+**This only works with a paid Apple developer account** ($99 a year). iPhone refuses to start a VPN unless the app
+is signed with a provisioning profile that has the **Network Extensions** capability (Packet Tunnel) for the app
+*and* for its VPN extension. A free Apple ID can't get that capability, so with SideStore or AltStore on a free
+account the app installs and runs, but its VPN can't be added (the app shows "VPN not available" with the reason).
+
+To sign it with a paid account:
+
+1. In your Apple developer account, make two App IDs with the **Network Extensions** capability (and App Groups):
+   the app's own ID, and the same ID ending in `.vpn` for the extension. Both use the app group `group.<app ID>`.
+2. Make a provisioning profile for each, for your iPhone.
+3. Sign the IPA with both (for example with Xcode's tools or fastlane `resign`, giving the `.vpn` profile to
+   `Payload/<App>.app/PlugIns/VPN.appex`). The IPA already asks for the entitlement
+   `com.apple.developer.networking.networkextension` = `packet-tunnel-provider`.
+
+Signing apps that sideload with a paid account (Sideloadly, ESign and the like) may or may not keep that capability;
+if the VPN doesn't switch on, check that the installed profile lists it.
+
+What to expect:
+
+- Every app's traffic goes through the VPN. "Only these apps" (Android's per-app VPN) needs a managed iPhone (MDM).
+- The VPN extension has its own copy of the app's program (about 45 MB more in the IPA), and iPhone stops a VPN
+  that uses much over 50 MB of memory. Small VPN apps fit; a big one may be stopped.
+- VPNs written in Java or Kotlin work best. Ones whose tunnel is Go or C (WireGuard, OpenVPN) also need their
+  native library to translate, and the missing-parts report says whether it did.
+- The iPhone Simulator can't run VPNs at all. In the Simulator the app's VPN runs inside the app with a test stand-in
+  for iPhone's side, which is how the lab tests it.
+
 ---
 
 ## Part 3: Let an AI agent run conversions
@@ -257,6 +291,9 @@ Unreal (the run says which). The lab has separate routes for many of them.
 
 **"droid / ios" failed**: the app uses Android parts the Android-lite runtime doesn't have yet. The run links its
 reports (`r-droid-<App>` and `r-droid-<App>-ios` branches); the coverage list there shows what's missing.
+
+**A VPN app says "VPN not available" or its VPN won't switch on**: the IPA isn't signed with a paid Apple developer
+account's Network Extensions capability (see [VPN apps](#vpn-apps-paid-account-needed)). Free Apple IDs can't give it.
 
 **The IPA installs but closes at once**: open the Simulator screenshots in the run's summary to see how far it
 got; that, and the report, show what to fix.
