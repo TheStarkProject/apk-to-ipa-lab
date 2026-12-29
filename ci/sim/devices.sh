@@ -37,7 +37,7 @@ for check in $CHECKS; do
   dev=""; rtm=""; args=""; rot=""; reader=""
   case "$check" in
     phone|rotate) ;;
-    reader) reader=1;;
+    reader) reader=1; args="-LabScreenReader YES";;
     se) dev=$(small);;
     ipad) dev="iPad";;
     oldest) rtm=oldest;;

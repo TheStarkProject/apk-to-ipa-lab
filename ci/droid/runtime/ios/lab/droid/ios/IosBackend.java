@@ -34,7 +34,11 @@ public final class IosBackend implements Backend {
      *  follows it, and an app's virtual accessibility tree (Flutter, Compose) is offered to it (INode.virtualAx) */
     static void screenReader() {
         if (readerWatched) return; readerWatched = true;
-        final boolean forced = "1".equals(System.getenv("DROID_SCREEN_READER"));
+        // the lab's checks say a screen reader is on with -LabScreenReader YES at launch (the DROID_SCREEN_READER variable
+        // didn't always reach the app); a real phone goes by VoiceOver
+        boolean f = "1".equals(System.getenv("DROID_SCREEN_READER"));
+        try { f = f || org.robovm.apple.foundation.NSUserDefaults.getStandardUserDefaults().getBoolean("LabScreenReader"); } catch (Throwable t) { }
+        final boolean forced = f;
         Droid.a11yHook = new Runnable() { public void run() {
             INode.AXGEN++;
             long now = System.currentTimeMillis(); if (now - axPosted < 300) return; axPosted = now;   // at most a few times a second
