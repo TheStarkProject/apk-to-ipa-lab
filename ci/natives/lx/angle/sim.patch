@@ -1,3 +1,251 @@
+diff --git a/src/compiler/translator/msl/EmitMetal.cpp b/src/compiler/translator/msl/EmitMetal.cpp
+index 1c4963e..fa2af52 100644
+--- a/src/compiler/translator/msl/EmitMetal.cpp
++++ b/src/compiler/translator/msl/EmitMetal.cpp
+@@ -20,6 +20,7 @@
+ #include "compiler/translator/msl/Layout.h"
+ #include "compiler/translator/msl/ProgramPrelude.h"
+ #include "compiler/translator/msl/RewritePipelines.h"
++#include "compiler/translator/msl/SimUBOs.h"
+ #include "compiler/translator/msl/TranslatorMSL.h"
+ #include "compiler/translator/tree_util/IntermTraverse.h"
+ 
+@@ -203,6 +204,10 @@ class GenMetalTraverser : public TIntermTraverser
+     size_t mDriverUniformsBindingIndex     = 0;
+     size_t mUBOArgumentBufferBindingIndex  = 0;
+     bool mRasterOrderGroupsSupported       = false;
++    // SimUBOs.h: uniform buffers as separate buffer arguments of main, gathered into a local struct.
++    bool mDirectUBOs                       = false;
++    const TVariable *mPendingUBOParam      = nullptr;
++    bool mPendingUBOFromArgumentBuffer     = false;
+ };
+ }  // anonymous namespace
+ 
+@@ -1417,7 +1422,10 @@ void GenMetalTraverser::emitUniformBufferDeclaration(const TField &field,
+     evdConfig.isUBO                  = mSymbolEnv.isUBO(field);
+     evdConfig.isPointer              = mSymbolEnv.isPointer(field);
+     emitVariableDeclaration(VarDecl(field), evdConfig);
+-    mOut << "[[id(" << annotationIndices.attribute << ")]]";
++    if (!mDirectUBOs)
++    {
++        mOut << "[[id(" << annotationIndices.attribute << ")]]";
++    }
+ 
+     const TType &type   = *field.type();
+     const int arraySize = type.isArray() ? type.getArraySizeProduct() : 1;
+@@ -1426,9 +1434,12 @@ void GenMetalTraverser::emitUniformBufferDeclaration(const TField &field,
+     ASSERT(type.getBasicType() == TBasicType::EbtStruct);
+     const TStructure *structure    = type.getStruct();
+     const std::string originalName = reflection->getOriginalName(structure->uniqueId().get());
++    // Bound one by one, a uniform buffer's index is its Metal buffer slot.
++    const size_t bindIndex =
++        mDirectUBOs ? mUBOArgumentBufferBindingIndex + annotationIndices.attribute
++                    : annotationIndices.attribute;
+     reflection->addUniformBufferBinding(
+-        originalName,
+-        {.bindIndex = annotationIndices.attribute, .arraySize = static_cast<size_t>(arraySize)});
++        originalName, {.bindIndex = bindIndex, .arraySize = static_cast<size_t>(arraySize)});
+ 
+     annotationIndices.attribute += arraySize;
+ }
+@@ -1467,6 +1478,22 @@ void GenMetalTraverser::emitStructDeclaration(const TType &type)
+ 
+     FieldAnnotationIndices annotationIndices;
+ 
++    if (hasUniformBufferIndicies)
++    {
++        // SimUBOs.h: bind uniform buffers one by one when they are all single buffers and fit in the free slots.
++        mDirectUBOs = false;
++#if ANGLE_MSL_SIM_DIRECT_UBOS
++        bool fits = !structure.fields().empty() &&
++                    mUBOArgumentBufferBindingIndex + structure.fields().size() <=
++                        ANGLE_MSL_SIM_MAX_BUFFER_SLOTS;
++        for (const TField *field : structure.fields())
++        {
++            fits = fits && !field->type()->isArray();
++        }
++        mDirectUBOs = fits;
++#endif
++    }
++
+     for (const TField *field : structure.fields())
+     {
+         emitIndentation();
+@@ -2097,6 +2124,49 @@ void GenMetalTraverser::emitFunctionParameter(const TFunction &func, const TVari
+     const TType &type           = param.getType();
+     const TStructure *structure = type.getStruct();
+ 
++#if ANGLE_MSL_SIM_DIRECT_UBOS
++    if (isMain && structure && mPipelineStructs.uniformBuffers.matches(*structure))
++    {
++        TranslatorMetalReflection *reflection = mtl::getTranslatorMetalReflection(&mCompiler);
++        reflection->hasUBOs                   = true;
++        mPendingUBOParam                      = &param;
++        if (mDirectUBOs)
++        {
++            // Each uniform buffer is its own argument; main gathers them into a local struct.
++            reflection->directUBOs = true;
++            size_t slot            = mUBOArgumentBufferBindingIndex;
++            bool comma             = false;
++            for (const TField *field : structure->fields())
++            {
++                if (comma)
++                {
++                    mOut << ", ";
++                }
++                comma = true;
++                EmitVariableDeclarationConfig fieldConfig;
++                fieldConfig.isParameter            = true;
++                fieldConfig.disableStructSpecifier = true;
++                fieldConfig.isUBO                  = mSymbolEnv.isUBO(*field);
++                fieldConfig.isPointer              = mSymbolEnv.isPointer(*field);
++                emitVariableDeclaration(VarDecl(*field), fieldConfig);
++                mOut << " [[buffer(" << slot++ << ")]]";
++            }
++            mPendingUBOFromArgumentBuffer = false;
++        }
++        else
++        {
++            // Too many for the free slots: still an argument buffer, copied into a local struct.
++            mOut << "constant ";
++            emitNameOf(*structure);
++            mOut << " & ";
++            emitNameOf(param);
++            mOut << "_ab [[buffer(" << mUBOArgumentBufferBindingIndex << ")]]";
++            mPendingUBOFromArgumentBuffer = true;
++        }
++        return;
++    }
++#endif
++
+     EmitVariableDeclarationConfig evdConfig;
+     evdConfig.isParameter            = true;
+     evdConfig.disableStructSpecifier = true;  // It's invalid to declare a struct in a function arg.
+@@ -2490,6 +2560,38 @@ bool GenMetalTraverser::visitBlock(Visit, TIntermBlock *blockNode)
+         {
+             ++mIndentLevel;
+         }
++        if (mPendingUBOParam)
++        {
++            // SimUBOs.h: main's local struct of uniform-buffer pointers.
++            const TVariable &param      = *mPendingUBOParam;
++            const TStructure &structure = *param.getType().getStruct();
++            mPendingUBOParam            = nullptr;
++            emitIndentation();
++            emitNameOf(structure);
++            mOut << " ";
++            emitNameOf(param);
++            if (mPendingUBOFromArgumentBuffer)
++            {
++                mOut << " = ";
++                emitNameOf(param);
++                mOut << "_ab;\n";
++            }
++            else
++            {
++                mOut << " = {";
++                bool comma = false;
++                for (const TField *field : structure.fields())
++                {
++                    if (comma)
++                    {
++                        mOut << ", ";
++                    }
++                    comma = true;
++                    emitNameOf(*field);
++                }
++                mOut << "};\n";
++            }
++        }
+     }
+ 
+     TIntermNode *prevStmtNode = nullptr;
+diff --git a/src/compiler/translator/msl/Pipeline.cpp b/src/compiler/translator/msl/Pipeline.cpp
+index 4fa250a..c923087 100644
+--- a/src/compiler/translator/msl/Pipeline.cpp
++++ b/src/compiler/translator/msl/Pipeline.cpp
+@@ -5,6 +5,7 @@
+ //
+ 
+ #include "compiler/translator/msl/Pipeline.h"
++#include "compiler/translator/msl/SimUBOs.h"
+ #include "compiler/translator/tree_util/BuiltIn.h"
+ 
+ using namespace sh;
+@@ -486,9 +487,16 @@ AddressSpace Pipeline::externalAddressSpace() const
+         case Type::VertexOut:
+             return AddressSpace::Thread;
+ 
++        case Type::UniformBuffer:
++#if ANGLE_MSL_SIM_DIRECT_UBOS
++            // The struct of uniform-buffer pointers is a local variable of main (SimUBOs.h).
++            return AddressSpace::Thread;
++#else
++            return AddressSpace::Constant;
++#endif
++
+         case Type::UserUniforms:
+         case Type::AngleUniforms:
+-        case Type::UniformBuffer:
+             return AddressSpace::Constant;
+     }
+ }
+diff --git a/src/compiler/translator/msl/SimUBOs.h b/src/compiler/translator/msl/SimUBOs.h
+new file mode 100644
+index 0000000..56321de
+--- /dev/null
++++ b/src/compiler/translator/msl/SimUBOs.h
+@@ -0,0 +1,30 @@
++//
++// Copyright 2026 The ANGLE Project Authors. All rights reserved.
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++//
++// SimUBOs.h: in the iOS Simulator (apk-to-ipa lab, Dec 29 2026), uniform buffers are handed to shaders as plain buffer
++// arguments instead of through an argument buffer. The Simulator's Metal host on a virtual Mac (GitHub's macOS
++// runners) can't encode argument buffers (encodedLength 0, then an assertion in its paravirtual GPU driver), so every
++// draw that used a uniform buffer ended the app. Main receives each buffer at [[buffer(UBO index + n)]] and builds the
++// uniform-buffer struct as a local variable; helper functions take it by thread reference.
++//
++
++#ifndef COMPILER_TRANSLATOR_MSL_SIMUBOS_H_
++#define COMPILER_TRANSLATOR_MSL_SIMUBOS_H_
++
++#ifndef ANGLE_MSL_SIM_DIRECT_UBOS
++#    if defined(__APPLE__)
++#        include <TargetConditionals.h>
++#    endif
++#    if defined(TARGET_OS_SIMULATOR) && TARGET_OS_SIMULATOR
++#        define ANGLE_MSL_SIM_DIRECT_UBOS 1
++#    else
++#        define ANGLE_MSL_SIM_DIRECT_UBOS 0
++#    endif
++#endif
++
++// Metal has 31 buffer slots per stage.
++#define ANGLE_MSL_SIM_MAX_BUFFER_SLOTS 31
++
++#endif  // COMPILER_TRANSLATOR_MSL_SIMUBOS_H_
+diff --git a/src/compiler/translator/msl/TranslatorMSL.h b/src/compiler/translator/msl/TranslatorMSL.h
+index 9f84040..8420198 100644
+--- a/src/compiler/translator/msl/TranslatorMSL.h
++++ b/src/compiler/translator/msl/TranslatorMSL.h
+@@ -148,6 +148,7 @@ class TranslatorMetalReflection
+     void reset()
+     {
+         hasUBOs              = false;
++        directUBOs           = false;
+         hasFlatInput         = false;
+         hasInvariance        = false;
+         hasIsnanOrIsinf      = false;
+@@ -161,6 +162,7 @@ class TranslatorMetalReflection
+     }
+ 
+     bool hasUBOs              = false;
++    bool directUBOs           = false;  // uniform buffers bound one by one, not via an argument buffer (SimUBOs.h)
+     bool hasFlatInput         = false;
+     bool hasInvariance        = false;
+     bool hasIsnanOrIsinf      = false;
 diff --git a/src/libANGLE/renderer/metal/TextureMtl.mm b/src/libANGLE/renderer/metal/TextureMtl.mm
 index e60b91e..55f905d 100644
 --- a/src/libANGLE/renderer/metal/TextureMtl.mm
@@ -55,3 +303,17 @@ index 6045eb5..93f46dd 100644
  constexpr uint32_t kUniformBufferSettingOffsetMinAlignment = 256;
  #else
  constexpr uint32_t kUniformBufferSettingOffsetMinAlignment = 4;
+diff --git a/src/libANGLE/renderer/metal/mtl_msl_utils.mm b/src/libANGLE/renderer/metal/mtl_msl_utils.mm
+index 4e5be37..0280e6c 100644
+--- a/src/libANGLE/renderer/metal/mtl_msl_utils.mm
++++ b/src/libANGLE/renderer/metal/mtl_msl_utils.mm
+@@ -665,7 +665,8 @@ angle::Result MTLGetMSL(const angle::FeaturesMtl &features,
+             &shadersState[type]->translatorMetalReflection;
+         if (reflection->hasUBOs)
+         {
+-            (*mslShaderInfoOut)[type].hasUBOArgumentBuffer = true;
++            // In the iOS Simulator the translator may bind uniform buffers one by one (SimUBOs.h).
++            (*mslShaderInfoOut)[type].hasUBOArgumentBuffer = !reflection->directUBOs;
+ 
+             for (auto &uboBinding : reflection->getUniformBufferBindings())
+             {
