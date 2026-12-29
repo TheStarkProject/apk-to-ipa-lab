@@ -113,7 +113,7 @@ public final class PreferenceScreen extends PreferenceGroup implements AdapterVi
     static final class Flat extends BaseAdapter {
         private final PreferenceGroup mRoot;
         private final List<Preference> mRows = new ArrayList<Preference>();
-        private final Map<Preference, View> mViews = new WeakHashMap<Preference, View>();
+        private final Map<Preference, View> mViews = new java.util.IdentityHashMap<Preference, View>();   // the rows are kept in mRows anyway (a WeakHashMap value holding its key stays on MobiVM)
         Flat(PreferenceGroup root) { mRoot = root; sync(); }
         private void sync() { mRows.clear(); flatten(mRoot, mRows); }
         private static void flatten(PreferenceGroup g, List<Preference> out) {

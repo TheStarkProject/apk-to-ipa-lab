@@ -107,8 +107,29 @@ public final class Leaks {
     // objects a finalizer must run for keep all they reach until it has; if finalizers stall, nothing they reach goes
     static volatile int finalized, sentinels;
     static final class Sentinel { @Override protected void finalize() { finalized++; } }
+    /** MobiVM's weak references, tried once: is an object freed once nothing but a dropped reference to it is left?
+     *  a: a WeakHashMap entry whose value holds its key, removed; b: a weak reference subclass holding its referent,
+     *  dropped; c: the same, cleared first; d: a plain weak reference */
+    static String weakCheck() {
+        final int N = 200;
+        WeakReference<?>[][] probes = new WeakReference<?>[4][N];
+        java.util.Map<Object, Object> m = new java.util.WeakHashMap<Object, Object>();
+        for (int i = 0; i < N; i++) {
+            Object a = new Object(); m.put(a, new Object[] { a }); m.remove(a); probes[0][i] = new WeakReference<Object>(a);
+            Object b = new Object(); new Holding(b); probes[1][i] = new WeakReference<Object>(b);
+            Object c = new Object(); new Holding(c).clear(); probes[2][i] = new WeakReference<Object>(c);
+            Object d = new Object(); new WeakReference<Object>(d); probes[3][i] = new WeakReference<Object>(d);
+        }
+        for (int i = 0; i < 4; i++) { System.gc(); try { Thread.sleep(200); } catch (InterruptedException e) { } }
+        StringBuilder r = new StringBuilder();
+        String[] names = { "removed weak-map entry", "dropped holding reference", "cleared holding reference", "plain weak reference" };
+        for (int k = 0; k < 4; k++) { int alive = 0; for (WeakReference<?> w : probes[k]) if (w.get() != null) alive++; r.append(k == 0 ? "" : ", ").append(names[k]).append(' ').append(alive).append(" of ").append(N).append(" still alive"); }
+        return r.toString();
+    }
+    static final class Holding extends WeakReference<Object> { final Object strong; Holding(Object o) { super(o); strong = o; } }
     private static void startLogger() {
         Thread t = new Thread(new Runnable() { public void run() {
+            try { Droid.log("droid-mem: weak check: " + weakCheck()); } catch (Throwable e) { Droid.log("droid-mem: weak check failed: " + e); }
             while (true) {
                 try { Thread.sleep(60000); } catch (InterruptedException e) { return; }
                 for (int i = 0; i < 3; i++) { System.gc(); try { Thread.sleep(300); } catch (InterruptedException e) { return; } }

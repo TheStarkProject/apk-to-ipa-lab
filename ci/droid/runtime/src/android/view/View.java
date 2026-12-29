@@ -1021,7 +1021,10 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     // ---- posting ----
     public boolean post(final Runnable r) { Droid.be.post(lab$wrap(r), 0); return true; }
     public boolean postDelayed(Runnable r, long delayMs) { Droid.be.post(lab$wrap(r), delayMs); return true; }
-    private static final Map<Runnable, Runnable> lab$posted = new WeakHashMap<Runnable, Runnable>();
+    // pending posts by the app's own runnable, as Android's MessageQueue holds them until they run or are removed. Not a
+    // WeakHashMap: its value holds its key, and on MobiVM such an entry stays even once removed (every screen that
+    // closed itself with view.postDelayed stayed in memory, Life Check on iPhone, Dec 29)
+    private static final Map<Runnable, Runnable> lab$posted = new java.util.IdentityHashMap<Runnable, Runnable>();
     static Runnable lab$wrap(final Runnable r) {
         Runnable w = new Runnable() { public void run() { synchronized (lab$posted) { if (lab$posted.get(r) != this) return; lab$posted.remove(r); } Droid.guard("posted", r); } };
         synchronized (lab$posted) { lab$posted.put(r, w); }
