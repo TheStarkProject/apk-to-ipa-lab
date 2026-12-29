@@ -349,10 +349,10 @@ final class INode extends Node {
     private boolean released, releaseQueued;
     private void releaseLater() {
         if (releaseQueued) return; releaseQueued = true;
-        org.robovm.apple.dispatch.DispatchQueue.getMainQueue().after(2, java.util.concurrent.TimeUnit.SECONDS, new Runnable() { public void run() {
+        be.post(new Runnable() { public void run() {
             releaseQueued = false;
             if (parent == null && !released && this_() != be.root) release();
-        } });
+        } }, 2000);
     }
     private INode this_() { return this; }
     static int releases, rebuilds;   // (Leaks' look)
@@ -574,9 +574,9 @@ final class INode extends Node {
         pressed = true; longFired = false; onLook();
         if (onLong != null) {
             final int gen = ++pressGen;
-            org.robovm.apple.dispatch.DispatchQueue.getMainQueue().after(500, java.util.concurrent.TimeUnit.MILLISECONDS, new Runnable() {
+            be.post(new Runnable() {
                 public void run() { if (gen == pressGen && pressed && onLong != null) { longFired = true; pressed = false; onLook(); be.guard(onLong); } }
-            });
+            }, 500);
         }
     }
     void moved(NSSet<UITouch> touches) {

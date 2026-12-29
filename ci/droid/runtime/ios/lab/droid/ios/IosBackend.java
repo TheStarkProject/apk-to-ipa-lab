@@ -60,11 +60,52 @@ public final class IosBackend implements Backend {
         if (keyboard) { CGRect s = UIScreen.getMainScreen().getBounds(); return Math.round((float) (content.getBounds().getWidth() > s.getWidth() ? s.getWidth() : s.getHeight()) * density); }
         return Math.round((float) content.getBounds().getHeight() * density);
     }
+    // Posted work waits in Java queues; GCD only ever gets the two runnables below. MobiVM wraps every Runnable it hands
+    // to GCD in a new block that keeps the Runnable, so posting the app's own runnables kept whatever they held.
+    private static final java.util.concurrent.ConcurrentLinkedQueue<Runnable> NOW = new java.util.concurrent.ConcurrentLinkedQueue<Runnable>();
+    private static final java.util.concurrent.atomic.AtomicBoolean drainAsked = new java.util.concurrent.atomic.AtomicBoolean();
+    private static final class Timed implements Comparable<Timed> {
+        final long due, seq; final Runnable r;
+        Timed(long due, long seq, Runnable r) { this.due = due; this.seq = seq; this.r = r; }
+        public int compareTo(Timed o) { return due != o.due ? (due < o.due ? -1 : 1) : (seq < o.seq ? -1 : seq > o.seq ? 1 : 0); }
+    }
+    private static final java.util.PriorityQueue<Timed> LATER = new java.util.PriorityQueue<Timed>();
+    private static long seq, wakeAt = Long.MAX_VALUE;   // (under LATER) when the one GCD timer that is out fires
+    private final Runnable DRAIN = new Runnable() { public void run() {
+        drainAsked.set(false);
+        Runnable r; int n = 0;
+        while (n++ < 500 && (r = NOW.poll()) != null) runPosted(r);
+        if (!NOW.isEmpty() && drainAsked.compareAndSet(false, true)) DispatchQueue.getMainQueue().async(this);   // lets touches in between
+    } };
+    private final Runnable DUE = new Runnable() { public void run() {
+        java.util.ArrayList<Runnable> run = new java.util.ArrayList<Runnable>();
+        synchronized (LATER) {
+            wakeAt = Long.MAX_VALUE;
+            long now = System.nanoTime();
+            while (!LATER.isEmpty() && LATER.peek().due - now <= 500000L) run.add(LATER.poll().r);   // within half a millisecond
+            wake();
+        }
+        for (Runnable r : run) runPosted(r);
+    } };
+    /** (under LATER) one GCD timer out, for the earliest waiting runnable */
+    private void wake() {
+        if (LATER.isEmpty()) return;
+        long due = LATER.peek().due;
+        if (due >= wakeAt) return;
+        wakeAt = due;
+        long ms = Math.max(0, (due - System.nanoTime() + 999999L) / 1000000L);
+        DispatchQueue.getMainQueue().after(ms, TimeUnit.MILLISECONDS, DUE);
+    }
+    private void runPosted(Runnable r) {
+        if (Droid.perf) { long t = System.nanoTime(); guard(r); Droid.perfPosted += System.nanoTime() - t; } else guard(r);
+    }
     public void post(final Runnable r, long delayMs) {
-        Runnable safe = new Runnable() { public void run() {
-            if (Droid.perf) { long t = System.nanoTime(); guard(r); Droid.perfPosted += System.nanoTime() - t; } else guard(r);
-        } };
-        if (delayMs <= 0) DispatchQueue.getMainQueue().async(safe); else DispatchQueue.getMainQueue().after(delayMs, TimeUnit.MILLISECONDS, safe);
+        if (delayMs <= 0) {
+            NOW.add(r);
+            if (drainAsked.compareAndSet(false, true)) DispatchQueue.getMainQueue().async(DRAIN);
+            return;
+        }
+        synchronized (LATER) { LATER.add(new Timed(System.nanoTime() + delayMs * 1000000L, seq++, r)); wake(); }
     }
     // ---- frames: Android's vsync on the display's refresh (120 Hz on ProMotion), paused while nothing waits ----
     // A link that never calls back, or crawls (a Simulator with no window on screen runs it at about 1 Hz), must not make
