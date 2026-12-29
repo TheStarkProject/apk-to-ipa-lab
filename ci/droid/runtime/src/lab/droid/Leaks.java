@@ -44,7 +44,9 @@ public final class Leaks {
         "android.os.Looper", "android.os.Handler", "android.app.Activity", "android.app.Dialog", "android.view.LayoutInflater", "android.widget.AbsListView",
         "android.view.ViewTreeObserver", "android.animation.ValueAnimator", "android.view.Choreographer", "lab.droid.Painter", "lab.droid.Broadcasts",
         "org.robovm.rt.VM", "org.robovm.objc.ObjCBlock", "org.robovm.apple.dispatch.DispatchQueue", "org.robovm.apple.foundation.NSObject", "lab.droid.Leaks",
-        "android.os.MessageQueue", "android.view.Window", "android.widget.ListView", "android.widget.ArrayAdapter", "android.text.Layout", "android.widget.TextView" };
+        "android.os.MessageQueue", "android.view.Window", "android.widget.ListView", "android.widget.ArrayAdapter", "android.text.Layout", "android.widget.TextView",
+        "org.robovm.objc.RunnableAsObjCBlockMarshaler", "org.robovm.objc.block.VoidBlock$Marshaler", "org.robovm.objc.block.VoidBooleanBlock$Marshaler",
+        "org.robovm.objc.ObjCBlock$Wrapper", "android.view.View$AttachInfo", "lab.droid.ios.IWeb", "lab.droid.ios.IosAv", "lab.droid.ios.Notifications" };
     /**
      * Lab runs only: the chain of fields from a static field (or a thread) to target, found by a walk over the object graph
      * by reflection, weak references left out. Slow (seconds), once per run.
@@ -72,7 +74,8 @@ public final class Leaks {
                 return b.substring(4) + " [" + seen + " objects looked at]";
             }
             Class<?> c = o.getClass();
-            if (o instanceof java.lang.ref.Reference || o instanceof Class || o instanceof String) continue;
+            if (o instanceof Class || o instanceof String) continue;
+            // a weak reference's own target is left out, but not what its subclass holds strongly (WeakHashMap's values)
             if (c.isArray()) {
                 if (c.getComponentType().isPrimitive()) continue;
                 Object[] a = (Object[]) o;
@@ -82,7 +85,7 @@ public final class Leaks {
             java.lang.reflect.Field[] fs = fields.get(c);
             if (fs == null) {
                 java.util.List<java.lang.reflect.Field> l = new java.util.ArrayList<java.lang.reflect.Field>();
-                for (Class<?> k = c; k != null && k != Object.class; k = k.getSuperclass())
+                for (Class<?> k = c; k != null && k != Object.class && k != java.lang.ref.Reference.class; k = k.getSuperclass())
                     for (java.lang.reflect.Field f : k.getDeclaredFields()) {
                         if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
                         try { f.setAccessible(true); l.add(f); } catch (Throwable t) { }
