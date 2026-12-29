@@ -11,6 +11,8 @@ import org.robovm.objc.block.Block1;
  *  and its buttons (MPRemoteCommandCenter) sent back to the session as transport controls. */
 public final class IosNowPlaying implements lab.droid.NowPlaying {
     private final Map<MPRemoteCommand, NSObject> mTargets = new HashMap<MPRemoteCommand, NSObject>();
+    /** the media session's transport controls now (picture in picture's play and pause go there too) */
+    static volatile Commands sTo;
     private Commands mTo; private String mArtPath; private MPMediaItemArtwork mArt;
 
     public void update(String title, String artist, String album, long durationMs, long positionMs, float speed, boolean playing, String artworkPath) {
@@ -33,7 +35,7 @@ public final class IosNowPlaying implements lab.droid.NowPlaying {
     public void commands(Set<String> names, Commands to) {
         MPRemoteCommandCenter c = MPRemoteCommandCenter.getSharedCommandCenter();
         for (Map.Entry<MPRemoteCommand, NSObject> e : mTargets.entrySet()) { e.getKey().removeTarget(e.getValue()); e.getKey().setEnabled(false); }
-        mTargets.clear(); mTo = to;
+        mTargets.clear(); mTo = to; sTo = to;
         if (names == null || to == null) { MPNowPlayingInfoCenter.getDefaultCenter().setNowPlayingInfo(null); mArtPath = null; mArt = null; return; }
         for (String n : names) {
             MPRemoteCommand cmd =

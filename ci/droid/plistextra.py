@@ -64,7 +64,7 @@ def main():
         except OSError: pass
     modes = []
     # a media player (foreground media playback, a media browser or session service) keeps playing with the screen off
-    if re.search(r"FOREGROUND_SERVICE_MEDIA_PLAYBACK|mediaPlayback|android\.media\.browse\.MediaBrowserService|androidx\.media3\.session\.Media(Session|Library)Service", raw):
+    if re.search(r"FOREGROUND_SERVICE_MEDIA_PLAYBACK|mediaPlayback|android\.media\.browse\.MediaBrowserService|androidx\.media3\.session\.Media(Session|Library)Service|supportsPictureInPicture=.true.", raw):   # (picture in picture needs it too)
         modes.append("audio")
     # Firebase Cloud Messaging (APNs on iPhone): data-only pushes wake the app in the background
     if acts & {"com.google.firebase.MESSAGING_EVENT", "com.google.android.c2dm.intent.RECEIVE"}:

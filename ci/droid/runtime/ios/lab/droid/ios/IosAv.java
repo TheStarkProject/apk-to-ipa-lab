@@ -98,6 +98,7 @@ final class IosAv implements Av {
             clock.setRate(0); clock.setTime(CMTime.create(-1000000L, 1000000));
             layer.setControlTimebase(clock);
             setSink(s);
+            IosPip.video(layer, clock);
             if (sps.size() > 0) onFormat();
         }
         protected void onFormat() {
@@ -155,7 +156,7 @@ final class IosAv implements Av {
             if (sink != null) { sink.put(layer); int[] z = size(); if (z != null) sink.setContentSize(z[0], z[1]); }
         }
         public synchronized void release() {
-            if (released) return; released = true; pending.clear();
+            if (released) return; released = true; pending.clear(); IosPip.gone(layer);
             final ISink s = sink; sink = null;
             main(new Runnable() { public void run() { layer.flushAndRemoveImage(); if (s != null) s.remove(layer); } });
         }

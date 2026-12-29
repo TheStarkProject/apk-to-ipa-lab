@@ -610,7 +610,7 @@ class Builder:
                     c = {"kind": "activity" if tag == "activity-alias" else tag, "metaData": cm,
                          # an activity-alias: another name (and launcher entry) for targetActivity (Session's app disguise)
                          "targetActivity": full(el.get(NS_A + "targetActivity")) if tag == "activity-alias" and el.get(NS_A + "targetActivity") else None, "label": el.get(NS_A + "label"), "exported": el.get(NS_A + "exported"), "enabled": el.get(NS_A + "enabled"),
-                         "permission": el.get(NS_A + "permission"), "authorities": el.get(NS_A + "authorities"), "process": el.get(NS_A + "process"),
+                         "permission": el.get(NS_A + "permission"), "authorities": el.get(NS_A + "authorities"), "pip": el.get(NS_A + "supportsPictureInPicture"), "process": el.get(NS_A + "process"),
                          "grantUriPermissions": el.get(NS_A + "grantUriPermissions"), "initOrder": el.get(NS_A + "initOrder"), "configChanges": el.get(NS_A + "configChanges"),
                          "actions": [x.get(NS_A + "name") for f in el.findall("intent-filter") for x in f.findall("action")],
                          # each filter's actions and categories: an intent matches a filter only when the filter has all its
