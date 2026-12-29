@@ -110,6 +110,10 @@ public final class Droid {
         // the few /proc and /sys files Java code reads about its own process (same place as the fonts: LabBlockGuardOs)
         System.setProperty("lab.pid", String.valueOf(android.os.Process.myPid())); System.setProperty("lab.package", String.valueOf(res.pkg));
         System.setProperty("lab.proc", new File(System.getProperty("java.io.tmpdir", "/tmp"), "labproc").getPath());
+        // JNA (Firefox, Bitwarden, Element X...): load the app's own libjnidispatch.so with System.loadLibrary, as on
+        // Android, not a copy unpacked from its jar for the desktop system it thinks it's on (it has none for iOS)
+        if (System.getProperty("jna.nosys") == null) System.setProperty("jna.nosys", "false");
+        if (System.getProperty("jna.nounpack") == null) System.setProperty("jna.nounpack", "true");
         KeyStoreProvider.install();   // "AndroidKeyStore" for apps that keep their keys there
         Offline.install();   // the converter's offline setting: no network, as in airplane mode
         log("droid: start " + res.pkg + " density " + res.density + " screen " + b.screenWidth() + "x" + b.screenHeight());
