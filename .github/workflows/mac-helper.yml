@@ -18,7 +18,7 @@ env:
 jobs:
   mac:
     runs-on: ${{ inputs.runner }}
-    timeout-minutes: 180
+    timeout-minutes: 240   # a batch of long runs (30+ minutes an app) needs more than 3 hours of one Mac
     steps:
       - uses: actions/checkout@v4
         with: { sparse-checkout: "ci/sim\nci/mac" }

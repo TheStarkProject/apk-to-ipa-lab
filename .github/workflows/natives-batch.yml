@@ -15,7 +15,7 @@ name: natives-batch
 on:
   workflow_dispatch:
     inputs:
-      apps: { description: "one app per line, or separated by ';': NAME URL (URL = APK address, release tag/file, or fdroid:PKG and the other kinds in ci/droid/wide/apps.txt)", required: true }
+      apps: { description: "one app per line, or separated by ';': NAME URL (URL = APK address, release tag/file, fdroid:PKG and the other kinds in ci/droid/wide/apps.txt, or one of the lab's test apps: testapp, mediacheck, homecheck, lifecheck)", required: true }
       wait: { default: "45", description: "seconds to watch each app in the Simulator" }
       mac: { default: "arm", description: "arm (check on Apple-chip Macs, where translated native code runs too), or none (Linux part and builds only)" }
       runner: { default: "", description: "kinds of Mac to ask for, in turn, separated by spaces (blank: macos-26 xcode-27 macos-15)" }
@@ -75,6 +75,7 @@ jobs:
         run: |
           mkdir -p in
           case "$APK_IN" in
+            testapp|mediacheck|homecheck|lifecheck) ci/droid/$APK_IN/build-apk.sh in/app.apk ;;   # the lab's own test apps, built from ci/droid
             http*) curl -sSfL -o in/app.apk "$APK_IN" ;;
             fdroid:*|izzy:*|gh:*|itch:*|page:*|special:*)   # the wide survey's source kinds (ci/droid/wide/apps.txt)
               U=$(python3 -c 'import sys; sys.path.insert(0, "ci/droid/wide"); import resolve; print(resolve.resolve(sys.argv[1]))' "$APK_IN")

@@ -74,6 +74,9 @@ public final class HeadlessExtras implements Extras {
     static final double[] HERE = { 51.50073, -0.12463, 12, 8, 0, -1, 4 };
     public int locationPermission() { return 1; }
     public void requestLocationPermission(Done<Boolean> done) { note("location permission asked (allowed)"); later(done, true); }
+    // the bench answers yes to every question, as before Dec 29 (iPhone's real answers are checked in the Simulator)
+    public int permission(String kind) { return 1; }
+    public void requestPermission(String kind, Done<Boolean> done) { note(kind + " permission asked (allowed)"); later(done, true); }
     public Object startLocation(final LocationSink sink, int accuracyMeters, final long intervalMs) {
         note("location updates started (accuracy " + accuracyMeters + " m, every " + intervalMs + " ms)");
         final boolean[] on = { true };

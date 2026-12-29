@@ -7,6 +7,10 @@
 #   ui NAME (save the accessibility tree, list its texts) | sample NAME [SECONDS] (where the app's threads spend their time) | uiat X Y (the element at one point) | relaunch (quit and restart the app) | serve DIR [PORT] (a folder of ci/sim over HTTP on 127.0.0.1) | expect TEXT (the text must be on screen: PASS/FAIL) | moving [SECONDS] [LEAST %] (the picture must change: PASS/FAIL) |
 #   keyboard add (the app's keyboard extension, added in Settings) | kbtap X% Y% (a key of that keyboard) | open URL | typed TEXT (a fixtures/keyboard page's text box holds it: PASS/FAIL) |
 #   health (the phone check of a HEALTH=1 build) | memory NAME (the app's and its extensions' memory) | extlog (the extensions' log lines) | groupfiles NAME (the app's widget pictures) | # comment
+#   away (another app comes to the front: this one goes to the background) | back (this app comes to the front again) |
+#   update (the same app, a newer version number, installed over this one, then started: is everything still there?) |
+#   logexpect TEXT (the app's output has that text since its last start: PASS/FAIL) | repeat N ... end (the steps between, N times) |
+#   "# norecord" anywhere in the file: no screen recording (long runs: a recording grows by about 50 MB a minute)
 # Writes <out>/sim.md (a summary line first; then launched? still running? crash? each step), <out>/sim-<n>s.png
 # screenshots, sim-console.log, sim-applog.log, crash reports, and for steps a recording (sim-steps.mp4/.gif,
 # sim-sheet.png). Exit 0 only if the app is still running at the end and every step and expect passed.
@@ -122,8 +126,25 @@ for t in 5 $(( WAIT / 2 )) $WAIT; do
 done
 PH "watched ${GONE:-$WAIT}s"
 SN=0; SF=0; EP=0; EF=0   # steps done / failed, expects passed / failed
-if [ -n "$GONE" ] && [ -n "$STEPS" ] && ! grep -qE '^relaunch' "$STEPS"; then echo "input steps skipped: the app isn't running" >> "$OUT/sim.md"; STEPS=""; fi
+if [ -n "$GONE" ] && [ -n "$STEPS" ] && ! grep -qE '^(relaunch|update)' "$STEPS"; then echo "input steps skipped: the app isn't running" >> "$OUT/sim.md"; STEPS=""; fi
 if [ -n "$STEPS" ] && [ -f "$STEPS" ]; then
+  # "repeat N" ... "end" (nested too) written out N times, so the step loop below reads one plain list
+  python3 -I - "$STEPS" "$OUT/steps-expanded.txt" <<'PYREP' && STEPS="$OUT/steps-expanded.txt"
+import sys
+src = [l.rstrip("\r\n") for l in open(sys.argv[1], errors="replace")]
+def block(i, depth):
+    out = []
+    while i < len(src):
+        l = src[i]; w = l.split()
+        if w[:1] == ["repeat"] and len(w) > 1 and w[1].isdigit():
+            body, i = block(i + 1, depth + 1)
+            for k in range(int(w[1])): out += [f"# round {k + 1} of {w[1]}"] + body
+            continue
+        if w[:1] == ["end"] and depth: return out, i + 1
+        out.append(l); i += 1
+    return out, i
+open(sys.argv[2], "w").write("\n".join(block(0, 0)[0]) + "\n")
+PYREP
   # input: AXe (cameroncooke/AXe, one ready-built program). Meta's idb is not used: no build for older Macs.
   # SIM_AXE_VERSION=v1.6.0: a landscape-only game is drawn turned on the portrait screen, and AXe 1.7+ then fails
   # ("screenshot probing failed for a landscape accessibility frame") or moves the point. 1.6.0 taps the raw
@@ -232,8 +253,12 @@ if [ -n "$STEPS" ] && [ -f "$STEPS" ]; then
       [a-z]) printf '%d' $(( $(printf '%d' "'$(echo "$1" | tr A-Z a-z)") - 93 ));;
       *) echo "$1";; esac; }   # HID usage codes; a number is sent as it is
     # a short screen recording of the steps (turned into a GIF and a contact sheet at the end)
-    xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/sim-steps.mov" > "$OUT/record.log" 2>&1 & REC=$!
-    sleep 2
+    REC=""; if grep -qE '^# norecord' "$STEPS"; then echo "no screen recording (# norecord)" >> "$OUT/sim.md"
+    else xcrun simctl io "$UDID" recordVideo --codec=h264 --force "$OUT/sim-steps.mov" > "$OUT/record.log" 2>&1 & REC=$!; sleep 2; fi
+    RL=0   # restarts of the app by relaunch or update: each writes its output to sim-console-N.log
+    LOGNOW() { [ "$RL" = 0 ] && echo "$OUT/sim-console.log" || echo "$OUT/sim-console-$RL.log"; }
+    LAUNCH2() {   # start the app again, its output kept (sim-console-N.log)
+      RL=$((RL+1)); RUN "$1" xcrun simctl launch --stdout="$OUT/sim-console-$RL.log" --stderr="$OUT/sim-console-$RL.log" "$UDID" "$BID"; }
     while IFS= read -r line <&3 || [ -n "$line" ]; do
       line="${line%$'\r'}"; cmd="${line%% *}"; arg="${line#"$cmd"}"; arg="${arg# }"
       read -r a b c d <<< "$arg"
@@ -241,7 +266,7 @@ if [ -n "$STEPS" ] && [ -f "$STEPS" ]; then
       case "$cmd" in tap|swipe|hold|tapon|trytap|type|softtype|key|wait|moving|expect|uiat|ui|sample)
         if [ -z "$GONE" ] && ! ALIVE; then GONE=steps; echo "the app is gone (before: $line)" >> "$OUT/sim.md"
           xcrun simctl io "$UDID" screenshot "$OUT/sim-gone.png" > /dev/null 2>&1; fi
-        if [ "$GONE" = steps ] && ! grep -qE '^relaunch' "$STEPS"; then echo "the steps from \"$line\" on are skipped" >> "$OUT/sim.md"; SF=$((SF+1)); break; fi;; esac
+        if [ "$GONE" = steps ] && ! grep -qE '^(relaunch|update)' "$STEPS"; then echo "the steps from \"$line\" on are skipped" >> "$OUT/sim.md"; SF=$((SF+1)); break; fi;; esac
       case "$cmd" in
         tap) RUN "tap $a $b" axe tap -x "$(X "$a" "$b")" -y "$(Y "$a" "$b")" --udid "$UDID"
           # AXe can switch between upright and sideways points for a sideways game during a run (Capybara, Dec 22:
@@ -329,7 +354,27 @@ if [ -n "$STEPS" ] && [ -f "$STEPS" ]; then
           python3 -m http.server "${b:-8765}" --bind 127.0.0.1 --directory "$HERE/$a" > "$OUT/serve.log" 2>&1 & SRV=$!
           sleep 1; echo "serve $a on port ${b:-8765}" >> "$OUT/sim.md";;
         relaunch) timeout 60 xcrun simctl terminate "$UDID" "$BID" > /dev/null 2>&1; sleep 2   # quit and start again: do saves survive?
-          RUN "relaunch" xcrun simctl launch "$UDID" "$BID";;
+          LAUNCH2 "relaunch"; GONE="";;
+        away)   # another app to the front (Settings), as pressing Home or switching apps does: this one goes to the background
+          RUN "away (Settings to the front)" xcrun simctl launch "$UDID" com.apple.Preferences;;
+        back)   # this app to the front again (no restart: the same process, if iOS kept it)
+          bp=$(pgrep -nx "$EXE"); RUN "back" xcrun simctl launch "$UDID" "$BID"; sleep 1
+          np=$(pgrep -nx "$EXE"); if [ -n "$bp" ] && [ "$bp" = "$np" ]; then echo "  back: the same process ($bp), not restarted" >> "$OUT/sim.md"
+          else echo "  back: the app was started afresh (pid ${bp:-none} -> ${np:-none})" >> "$OUT/sim.md"; fi;;
+        update)   # a newer version of the same app installed over it, as the App Store or a sideloading app does
+          U=/tmp/sim-update/$(basename "$APP"); rm -rf /tmp/sim-update; mkdir -p /tmp/sim-update; cp -R "$APP" "$U"
+          for k in CFBundleVersion CFBundleShortVersionString; do v=$(/usr/libexec/PlistBuddy -c "Print :$k" "$U/Info.plist" 2>/dev/null || echo 1)
+            /usr/libexec/PlistBuddy -c "Set :$k $v.1" "$U/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :$k string $v.1" "$U/Info.plist"; done
+          codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$U" > /dev/null 2>&1
+          dc=$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)
+          RUN "update (version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$U/Info.plist") installed over the running app)" xcrun simctl install "$UDID" "$U"
+          dn=$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)
+          echo "  update: data folder $([ "$dc" = "$dn" ] && echo "kept (${dn##*/})" || echo "MOVED: ${dc##*/} -> ${dn##*/}")" >> "$OUT/sim.md"
+          sleep 2; LAUNCH2 "start after the update"; GONE="";;
+        logexpect)   # the app's output (since it last started) has this text: PASS/FAIL, retried for up to ~10 s
+          ok_=""; for t in 1 2 3 4 5; do grep -aqF -- "$arg" "$(LOGNOW)" 2>/dev/null && { ok_=1; break; }; sleep 2; done
+          if [ -n "$ok_" ]; then echo "logexpect \"$arg\": PASS" >> "$OUT/sim.md"; EP=$((EP+1))
+          else echo "logexpect \"$arg\": FAIL (not in $(basename "$(LOGNOW)"))" >> "$OUT/sim.md"; EF=$((EF+1)); fi;;
         grant)   # answer an iOS permission ahead (location, photos, contacts, microphone...): its alert then never shows. Quits the app if running
           RUN "grant $a" xcrun simctl privacy "$UDID" grant "$a" "$BID";;
         simlocation) RUN "simlocation $a,$b" xcrun simctl location "$UDID" set "$a,$b";;   # where the Simulator says it is (it has no fix otherwise)
@@ -418,7 +463,7 @@ PM
         *) echo "unknown step: $line" >> "$OUT/sim.md"; SF=$((SF+1));;
       esac
     done 3< "$STEPS"
-    sleep 1; kill -INT $REC 2>/dev/null; wait $REC 2>/dev/null; rm -f "$OUT/ui-now.json"
+    sleep 1; [ -n "$REC" ] && { kill -INT $REC 2>/dev/null; wait $REC 2>/dev/null; }; rm -f "$OUT/ui-now.json"
     [ -n "${SRV:-}" ] && kill "$SRV" 2>/dev/null
     PH "steps done"
     # running right after the steps? (the recording's GIF work below can take minutes and starve a 3D game of CPU:
@@ -467,6 +512,28 @@ if [ "${ENDED:-}" = running ] || { [ -z "${ENDED:-}" ] && ALIVE; }; then
 else
   echo "RESULT: NOT running after ${WAIT}s (crashed or quit)" | tee -a "$OUT/sim.md"; ok=1
 fi
+# a long run: how the app's memory went (mem.txt, every 5 s) and how many errors it caught and carried on from
+if [ -s "$OUT/mem.txt" ]; then
+  python3 -I - "$OUT/mem.txt" <<'PYMEM' | tee "$OUT/mem-summary.txt" >> "$OUT/sim.md"
+import sys, statistics
+v = [int(l.split()[1]) for l in open(sys.argv[1]) if len(l.split()) >= 2 and l.split()[1].isdigit()]
+if len(v) >= 24:   # two minutes or more
+    mins = len(v) * 5 / 60
+    # the first two minutes are start-up (caches filling); then the first and last five minutes, as medians
+    w = min(60, max(6, len(v) // 6)); a = v[24:24 + w] or v[:w]; b = v[-w:]
+    ma, mb = statistics.median(a), statistics.median(b)
+    per10 = (mb - ma) / max(1e-9, (len(v) - 24 - w) * 5 / 600) if len(v) > 24 + w else 0
+    print(f"memory over {mins:.0f} min: {v[0]} MB at the start, {ma:.0f} MB after start-up, {mb:.0f} MB at the end, peak {max(v)} MB; "
+          f"growth {per10:+.1f} MB per 10 min after start-up ({'steady' if abs(per10) < 5 else 'GROWING' if per10 > 0 else 'falling'})")
+else:
+    print(f"memory: {len(v)} samples ({v[-1] if v else 0} MB at the end): too short a run to see a trend")
+PYMEM
+fi
+nc=$(cat "$OUT"/sim-console*.log 2>/dev/null | grep -ac "droid-crash: ")
+[ "${nc:-0}" -gt 0 ] && echo "caught errors: $nc droid-crash line(s), $(cat "$OUT"/sim-console*.log | grep -a "droid-crash: " | sed -E 's/.*droid-crash: ([^:(]*).*/\1/' | sort | uniq -c | sort -rn | head -5 | awk '{c=$1; $1=""; printf "%s x%d;", $0, c}')" >> "$OUT/sim.md"
+# the app's output after a relaunch or update (sim-console-N.log) goes on the end of sim-console.log, so the error and
+# perf summaries below read all of it
+for f in $(ls "$OUT"/sim-console-*.log 2>/dev/null | sort -t- -k3n); do { echo "=== $(basename "$f") ==="; cat "$f"; } >> "$OUT/sim-console.log"; done
 # crash reports written since launch. ReportCrash can take a minute over a very big app (Flappy Bird's 32-bit build:
 # it was still reading the 120 MB executable when this looked, Dec 25), so an app that is gone waits up to 90 s for one
 if [ -n "$GONE" ]; then

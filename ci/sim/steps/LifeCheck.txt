@@ -1,0 +1,91 @@
+# Life Check (ci/droid/lifecheck): everyday use on iPhone. Saved data across a restart and an update over the top,
+# Android's lifecycle order when the app goes to the background and comes back, iPhone's notification and camera
+# prompts (one allowed, one refused: the app must hear each answer), a notification tapped from the background opening
+# the app on its screen, then a 35-minute run (screens opened and closed every second, pictures drawn, files and rows
+# written) with the app sent away and back every 5 minutes, memory watched throughout (mem.txt, sim.md's memory line).
+# norecord
+wait 3
+shot start
+expect Launch 1
+expect Saved data: first launch
+expect Life order: ok
+# iPhone's notification prompt (Android 13's permission): Allow
+tapon Ask notifications
+wait 3
+shot notification-prompt
+ui notification-prompt
+trytap Allow
+wait 3
+expect Notifications permission: granted
+logexpect notifications prompt answered: allowed
+# the camera prompt: Don't Allow (the curly apostrophe of iPhone's button is matched by the rest of its words)
+tapon Ask camera
+wait 3
+shot camera-prompt
+trytap t Allow
+wait 3
+expect Camera permission: not granted
+logexpect camera prompt answered: not allowed
+expect Life order: ok
+# to the background and back: onPause, onStop, the screen-hidden memory trim, then onRestart, onStart, onResume
+away
+wait 8
+back
+wait 3
+shot back
+expect Life order: ok
+expect restarted 1
+expect Trim memory: 1 times, last level 20
+logexpect life: stopped
+logexpect life: restarted
+# a notification, tapped from the background: the app opens on the screen it names
+tapon Notify
+wait 1
+away
+wait 2
+shot banner
+tap 50% 7%
+wait 4
+shot opened
+expect Opened from notification: yes
+logexpect notification tapped: its content intent runs
+# quit and start again: everything saved is still there
+relaunch
+wait 8
+shot relaunched
+expect Launch 2
+expect Saved data: ok
+expect Notifications permission: granted
+expect Camera permission: not granted
+# a newer version installed over it (as an update does): still there
+update
+wait 8
+shot updated
+expect Launch 3
+expect Saved data: ok
+expect Life order: ok
+# the long run: about 35 minutes, away and back every 5
+memory before-churn
+tapon Start churn
+wait 5
+repeat 7
+repeat 5
+wait 58
+end
+memory churn
+expect Life order: ok
+away
+wait 10
+back
+wait 3
+end
+shot after-churn
+ui after-churn
+expect Churn:
+expect Life order: ok
+memory end
+# and once more after all that: the saved data
+relaunch
+wait 8
+expect Launch 4
+expect Saved data: ok

@@ -36,6 +36,16 @@ public class NotificationManager {
         synchronized (sActive) { sActive.put(key(tag, id), new StatusBarNotification(pkg, pkg, id, tag, 0, 0, 0, n, null, System.currentTimeMillis())); }
         n.lab$post(lab$nativeId(tag, id));
     }
+    /** the person tapped the iPhone notification with this native id: its content intent runs (and it goes, if auto-cancel) */
+    public static void lab$tapped(int nativeId) {
+        StatusBarNotification hit = null; String k = null;
+        synchronized (sActive) { for (Map.Entry<String, StatusBarNotification> e : sActive.entrySet()) if (lab$nativeId(e.getValue().getTag(), e.getValue().getId()) == nativeId) { hit = e.getValue(); k = e.getKey(); } }
+        if (hit == null) { Droid.log("droid: notification tapped: not one the app posted since it started (it opens as it is)"); return; }
+        Notification n = hit.getNotification();
+        if ((n.flags & Notification.FLAG_AUTO_CANCEL) != 0) synchronized (sActive) { sActive.remove(k); }
+        Droid.log("droid: notification tapped: " + (n.contentIntent != null ? "its content intent runs" : "it has no content intent"));
+        if (n.contentIntent != null) try { n.contentIntent.send(); } catch (Throwable t) { Droid.report("notification tap", t); }
+    }
     public void notify(int id, Notification n) { notify(null, id, n); }
     public void notify(String tag, int id, Notification n) { if (n == null) throw new IllegalArgumentException("notification is null"); lab$record(tag, id, n); }
     public void notifyAsPackage(String pkg, String tag, int id, Notification n) { notify(tag, id, n); }
@@ -77,7 +87,8 @@ public class NotificationManager {
         synchronized (sChannels) { sGroups.remove(id); for (Iterator<NotificationChannel> it = sChannels.values().iterator(); it.hasNext(); ) if (id.equals(it.next().getGroup())) it.remove(); }
     }
 
-    public boolean areNotificationsEnabled() { return true; }
+    /** false only once the person turned this app's notifications off in iPhone's prompt or Settings */
+    public boolean areNotificationsEnabled() { lab.droid.Extras x = lab.droid.Extras.Holder.extras; return x == null || x.permission("notifications") >= 0; }
     public boolean areNotificationsPaused() { return false; }
     public boolean areBubblesAllowed() { return false; }
     public boolean areBubblesEnabled() { return false; }

@@ -210,8 +210,45 @@ public final class Droid {
     static RuntimeException rethrow(Throwable t) { if (t instanceof Error) throw (Error) t; return t instanceof RuntimeException ? (RuntimeException) t : new RuntimeException(t); }
     static int pendingLaunches;
     private static long[] relaunchTimes = new long[8]; private static int relaunchCount; private static boolean gaveUp;
+    /** an activity's android:launchMode: standard, singleTop, singleTask or singleInstance (apktool may leave a number) */
+    static String launchMode(String cls) {
+        try {
+            Object acts = res.manifest.get("activities"); Object a = acts instanceof Map ? ((Map<?, ?>) acts).get(cls) : null;
+            Object m = a instanceof Map ? ((Map<?, ?>) a).get("launchMode") : null;
+            String v = m == null ? "" : String.valueOf(m);
+            if (v.equals("1")) return "singleTop"; if (v.equals("2")) return "singleTask"; if (v.equals("3") || v.equals("4")) return "singleInstance";
+            return v.isEmpty() ? "standard" : v;
+        } catch (Throwable t) { return "standard"; }
+    }
+    /**
+     * As Android: an activity already running gets the intent through onNewIntent instead of a second copy when it is on
+     * top and is singleTop (or the intent says FLAG_ACTIVITY_SINGLE_TOP), or when it is singleTask or singleInstance, or
+     * the intent says CLEAR_TOP with SINGLE_TOP (the screens above it close first). A tapped notification usually opens
+     * its app this way. Returns true when the intent was delivered.
+     */
+    static boolean reuse(String name, Intent intent) {
+        int fl = intent.getFlags(); String lm = launchMode(name);
+        Activity t = top();
+        boolean singleTop = (fl & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0 || !lm.equals("standard");
+        if (t != null && t.getClass().getName().equals(name) && !t.isFinishing() && singleTop) {
+            log("droid: " + name.substring(name.lastIndexOf('.') + 1) + " is on top (" + lm + "): the intent goes to its onNewIntent");
+            t.lab$newIntent(intent); return true;
+        }
+        boolean task = lm.equals("singleTask") || lm.equals("singleInstance") || (fl & Intent.FLAG_ACTIVITY_CLEAR_TOP) != 0 && (fl & Intent.FLAG_ACTIVITY_SINGLE_TOP) != 0;
+        if (!task || (fl & Intent.FLAG_ACTIVITY_CLEAR_TASK) != 0) return false;
+        Activity found = null;
+        for (Activity x : stack) if (x.getClass().getName().equals(name) && !x.isFinishing()) found = x;
+        if (found == null) return false;
+        log("droid: " + name.substring(name.lastIndexOf('.') + 1) + " is running (" + lm + "): the screens above it close and the intent goes to its onNewIntent");
+        List<Activity> above = new ArrayList<Activity>(stack.subList(stack.indexOf(found) + 1, stack.size()));
+        Collections.reverse(above);
+        for (Activity x : above) x.finish();
+        found.lab$newIntent(intent);
+        return true;
+    }
     static void create(final String name, final Intent intent, final int requestCode, final Activity from) {
         guard("start " + name, new Runnable() { public void run() {
+            if (requestCode < 0 && reuse(name, intent)) return;
             Activity a;
             try { a = (Activity) Class.forName(name).newInstance(); }
             catch (Throwable t) { throw new RuntimeException("can't create activity " + name, t); }
@@ -391,9 +428,30 @@ public final class Droid {
         if (be == null) return;
         final Activity a = top();
         if (what.equals("start")) guard("settings saved by the app's extensions", new Runnable() { public void run() { Prefs.reloadChanged(); } });
-        if (what.equals("stop") && a != null) guard("onPause/onStop", new Runnable() { public void run() { a.performPause(); } });
-        else if ((what.equals("resume") || what.equals("start")) && a != null) guard("onResume", new Runnable() { public void run() { a.performResume(); } });
-        else if (what.equals("lowmemory") && app != null) guard("onLowMemory", new Runnable() { public void run() { app.onLowMemory(); if (a != null) a.onLowMemory(); } });
+        if (System.getenv("LAB_THREADS") != null) log("droid: app " + what + (a == null ? "" : " (" + a.getClass().getName() + ")"));
+        // iPhone's four steps, as Android's: resign active = onPause (Control Center, a call, a system prompt, the app
+        // switcher), background = onStop, foreground = onRestart/onStart, active = onResume. (Until Dec 29 a pull-down
+        // of Control Center left the app resumed, and coming back gave onStart and onResume before the app was active.)
+        if (what.equals("pause") && a != null) guard("onPause", new Runnable() { public void run() { a.lab$pauseOnly(); } });
+        else if (what.equals("stop") && a != null) {
+            guard("onPause/onStop", new Runnable() { public void run() { a.performPause(); } });
+            // Android tells the app its screen is hidden, so image caches (Glide, Coil, Fresco) let go of memory before
+            // iPhone suspends it: a suspended app with a smaller footprint is less likely to be closed by iOS
+            trim(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN, a);
+        }
+        else if (what.equals("start") && a != null) guard("onStart", new Runnable() { public void run() { a.lab$startOnly(); } });
+        else if (what.equals("resume") && a != null) guard("onResume", new Runnable() { public void run() { a.performResume(); } });
+        else if (what.equals("lowmemory") && app != null) {
+            trim(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL, a);
+            guard("onLowMemory", new Runnable() { public void run() { app.onLowMemory(); if (a != null) a.onLowMemory(); } });
+        }
+    }
+    /** onTrimMemory to the app (and what it registered), its activities and running services */
+    static void trim(final int level, final Activity top) {
+        guard("onTrimMemory", new Runnable() { public void run() {
+            if (app != null) app.onTrimMemory(level);
+            for (Activity x : new ArrayList<Activity>(stack)) x.onTrimMemory(level);
+        } });
     }
 
     /** the screen size changed (rotation, keyboard, split view): lay out again and tell the app, like a handled config change */

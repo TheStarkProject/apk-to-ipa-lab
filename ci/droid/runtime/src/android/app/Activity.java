@@ -149,7 +149,15 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
      *  down to one missing resume or focus step */
     static boolean lifeLog() { return System.getenv("LAB_THREADS") != null; }
     private boolean mWasStopped;
-    public final void performPause() {
+    /**
+     * iPhone's "will resign active" (Control Center or Notification Center pulled down, a call, a system prompt, the
+     * app switcher): onPause only, as Android does when a dialog of another app covers this one; the activity stays
+     * started until the app goes to the background (performPause then stops it).
+     */
+    public final void lab$pauseOnly() { lab$pausePart(); }
+    /** iPhone's "will enter foreground": onRestart and onStart; onResume follows once the app is active again */
+    public final void lab$startOnly() { if (!mFinished && mCreated) lab$start(); }
+    private void lab$pausePart() {
         if (mResumed) {
             if (lifeLog()) lab.droid.Droid.log("droid: pause " + getClass().getName() + (mFocused ? " (focus off)" : ""));
             if (mFocused) { mFocused = false; onWindowFocusChanged(false); }
@@ -158,6 +166,9 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
             for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityPaused(this);
             for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityPostPaused(this);
         }
+    }
+    public final void performPause() {
+        lab$pausePart();
         if (mStarted) {
             Bundle state = new Bundle(); onSaveInstanceState(state);
             for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityPreStopped(this);

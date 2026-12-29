@@ -43,8 +43,21 @@ public final class Main extends UIApplicationDelegateAdapter {
     }
     @Override public void willResignActive(UIApplication app) { Droid.lifecycle("pause"); }
     @Override public void didBecomeActive(UIApplication app) { Droid.lifecycle("resume"); }
-    @Override public void didEnterBackground(UIApplication app) { Droid.lifecycle("stop"); }
-    @Override public void willEnterForeground(UIApplication app) { Droid.lifecycle("start"); }
+    @Override public void didEnterBackground(final UIApplication app) {
+        Droid.lifecycle("stop");
+        // iPhone suspends an app the moment this returns; Android apps often save in onStop on their own threads (Room,
+        // DataStore, a file writer), so they get a few seconds to finish first, as on Android where the process runs on
+        final long[] task = { UIApplication.getInvalidBackgroundTask() };
+        try {
+            task[0] = app.beginBackgroundTask("droid saves", new Runnable() { public void run() { end(app, task); } });
+            org.robovm.apple.dispatch.DispatchQueue.getMainQueue().after(6, java.util.concurrent.TimeUnit.SECONDS, new Runnable() { public void run() { end(app, task); } });
+        } catch (Throwable t) { Droid.log("droid: no background time: " + t); }
+    }
+    private static void end(UIApplication app, long[] task) {
+        if (task[0] == UIApplication.getInvalidBackgroundTask()) return;
+        long t = task[0]; task[0] = UIApplication.getInvalidBackgroundTask(); app.endBackgroundTask(t);
+    }
+    @Override public void willEnterForeground(UIApplication app) { Notifications.refresh(0); Droid.lifecycle("start"); }   // (the person may have changed its notifications in Settings)
     @Override public void didReceiveMemoryWarning(UIApplication app) { Droid.lifecycle("lowmemory"); }
     // links into the app (its own URL schemes and https links) and push registration: lab.droid.links and IosExtras
     @Override public boolean openURL(UIApplication app, NSURL url, UIApplicationOpenURLOptions o) { if (!lab.droid.Widgets.link(url.getAbsoluteString())) lab.droid.links.Links.inbound(url.getAbsoluteString()); return true; }

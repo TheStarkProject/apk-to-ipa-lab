@@ -529,7 +529,8 @@ class Builder:
                     cls = full(el.get(NS_A + "targetActivity") if tag == "activity-alias" else nm)
                     if tag == "activity":
                         acts[cls] = {k: v for k, v in {"theme": el.get(NS_A + "theme"), "label": el.get(NS_A + "label"),
-                                    "orientation": el.get(NS_A + "screenOrientation"), "themeParents": chain(el.get(NS_A + "theme"))}.items() if v}
+                                    "orientation": el.get(NS_A + "screenOrientation"), "themeParents": chain(el.get(NS_A + "theme")),
+                                    "launchMode": el.get(NS_A + "launchMode")}.items() if v}
                     for f in el.findall("intent-filter"):
                         a = [x.get(NS_A + "name") for x in f.findall("action")]; c = [x.get(NS_A + "name") for x in f.findall("category")]
                         if "android.intent.action.MAIN" in a and "android.intent.category.LAUNCHER" in c and launcher is None: launcher = cls

@@ -1,0 +1,28 @@
+# CPU Info (Compose, reads the processor through its native library) left open for about 35 minutes on its live screen,
+# away and back every 5 minutes, memory watched throughout; then a restart and an update over the top.
+# norecord
+wait 15
+shot start
+memory start
+repeat 7
+repeat 5
+wait 50
+swipe 50% 75% 50% 35%
+wait 2
+swipe 50% 35% 50% 75%
+wait 2
+end
+memory round
+away
+wait 10
+back
+wait 3
+end
+shot after-run
+memory end
+relaunch
+wait 15
+shot relaunched
+update
+wait 15
+shot updated

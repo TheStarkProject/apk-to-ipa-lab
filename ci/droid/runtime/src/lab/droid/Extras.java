@@ -38,6 +38,10 @@ public interface Extras {
     }
     /** 0 = not asked yet, 1 = allowed, -1 = refused or restricted */
     int locationPermission();
+    /** iPhone's other questions, kind "notifications", "camera" or "microphone": 0 = not asked yet, 1 = allowed, -1 = refused */
+    int permission(String kind);
+    /** iPhone's prompt for that kind (answered at once if the person already answered); done gets whether it is allowed */
+    void requestPermission(String kind, Done<Boolean> done);
     void requestLocationPermission(Done<Boolean> done);
     /** start updates; returns a handle for stopLocation. accuracyMeters: 0 best, 100 block, 3000 city */
     Object startLocation(LocationSink sink, int accuracyMeters, long intervalMs);

@@ -186,6 +186,33 @@ public final class IosExtras implements Extras {
     }
 
     // ---- location ----
+    // ---- notifications, camera, microphone: iPhone's own prompts (lab.droid.Permissions) ----
+    public int permission(String kind) {
+        if (kind.equals("notifications")) return Notifications.state();
+        if (kind.equals("camera")) {
+            org.robovm.apple.avfoundation.AVAuthorizationStatus s = org.robovm.apple.avfoundation.AVCaptureDevice.getAuthorizationStatusForMediaType(org.robovm.apple.avfoundation.AVMediaType.Video);
+            return s == org.robovm.apple.avfoundation.AVAuthorizationStatus.Authorized ? 1 : s == org.robovm.apple.avfoundation.AVAuthorizationStatus.NotDetermined ? 0 : -1;
+        }
+        if (kind.equals("microphone")) {
+            org.robovm.apple.avfoundation.AVAudioSessionRecordPermission s = org.robovm.apple.avfoundation.AVAudioSession.getSharedInstance().getRecordPermission();
+            return s == org.robovm.apple.avfoundation.AVAudioSessionRecordPermission.Granted ? 1 : s == org.robovm.apple.avfoundation.AVAudioSessionRecordPermission.Undetermined ? 0 : -1;
+        }
+        return 1;
+    }
+    public void requestPermission(final String kind, final Done<Boolean> done) {
+        final VoidBooleanBlock back = new VoidBooleanBlock() { public void invoke(final boolean ok) {
+            Droid.log("droid: iPhone's " + kind + " prompt answered: " + (ok ? "allowed" : "not allowed"));
+            if (done != null) be.post(new Runnable() { public void run() { done.done(ok); } }, 0);
+        } };
+        try {
+            int st = permission(kind);
+            if (st != 0) { back.invoke(st > 0); return; }
+            if (kind.equals("notifications")) Notifications.ask(back);
+            else if (kind.equals("camera")) org.robovm.apple.avfoundation.AVCaptureDevice.requestAccessForMediaType(org.robovm.apple.avfoundation.AVMediaType.Video, back);
+            else if (kind.equals("microphone")) org.robovm.apple.avfoundation.AVAudioSession.getSharedInstance().requestRecordPermission(back);
+            else back.invoke(true);
+        } catch (Throwable t) { Droid.log("droid: " + kind + " prompt failed: " + t); back.invoke(false); }
+    }
     public int locationPermission() {
         CLAuthorizationStatus s = CLLocationManager.getAuthorizationStatus();
         if (s == CLAuthorizationStatus.NotDetermined) return 0;
