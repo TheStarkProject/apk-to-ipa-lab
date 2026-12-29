@@ -79,6 +79,7 @@ public final class Drawables {
         if (!(e instanceof Map)) return null;
         Map<String, Object> m = (Map<String, Object>) e;
         Object file = m.get("file");
+        if (Droid.rtl && m.get("fileRtl") != null) file = m.get("fileRtl");   // an autoMirrored icon on a right-to-left screen
         if (file != null) {
             String path = new File(Droid.be.bundleDir(), file.toString()).getPath();
             // the build records each picture's size; asking the platform decodes the whole image (slow on the main thread)

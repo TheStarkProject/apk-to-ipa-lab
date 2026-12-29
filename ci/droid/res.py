@@ -198,6 +198,14 @@ class Builder:
                 png = self.vector_png(t, name, path, tr)
                 ttint = getattr(self, "_vector_tint", None)
                 self.drawables[dkey] = ({"file": png, "d": 3, "vector": True, "tree": self.vector_tree(t, name, tr), **({"animated": True} if tr["tag"] == "animated-vector" else {}), **({"tint": ttint, "tintDefault": self.resolve_color(ttint) or "#de000000"} if ttint else {})}) if png else tr
+                # android:autoMirrored (back arrows, "next" chevrons): a mirrored copy for right-to-left screens
+                if png and str(tr.get("attrs", {}).get("android:autoMirrored", "")).lower() == "true":
+                    try:
+                        from PIL import Image
+                        rtl = png[:-4] + "-rtl.png"
+                        with Image.open(os.path.join(self.out, png)) as im: im.transpose(Image.FLIP_LEFT_RIGHT).save(os.path.join(self.out, rtl))
+                        self.drawables[dkey]["fileRtl"] = rtl
+                    except Exception as e: self.notes.append(f"mirrored {name}: {e!r}")
             else:
                 self.drawables[dkey] = tr
         elif t in ("drawable", "mipmap") and ext in (".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp"):
