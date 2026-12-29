@@ -329,11 +329,12 @@ public class MainActivity extends Activity {
         try {
             final long t0 = SystemClock.uptimeMillis();
             final android.media.MediaPlayer m = new android.media.MediaPlayer();
-            cleanup.add(new Runnable() { public void run() { m.release(); } });
+            // released when it ends, not by the next check: the bench's clock can run ahead of the sound
             android.content.res.AssetFileDescriptor fd = getResources().openRawResourceFd(R.raw.tune);
             m.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
             m.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() { public void onCompletion(android.media.MediaPlayer mp) {
                 say("mediaplayer: ogg played to the end " + (SystemClock.uptimeMillis() - t0) + " ms after start, duration " + mp.getDuration() + " ms");
+                mp.release();
             }});
             m.setOnPreparedListener(new android.media.MediaPlayer.OnPreparedListener() { public void onPrepared(android.media.MediaPlayer mp) { mp.start(); } });
             m.prepareAsync();
@@ -364,7 +365,7 @@ public class MainActivity extends Activity {
             sp.load(this, R.raw.clip, 1);
             ogg[0] = sp.load(this, R.raw.beep, 1);
         } catch (Throwable t) { say("soundpool crashed: " + t); }
-        next(new Runnable() { public void run() { audioFx(); } }, 4000);   // room for the Ogg tune to play to its end
+        next(new Runnable() { public void run() { audioFx(); } }, 2500);
     }
 
     /** audio effects on a player's session, as music apps do: equalizer, bass boost, virtualizer and loudness on an AudioTrack, a second of tone through them */
