@@ -557,6 +557,9 @@ PY
   # a media player (foreground media playback, a media browser or session service) keeps playing with the screen off
   BG=""; grep -qE 'FOREGROUND_SERVICE_MEDIA_PLAYBACK|mediaPlayback|android\.media\.browse\.MediaBrowserService|androidx\.media3\.session\.MediaSessionService|androidx\.media3\.session\.MediaLibraryService' "$W/dec/AndroidManifest.xml" 2>/dev/null \
     && BG='<key>UIBackgroundModes</key><array><string>audio</string></array>'
+  # an app with both (a music app with push messages) gets one list with both: a key twice breaks the plist
+  case "$EXTRA_PLIST" in *"<key>UIBackgroundModes</key>"*) [ -n "$BG" ] && { BG=""
+    EXTRA_PLIST=$(printf '%s' "$EXTRA_PLIST" | sed 's#<key>UIBackgroundModes</key><array>#<key>UIBackgroundModes</key><array><string>audio</string>#'); };; esac
   BID="com.duckyisc00l.$(echo "$NAME" | tr -cd 'A-Za-z0-9' | tr A-Z a-z)"
   # an Android keyboard becomes an iPhone keyboard extension (appex.py, after the builds); the app and its extensions share an app group
   APPEX_KINDS=$(python3 -I "$HERE/appex.py" kinds "$W/bundle/res.json" 2>/dev/null || true)
