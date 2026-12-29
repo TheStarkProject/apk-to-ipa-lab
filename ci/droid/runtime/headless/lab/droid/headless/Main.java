@@ -90,6 +90,12 @@ public final class Main {
                     lab.droid.SmsFilter.verdict(fb[0].trim(), fb.length > 1 ? fb[1].trim() : "", new lab.droid.Features.Done<Integer>() { public void done(Integer r) { v[0] = r == lab.droid.SmsFilter.JUNK ? "junk" : "allowed"; } });
                     be.run(1500); res = v[0]; lab.droid.Droid.log("headless: spam filter: " + v[0] + " for " + fb[0].trim());
                 }
+                else if (cmd.equals("pad")) {   // "pad connect", "pad A" (press and let go), "pad stick X Y": a game controller
+                    if (p[1].equals("connect")) lab.droid.Gamepads.connected(10, "Xbox Wireless Controller", 1, true);
+                    else if (p[1].equals("stick")) { float[] ax = new float[48]; ax[0] = Float.parseFloat(p[2]); ax[1] = Float.parseFloat(p[3]); lab.droid.Gamepads.axes(10, ax); }
+                    else { int code = p[1].equals("A") ? 96 : p[1].equals("B") ? 97 : p[1].equals("X") ? 99 : 100; lab.droid.Gamepads.button(10, code, true); be.run(80); lab.droid.Gamepads.button(10, code, false); }
+                    be.run(300); res = "ok";
+                }
                 else if (cmd.equals("tile")) { res = lab.droid.Tiles.link("lab://lab-tile?n=" + p[1]) ? "ok" : "FAIL"; be.run(800); }   // a Control Center control tapped
                 else if (cmd.equals("push")) { res = HeadlessExtras.testPush(s.substring(5)) ? "ok" : "FAIL (the app never registered for push)"; if (!res.equals("ok")) ok = false; be.run(400); }
                 else if (cmd.equals("back")) { be.back(); be.run(400); res = "ok"; }

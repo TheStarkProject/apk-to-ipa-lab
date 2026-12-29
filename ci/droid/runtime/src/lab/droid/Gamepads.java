@@ -53,12 +53,23 @@ public final class Gamepads {
     /** the axes now, indexed by MotionEvent.AXIS_*: sent when anything changed */
     public static void axes(final int id, float[] values) {
         final float[] v = Arrays.copyOf(values, 48);
-        synchronized (sAxes) { float[] last = sAxes.get(id); if (last != null && Arrays.equals(last, v)) return; sAxes.put(id, v); }
+        final float[] was;
+        synchronized (sAxes) { float[] last = sAxes.get(id); if (last != null && Arrays.equals(last, v)) return; sAxes.put(id, v); was = last == null ? new float[48] : last; }
         Droid.runOnMain(new Runnable() { public void run() {
             final Activity a = Droid.top(); if (a == null) return;
             final MotionEvent e = MotionEvent.lab$joystick(id, android.os.SystemClock.uptimeMillis(), v);
-            Droid.guard("game controller", new Runnable() { public void run() { a.dispatchGenericMotionEvent(e); } });
+            final boolean[] took = new boolean[1];
+            Droid.guard("game controller", new Runnable() { public void run() { took[0] = a.dispatchGenericMotionEvent(e); } });
+            // as Android: hat motion nobody took becomes d-pad keys (menus move with the d-pad)
+            if (!took[0]) { hat(id, was[MotionEvent.AXIS_HAT_X], v[MotionEvent.AXIS_HAT_X], KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT);
+                hat(id, was[MotionEvent.AXIS_HAT_Y], v[MotionEvent.AXIS_HAT_Y], KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN); }
         }});
+    }
+    private static void hat(int id, float from, float to, int neg, int pos) {
+        int a = Math.round(from), b = Math.round(to);
+        if (a == b) return;
+        if (a != 0) button(id, a < 0 ? neg : pos, false);
+        if (b != 0) button(id, b < 0 ? neg : pos, true);
     }
     private static boolean key(final KeyEvent e) {
         final Activity a = Droid.top(); if (a == null) return false;

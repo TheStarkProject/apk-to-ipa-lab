@@ -88,6 +88,12 @@ public class MainActivity extends FragmentActivity {
         root.addView(sv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
 
+        ((android.hardware.input.InputManager) getSystemService(INPUT_SERVICE)).registerInputDeviceListener(new android.hardware.input.InputManager.InputDeviceListener() {
+            public void onInputDeviceAdded(int id) { android.view.InputDevice d = android.view.InputDevice.getDevice(id);
+                report("gamepad connect", d != null && (d.getSources() & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD, d == null ? "no device" : d.getName() + ", player " + d.getControllerNumber()); }
+            public void onInputDeviceRemoved(int id) {}
+            public void onInputDeviceChanged(int id) {}
+        }, null);
         check("notification posted", 0, new Runnable() { public void run() { notification(); } });
         check("haptics", 100, new Runnable() { public void run() { haptics(); } });
         check("alarm", 200, new Runnable() { public void run() { alarm(); } });
@@ -105,6 +111,17 @@ public class MainActivity extends FragmentActivity {
         check("brightness", 8800, new Runnable() { public void run() { brightness(); } });
         check("print", 9000, new Runnable() { public void run() { print(); } });
         check("foreground service", 9400, new Runnable() { public void run() { startForegroundService(new android.content.Intent(MainActivity.this, Fg.class)); } });
+    }
+
+    // ---- game controllers: buttons as keys, sticks as joystick motion ----
+    @Override public boolean onKeyDown(int code, android.view.KeyEvent e) {
+        if (code == android.view.KeyEvent.KEYCODE_BUTTON_A && (e.getSource() & android.view.InputDevice.SOURCE_GAMEPAD) == android.view.InputDevice.SOURCE_GAMEPAD) { report("gamepad button", true, "A from device " + e.getDeviceId()); return true; }
+        return super.onKeyDown(code, e);
+    }
+    @Override public boolean onGenericMotionEvent(android.view.MotionEvent e) {
+        if ((e.getSource() & android.view.InputDevice.SOURCE_JOYSTICK) == android.view.InputDevice.SOURCE_JOYSTICK && Math.abs(e.getAxisValue(android.view.MotionEvent.AXIS_X)) > 0.4f) {
+            report("gamepad stick", true, "left stick x " + e.getAxisValue(android.view.MotionEvent.AXIS_X)); return true; }
+        return super.onGenericMotionEvent(e);
     }
 
     // ---- notifications: tapped, a button and a reply come from the bench's notifytap steps ----
