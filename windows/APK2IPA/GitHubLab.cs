@@ -8,7 +8,7 @@ namespace Apk2Ipa;
 
 /// <summary>
 /// The person's own copy of the lab on GitHub, the same calls the iPhone app and agent/apk2ipa.py make: sign in with
-/// a token (repo + workflow), send a package to the inbox release, start the apk-lab workflow, follow it and download
+/// a fine-grained token for that one copy (Actions and Contents read and write), send a package to the inbox release, start the apk-lab workflow, follow it and download
 /// the IPA, and save an AI key as the lab's AI_API_KEY Actions secret (sealed on this PC with the repo's public key,
 /// so GitHub only ever gets the locked value). The token only goes to api.github.com, in the Authorization header.
 /// </summary>
@@ -17,8 +17,12 @@ public sealed class GitHubLab
     public const string Upstream = "duckyisc00l/apk-to-ipa-lab";
     public const string Workflow = "apk-lab.yml";
     public const string AiSecret = "AI_API_KEY";
-    /// <summary>GitHub's page for a new classic token with the two permissions ticked.</summary>
-    public const string TokenPage = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=APK%20to%20IPA%20for%20Windows";
+    /// <summary>GitHub's page for a new fine-grained token with Actions and Contents (read and write) filled in. GitHub
+    /// can't pre-pick the repository, so the person picks their apk-to-ipa-lab under "Only select repositories".</summary>
+    public const string TokenPage = "https://github.com/settings/personal-access-tokens/new?name=APK%20to%20IPA%20for%20Windows"
+        + "&description=Converts%20apps%20in%20your%20own%20apk-to-ipa-lab&expires_in=90&actions=write&contents=write";
+    /// <summary>A classic token (ghp_) reaches every repository of the account; a fine-grained one only the lab.</summary>
+    public static bool IsClassic(string token) => (token ?? "").Trim().StartsWith("ghp_");
 
     readonly HttpClient http;
     public string Repo { get; private set; }
@@ -52,7 +56,8 @@ public sealed class GitHubLab
             {
                 401 => "GitHub didn't accept the token. Sign in again with a fresh one.",
                 403 when msg.Contains("rate limit", StringComparison.OrdinalIgnoreCase) => "GitHub's rate limit is up for now. Try again in a few minutes.",
-                403 or 404 => $"GitHub said no to {what} ({code}). The token needs the repo and workflow permissions on {Repo}.",
+                403 or 404 when path.Contains("/secrets") => $"GitHub said no to {what} ({code}). Saving the AI key in your lab needs the token's Secrets permission set to Read and write on {Repo}.",
+                403 or 404 => $"GitHub said no to {what} ({code}). The token needs access to {Repo}, with Actions and Contents set to Read and write.",
                 _ => $"GitHub said {code} to {what}" + (msg == "" ? "." : ": " + msg),
             });
         }
@@ -62,8 +67,13 @@ public sealed class GitHubLab
     /// <summary>Checks the token and picks the lab: the one given, else the person's own apk-to-ipa-lab, else the original.</summary>
     public async Task<string> SignInAsync()
     {
-        var me = await Call(HttpMethod.Get, "/user", what: "the sign-in");
-        Login = me?["login"]?.GetValue<string>() ?? "GitHub token";
+        try
+        {
+            var me = await Call(HttpMethod.Get, "/user", what: "the sign-in");
+            Login = me?["login"]?.GetValue<string>() ?? "GitHub token";
+        }
+        // a token made only for one repository (a GitHub App's or Actions' own) can't read /user: fine when the lab is named
+        catch (GitHubException e) when (Repo != null && !e.Message.Contains("didn't accept")) { Login = "GitHub token"; }
         if (Repo == null)
         {
             try { await Call(HttpMethod.Get, $"/repos/{Login}/apk-to-ipa-lab/actions/workflows/{Workflow}"); Repo = $"{Login}/apk-to-ipa-lab"; }

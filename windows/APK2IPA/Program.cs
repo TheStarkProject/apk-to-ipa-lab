@@ -12,9 +12,11 @@ static class Program
     ///   APK2IPA.exe --update                    get the newest translator
     ///   APK2IPA.exe --status                    Ready, NotSetUp, NoDistro or NoWsl
     ///   APK2IPA.exe --convert app.apk [--out folder] [--name Name] [--quick] [--offline] [--ai spec]
+    ///   APK2IPA.exe --convert app.apk --online [--repo owner/lab]   convert in your lab on GitHub instead
     ///   APK2IPA.exe --remove                    delete the converter's Linux
     ///   add --log file to also write everything to a file
-    /// The AI key for --ai comes from APK2IPA_AI_KEY, else the one saved in the window.
+    /// The AI key for --ai comes from APK2IPA_AI_KEY, else the one saved in the window; the GitHub token for --online
+    /// from APK2IPA_GH_TOKEN, else the one saved in the window.
     /// APK2IPA_DEMO=<app file> (and APK2IPA_SHOTS=<folder>) opens the window and goes through it on its own, saving pictures.
     /// </summary>
     [STAThread]
@@ -28,6 +30,41 @@ static class Program
         }
         AttachConsole(-1);
         return Cli(args).GetAwaiter().GetResult();
+    }
+
+    /// <summary>The window's "Online, in my lab" from a terminal: send, start, follow, download.</summary>
+    static async Task<int> Online(string file, string[] a, Settings st, Action<string> W)
+    {
+        string tok = Environment.GetEnvironmentVariable("APK2IPA_GH_TOKEN");
+        if (string.IsNullOrEmpty(tok)) tok = st.GetToken();
+        if (string.IsNullOrEmpty(tok)) { W("No GitHub token: set APK2IPA_GH_TOKEN, or sign in once in the window."); return 2; }
+        try
+        {
+            var gh = new GitHubLab(tok, Arg(a, "--repo") ?? st.Repo);
+            await gh.SignInAsync();
+            W($"Signed in as {gh.Login}, lab {gh.Repo}" + (GitHubLab.IsClassic(tok) ? " (classic token)" : ""));
+            string sent = await gh.UploadAsync(file);
+            W("Sent to the inbox as " + sent);
+            long id = await gh.StartAsync(sent, Arg(a, "--name") ?? "", Arg(a, "--ai") ?? "off", a.Contains("--offline"));
+            var s = await gh.StatusAsync(id);
+            W("Converting online: " + s.Url);
+            for (var t0 = DateTime.Now; !s.Done; )
+            {
+                await Task.Delay(TimeSpan.FromSeconds(30));
+                s = await gh.StatusAsync(id);
+                W($"[{(int)(DateTime.Now - t0).TotalMinutes} min] {s.Jobs}");
+            }
+            if (!s.Ok) { var p = Problems.Explain(s.Why, "online"); W("No IPA: " + s.Why); W($"Problem: {p.Title}"); W($"What to do: {p.Fix}"); return 1; }
+            string ipa = await gh.DownloadAsync(s.Tag, Arg(a, "--out") ?? st.ResolvedOutDir);
+            W("IPA: " + ipa);
+            return ipa != null ? 0 : 1;
+        }
+        catch (Exception e)
+        {
+            var p = Problems.Explain(e.Message, "online");
+            W("Failed: " + e.Message); W($"Problem: {p.Title}"); W($"What to do: {p.Fix}");
+            return 1;
+        }
     }
 
     static string Arg(string[] a, string name) { int i = Array.IndexOf(a, name); return i >= 0 && i + 1 < a.Length ? a[i + 1] : null; }
@@ -52,6 +89,7 @@ static class Program
             if (a.Contains("--update")) return await c.UpdateAsync();
             if (a.Contains("--remove")) return await c.RemoveAsync() ? 0 : 1;
             string file = Arg(a, "--convert");
+            if (file != null && a.Contains("--online")) return await Online(file, a, st, W);
             if (file != null)
             {
                 string key = Environment.GetEnvironmentVariable("APK2IPA_AI_KEY");
@@ -65,7 +103,7 @@ static class Program
                 }
                 return r.ExitCode;
             }
-            W("usage: APK2IPA.exe [--setup | --update | --status | --remove | --convert <app file> [--out folder] [--name Name] [--quick] [--offline] [--ai spec]] [--log file]");
+            W("usage: APK2IPA.exe [--setup | --update | --status | --remove | --convert <app file> [--out folder] [--name Name] [--quick] [--offline] [--ai spec] [--online [--repo owner/lab]]] [--log file]");
             return 2;
         }
         finally { lw?.Dispose(); }
