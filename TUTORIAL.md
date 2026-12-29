@@ -32,7 +32,7 @@ Your conversions run on your copy, on your own free GitHub Actions minutes.
 1. Sign in to [github.com](https://github.com) (make a free account if you don't have one).
 2. Open the lab: **github.com/duckyisc00l/apk-to-ipa-lab**.
 3. Press **Fork** (top right), keep the name **apk-to-ipa-lab**, and press **Create fork**.
-   Keep it **public**: on GitHub's free plan, public repos get Actions minutes and storage for free.
+   Keep it **public**: on GitHub's free plan, public repos get Actions minutes and storage for free. Mind that in a public copy, the apps you send and the IPAs it builds are public downloads too, so send only apps you're allowed to share, or keep your copy private (fewer free Actions minutes).
 4. In your fork, open the **Actions** tab. GitHub pauses workflows on new forks, so press
    **I understand my workflows, go ahead and enable them**.
 
@@ -113,7 +113,8 @@ whatever your provider charges for the calls; the report lists the tokens used.
 
 An app that shows Google's ads on Android shows Google's ads on iPhone too: the converter swaps Google's Android ads
 kit for Google's own iPhone ads kit. Banners, interstitials, rewarded ads, rewarded interstitials, app open ads and
-Google's consent message all work. Native ads (ads drawn in the app's own layout) don't yet: they report "no ad".
+Google's consent message all work, and so do native ads (ads drawn in the app's own layout): Google's iPhone kit
+fills them, and the app's own views show them.
 
 Google ties every ad code to one app on one platform, so the iPhone app needs its own codes:
 
@@ -134,8 +135,9 @@ before the first ad (ads earn more with it; iOS requires it to use the advertisi
 Google's consent message (it only shows if you set one up in AdMob, under Privacy and messaging).
 
 With no codes, the app shows Google's test ads, which earn nothing, and the missing-parts report says so. The app's
-Android codes are never used on iPhone. If the app was shrunk so that Google's ads classes lost their names, the
-report says the ads can't be swapped; keeping `com.google.android.gms.ads.**` in the app's ProGuard rules fixes it.
+Android codes are never used on iPhone. Shrunk release builds (R8 or ProGuard, where Google's ads classes lost their
+names) work too: their ads reach the converter through the calls Google's kit makes to its own ads engine, which
+don't change between versions.
 Before you publish, check that the app's App Store privacy answers cover the ads (Google lists what its kit collects).
 
 ### Optional: offline

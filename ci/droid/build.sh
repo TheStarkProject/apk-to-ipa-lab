@@ -102,7 +102,7 @@ ads_strip() {   # $1 = compiled runtime: drop the stand-ins so the app's own cop
   ads_on || return 0
   ads_shrunk && return 0
   local f c j l=""
-  for j in "$W/app.jar" "$W/app-own.jar" "$W/app-raw.jar"; do [ -f "$j" ] && { l=$(unzip -Z1 "$j" 2>/dev/null | grep '^com/google/android/gms/ads/' || true); break; }; done
+  for j in "$W/app.jar" "$W/app-own.jar" "$W/app-raw.jar"; do [ -f "$j" ] && { l=$(unzip -Z1 "$j" 2>/dev/null | grep -E '^com/google/android/(gms/ads|ump)/' || true); break; }; done
   for f in $(cd "$HERE/runtime/adsapi" && find . -name '*.java'); do
     c="${f#./}"; c="${c%.java}"
     # an older version of Google's kit lacks some of them (Jump Ball's has VersionInfo elsewhere, and Unity's plugin then
@@ -656,6 +656,14 @@ P
     else say "ads: Google's iPhone ads kit couldn't be prepared, so the app is built without it (its ads won't show)"
       grep -E "error|Error|fatal" "$OUT/ads-ios.log" | head -15 | tee -a "$MD"; fi
   fi
+  # licences of what goes into the app besides the app itself: the runtime (MIT), MobiVM's libraries and Roboto
+  # (Apache 2.0, with their NOTICE files), and when used the ThreeTen backport, Google's ads kit and MoltenVK
+  NOTES=(lab="$ROOT/LICENSE" roboto mobivm="$RVM")
+  unzip -Z1 "$W/app.jar" 2>/dev/null | grep -q '^org/threeten/bp/' && NOTES+=(threetenbp)
+  ads_on && NOTES+=(gma="$W/gma/Licenses")
+  [ -f "$B/res/droid/MoltenVK-LICENSE.txt" ] && { NOTES+=(moltenvk="$B/res/droid/MoltenVK-LICENSE.txt"); }
+  python3 -I "$ROOT/ci/notices/notices.py" "$B/res/droid/licenses" "${NOTES[@]}" 2>&1 | tee -a "$MD" || true
+  rm -f "$B/res/droid/MoltenVK-LICENSE.txt"
   # aggressive tree shaker by default (Dec 22): the test app 23.2 -> 17.5 MB and AntennaPod 48.2 -> 42.4 MB, both
   # passing every Simulator step; TREESHAKER=conservative (route-droid input treeshaker) keeps more code
   # but conservative for apps with translated native code: that code finds Java classes, methods and fields by name
