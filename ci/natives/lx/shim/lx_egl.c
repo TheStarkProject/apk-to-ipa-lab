@@ -19,6 +19,7 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include <TargetConditionals.h>
 
 #define MSG(R, ...) ((R (*)(__VA_ARGS__))objc_msgSend)
 #define SEL_(s) sel_registerName(s)
@@ -37,6 +38,11 @@ static void gl_missing(void) {}
 // so a context either side makes is the other's too. NULL: the app has no such library.
 static void *(*angle_gpa)(const char *);
 static void angle_open(void) {
+#if TARGET_OS_SIMULATOR
+  // ANGLE leaves texture swizzles off in the Simulator, and Unity's text (R8 read through an alpha swizzle) then draws as
+  // solid boxes; the Simulator does them fine (Capybara, Dec 29). The lab's own Simulator ANGLE turns them on too.
+  setenv("ANGLE_FEATURE_OVERRIDES_ENABLED", "hasTextureSwizzle", 0);
+#endif
   void *h = dlopen("@executable_path/Frameworks/libLabGL.dylib", RTLD_NOW | RTLD_LOCAL);
   if (h) angle_gpa = (void *(*)(const char *))dlsym(h, "EGL_GetProcAddress");
 }

@@ -1,0 +1,5 @@
+# Kakuro (Flutter, engine of Sep 2026) with Impeller on OpenGL ES instead of Skia: with Skia its first frame stopped in
+# Ganesh (GrXPFactory with no vtable, Dec 29)
+# env: DROID_FLUTTER_IMPELLER=gles
+wait 15000
+shot 01-board

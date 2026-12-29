@@ -103,9 +103,29 @@ int lxv_openat(uint64_t *r, struct lx_va *ap) {
 LXS(int, __open_2, const char *p, int f) { char b[1024]; int fd = open(lx_path(p, b, sizeof b), oflags(f)); OPENFAIL(fd, p); return fd; }
 LXS(int, __openat_2, int dfd, const char *p, int f) { char b[1024]; int fd = openat(dfd == -100 ? AT_FDCWD : dfd, lx_path(p, b, sizeof b), oflags(f)); FAILS(fd); return fd; }
 LXS(int, creat, const char *p, mode_t m) { int fd = creat(p, m); FAILS(fd); return fd; }
+// Record locks: Linux's struct flock on arm64 is {short type, short whence, off_t start, off_t len, pid_t pid} with
+// F_RDLCK 0, F_WRLCK 1, F_UNLCK 2; Apple's puts start, len and pid first and numbers the types 1, 3, 2, and the commands
+// differ too (Dart's File.lock, SQLite-style lock files: "lock failed, errno = 22" in Kakuro, Dec 29). Linux's open-file
+// description locks (F_OFD_*) are kept as ordinary record locks, which Apple's F_OFD_ forms would need a newer SDK for.
+struct lx_flock { int16_t type, whence; int32_t pad; int64_t start, len; int32_t pid, pad2; };
+static int lock_cmd(int fd, int cmd, struct lx_flock *l) {
+  if (!l) { errno = EFAULT; return -1; }
+  struct flock f; memset(&f, 0, sizeof f);
+  f.l_type = l->type == 0 ? F_RDLCK : l->type == 1 ? F_WRLCK : F_UNLCK;
+  f.l_whence = l->whence; f.l_start = l->start; f.l_len = l->len; f.l_pid = l->pid;
+  int res = fcntl(fd, cmd, &f);
+  if (res != -1 && cmd == F_GETLK) {
+    l->type = f.l_type == F_RDLCK ? 0 : f.l_type == F_WRLCK ? 1 : 2;
+    l->whence = f.l_whence; l->start = f.l_start; l->len = f.l_len; l->pid = f.l_pid;
+  }
+  return res;
+}
 int lxv_fcntl(uint64_t *r, struct lx_va *ap) {
   (void)ap; int fd = (int)r[0], cmd = (int)r[1]; long a = (long)r[2], res;
   switch (cmd) {
+    case 5: case 36: res = lock_cmd(fd, F_GETLK, (struct lx_flock *)(uintptr_t)a); break;    // F_GETLK, F_OFD_GETLK
+    case 6: case 37: res = lock_cmd(fd, F_SETLK, (struct lx_flock *)(uintptr_t)a); break;    // F_SETLK, F_OFD_SETLK
+    case 7: case 38: res = lock_cmd(fd, F_SETLKW, (struct lx_flock *)(uintptr_t)a); break;   // F_SETLKW, F_OFD_SETLKW
     case 0: res = fcntl(fd, F_DUPFD, (int)a); break;
     case 1: res = fcntl(fd, F_GETFD); break;
     case 2: res = fcntl(fd, F_SETFD, (int)a); break;

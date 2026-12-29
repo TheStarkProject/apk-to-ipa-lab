@@ -18,6 +18,7 @@ expect text:exo: first frame
 expect text:exo: ready
 expect text:videoview: prepared 1280x720
 expect text:mediaplayer: video 1280x720
+expect text:mediaplayer: effects on session
 expect text:camera2: photo 1920x1080
 expect text:old camera: photo
 expect text:all checks done

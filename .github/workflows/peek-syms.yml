@@ -9,6 +9,7 @@ on:
       src: { required: true, description: "https link, or fdroid:/gh:/itch: source as in natives-batch" }
       lib: { required: true, description: "regex of the library (or any file) path inside the APK, e.g. lib/armeabi-v7a/libmono.*\\.so" }
       grep: { default: "interp", description: "regex for the exported names and strings to keep" }
+      keep: { default: "false", description: "true: also save the matched files themselves (under 90 MB each) to the branch" }
 permissions:
   contents: write
 jobs:
@@ -27,7 +28,7 @@ jobs:
           esac
           case "$U" in https://*) curl -sSfL --retry 3 -o /tmp/in/app.apk "$U" ;; *) echo "not https: $U"; exit 1 ;; esac
       - name: List
-        env: { L: "${{ inputs.lib }}", G: "${{ inputs.grep }}" }
+        env: { L: "${{ inputs.lib }}", G: "${{ inputs.grep }}", K: "${{ inputs.keep }}" }
         run: |
           mkdir -p /tmp/o /tmp/x && cd /tmp/x
           unzip -Z1 /tmp/in/app.apk | tee /tmp/o/files.txt | grep -E '\.so$' > /tmp/o/libs.txt || true
@@ -39,6 +40,7 @@ jobs:
             grep -E "$G" "/tmp/o/$b.exports.txt" | head -200 > "/tmp/o/$b.exports-match.txt" || true
             strings -n 6 "$f" | grep -E "$G" | sort -u | head -300 > "/tmp/o/$b.strings-match.txt" || true
             echo "strings matching: $(wc -l < "/tmp/o/$b.strings-match.txt")" >> /tmp/o/summary.md
+            if [ "$K" = true ] && [ "$(stat -c %s "$f")" -lt 94371840 ]; then mkdir -p "/tmp/o/files/$(dirname "$f")"; cp "$f" "/tmp/o/files/$f"; fi
           done
           cat /tmp/o/summary.md
       - name: Save

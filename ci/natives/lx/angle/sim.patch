@@ -246,6 +246,22 @@ index 9f84040..8420198 100644
      bool hasFlatInput         = false;
      bool hasInvariance        = false;
      bool hasIsnanOrIsinf      = false;
+diff --git a/src/libANGLE/renderer/metal/DisplayMtl.mm b/src/libANGLE/renderer/metal/DisplayMtl.mm
+index a18eadf..c570f7f 100644
+--- a/src/libANGLE/renderer/metal/DisplayMtl.mm
++++ b/src/libANGLE/renderer/metal/DisplayMtl.mm
+@@ -1241,8 +1241,10 @@ void DisplayMtl::initializeFeatures()
+     // Stencil blit shader is not compiled on Intel & NVIDIA, need investigation.
+     ANGLE_FEATURE_CONDITION((&mFeatures), hasShaderStencilOutput, !isIntel() && !isNVIDIA());
+ 
++    // The iOS Simulator does texture swizzles too (apk-to-ipa lab, Dec 29 2026): without them, Unity's text (R8
++    // textures read through an alpha swizzle) drew as solid boxes.
+     ANGLE_FEATURE_CONDITION((&mFeatures), hasTextureSwizzle,
+-                            supportsEitherGPUFamily(3, 2) && !isSimulator);
++                            supportsEitherGPUFamily(3, 2) || isSimulator);
+ 
+     ANGLE_FEATURE_CONDITION((&mFeatures), avoidStencilTextureSwizzle, isIntel());
+ 
 diff --git a/src/libANGLE/renderer/metal/TextureMtl.mm b/src/libANGLE/renderer/metal/TextureMtl.mm
 index e60b91e..55f905d 100644
 --- a/src/libANGLE/renderer/metal/TextureMtl.mm

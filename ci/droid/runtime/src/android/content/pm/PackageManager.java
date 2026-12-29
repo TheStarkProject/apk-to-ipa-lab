@@ -45,9 +45,13 @@ public class PackageManager {
         android.os.Bundle b = lab$bundle(Res.map(Droid.res.manifest.get("metaData")));
         // Flutter: Skia's OpenGL ES renderer, which draws here (Parti, HalfDot, Shorey), rather than Impeller, Flutter's
         // newer one, which needs Vulkan (absent) and otherwise tries an OpenGL ES 3 path (Drausible drew one blank frame
-        // on the bench, Dec 28). The app's own choice wins; LAB_FLUTTER_IMPELLER=1 leaves Flutter's default.
-        if (!b.containsKey("io.flutter.embedding.android.EnableImpeller") && !"1".equals(System.getenv("LAB_FLUTTER_IMPELLER")) && lab$flutter())
-            b.putBoolean("io.flutter.embedding.android.EnableImpeller", false);
+        // on the bench, Dec 28). The app's own choice wins; LAB_FLUTTER_IMPELLER=1 (or DROID_FLUTTER_IMPELLER=1, which a
+        // Simulator steps file can set) leaves Flutter's default, and DROID_FLUTTER_IMPELLER=gles asks Impeller for OpenGL ES.
+        String imp = System.getenv("DROID_FLUTTER_IMPELLER"); if (imp == null) imp = System.getenv("LAB_FLUTTER_IMPELLER");
+        if (!b.containsKey("io.flutter.embedding.android.EnableImpeller") && lab$flutter()) {
+            if ("gles".equals(imp)) { b.putBoolean("io.flutter.embedding.android.EnableImpeller", true); b.putString("io.flutter.embedding.android.ImpellerBackend", "opengles"); }
+            else if (!"1".equals(imp)) b.putBoolean("io.flutter.embedding.android.EnableImpeller", false);
+        }
         return b;
     }
     private static int lab$flutter = -1;

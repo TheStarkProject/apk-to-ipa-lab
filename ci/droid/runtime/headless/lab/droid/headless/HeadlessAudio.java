@@ -145,6 +145,7 @@ final class HeadlessAudio implements Audio {
             public void setSpeed(float s) {}
             public void onEnd(Runnable r) { end = r; }
             public void setVideo(lab.droid.Av.Sink s) { if (s != null) Droid.log("audio: player shows video in a surface"); }
+            public void setFxSession(int session) {}   // the bench player makes no sound
             public int[] videoSize() { int[] p = probe(); return p[1] > 0 ? new int[] { p[1], p[2] } : null; }
             public void release() { since = -1; }
         };

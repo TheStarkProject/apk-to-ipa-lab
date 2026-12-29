@@ -1,0 +1,62 @@
+name: droid-leftovers
+# A few named apps from the wide survey (ci/droid/leftovers/apps.txt) through the Linux bench, each kept whole
+# (translated jar + prepared bundle, as round.txt's probe: does) in the artifact, so a fix can be tried off the runner.
+# Results go to branch r-droid-leftovers (this sandbox can't download artifacts); it doesn't cancel a wide round.
+on:
+  workflow_dispatch:
+    inputs:
+      only: { default: "", description: "space-separated app names (empty = ci/droid/leftovers/apps.txt)" }
+  push:
+    paths: [ci/droid/leftovers/apps.txt]
+permissions:
+  contents: write
+concurrency:
+  group: droid-leftovers-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "17" }
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            /tmp/rvm
+            /tmp/asm-*.jar
+            /tmp/sqlite-jdbc-*.jar
+            /tmp/slf4j-api-*.jar
+            /tmp/apktool.jar
+            /tmp/d2j-lab
+            /tmp/bundle-tools
+          key: droid-wide-tools-v1
+      - run: pip install --quiet cairosvg pillow && ci/bundle/tools.sh > /dev/null
+      - name: Tools the cache lacks
+        run: |
+          [ -f /tmp/apktool.jar ] || gh release download -R iBotPeaches/Apktool -p 'apktool_*.jar' -O /tmp/apktool.jar --clobber
+          [ -d /tmp/d2j-lab ] || { mkdir -p /tmp/d2j-lab && gh release download -R ThexXTURBOXx/dex2jar -p '*.zip' -D /tmp/d2j-lab/zip --clobber; }
+      - name: Resolve and bench
+        env: { ONLY: "${{ inputs.only }}" }
+        run: |
+          [ -n "$ONLY" ] || ONLY=$(grep -v '^#' ci/droid/leftovers/apps.txt | tr '\n' ' ')
+          python3 -I ci/droid/wide/resolve.py ci/droid/wide/apps.txt resolved.json resolve.md $ONLY
+          cat resolve.md >> "$GITHUB_STEP_SUMMARY"
+          python3 -c 'import json; json.dump(json.load(open("resolved.json"))["ok"], open("/tmp/chunk.json","w"))'
+          export PROBE="$ONLY"
+          ci/droid/wide/bench.sh /tmp/chunk.json results
+          for d in results/*/; do n=$(basename "$d"); echo "### $n"; cat "$d/source.txt"; grep -m1 SUMMARY "$d/droid.md" 2>/dev/null; done | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: leftovers, path: results, retention-days: 7 }
+      - name: Publish to branch r-droid-leftovers
+        if: always()
+        run: |
+          [ -d results ] || exit 0
+          git config user.name lab-bot && git config user.email lab-bot@users.noreply.github.com
+          mv results /tmp/results && (cd /tmp/results && find . -type f -size +90M -exec split -b 90M {} {}.part- \; -exec rm {} \;)
+          git checkout -q --orphan r-droid-leftovers && git rm -rfq . && rm -rf ci .github
+          cp -r /tmp/results/. . && git add -A && git commit -qm "droid leftovers ${{ github.run_number }}" && git push -f origin r-droid-leftovers

@@ -47,6 +47,61 @@ def objdump_tool():
 X18 = re.compile(r"\b[xw]18\b")
 
 
+def rel_tables(img, ranges, text_end, rw_floor, rw_end):
+    """LLVM's relative lookup tables: a switch that only picks a pointer becomes a table of 32-bit distances in the
+    read-only data, each from the table's start to its target ("ldrsw xA, [xT, wI, uxtw #2]; add xD, xT, xA"). The
+    linker fills them in with no relocation, so a table whose targets sit in the writable part points the wrong way
+    once the data moves (Kakuro's Flutter drawing read a blend object with no vtable, Dec 29). Found from the code:
+    the table's start from the ADRP and ADD before the load, its length from the bounds check before that.
+    Returns [(table vaddr, entries)] for the tables whose entries all land in the writable part."""
+    def inexec(a):
+        return any(lo <= a < hi for lo, hi in ranges)
+    def i32(a):
+        return struct.unpack_from("<i", img, a)[0]
+    found = {}
+    for lo, hi in ranges:
+        W = struct.unpack_from(f"<{(hi - lo) // 4}I", img, lo)
+        for k, w in enumerate(W):
+            if w & 0xFFE00C00 != 0xB8A00800 or not (w >> 12) & 1:   # LDRSW (register), index scaled by 4
+                continue
+            reg, ix, add, T = (w >> 5) & 31, (w >> 16) & 31, 0, None
+            for j in range(k - 1, max(k - 400, -1), -1):
+                v = W[j]
+                if v & 0xFF800000 == 0x91000000 and v & 31 == reg:   # add Xreg, Xn, #imm
+                    add += ((v >> 10) & 0xFFF) << (12 if (v >> 22) & 1 else 0)
+                    reg = (v >> 5) & 31
+                    continue
+                if v & 0x9F000000 == 0x90000000 and v & 31 == reg:   # adrp Xreg
+                    imm = ((v >> 29) & 3) | (((v >> 5) & 0x7FFFF) << 2)
+                    imm = imm - (1 << 21) if imm & (1 << 20) else imm
+                    T = page(lo + 4 * j) + (imm << 12) + add
+                    break
+            if T is None or not (0 <= T < text_end) or inexec(T) or T in found or T + 4 > text_end:
+                continue
+            n = None
+            for j in range(k - 1, max(k - 400, -1), -1):
+                v = W[j]
+                if v & 0x7F80001F == 0x7100001F and (v >> 5) & 31 == ix:   # cmp wI, #N (or xI)
+                    N = ((v >> 10) & 0xFFF) << (12 if (v >> 22) & 1 else 0)
+                    for q in range(j + 1, min(j + 4, len(W))):
+                        c = W[q]
+                        if c & 0xFF000010 == 0x54000000:   # b.cond
+                            n = N if c & 15 in (2, 3) else N + 1 if c & 15 in (8, 9) else None
+                            break
+                    break
+            ok = lambda i: T + 4 * i + 4 <= text_end and rw_floor <= T + i32(T + 4 * i) < rw_end
+            if n is not None:
+                if 0 < n <= 4096 and all(ok(i) for i in range(n)):
+                    found[T] = n
+            else:   # no bounds check seen: as far as the entries keep landing in the writable part
+                c = 0
+                while c < 256 and ok(c):
+                    c += 1
+                if c:
+                    found[T] = c
+    return sorted(found.items())
+
+
 def x18_uses(path, ranges):
     """(address, mnemonic, operands) of every instruction that names x18 or w18, from an LLVM disassembly.
     Apple's kernel clears x18 (the platform register) whenever a thread is switched out, so old Android code that
@@ -495,6 +550,18 @@ def main():
                 patches[at] = [f"  .{'long' if size == 4 else 'quad'} {L.tag}_dp{tgt - L.rw_floor:x} - ."]
                 psize[at] = size
         counts_eh = len(ehf)
+        nrt = 0
+        for T, n in rel_tables(img, L.exec_ranges, L.text_end, L.rw_floor, L.rw_end):
+            for i in range(n):
+                at = T + 4 * i
+                if at in patches:
+                    continue
+                tgt = T + struct.unpack_from("<i", img, at)[0]
+                dpages.add(tgt - L.rw_floor)
+                patches[at] = [f"  .long {L.tag}_dp{tgt - L.rw_floor:x} - . + {4 * i}"]
+            nrt += 1
+        if nrt:
+            L.notes.append(f"lookup tables of distances into the writable data (switches that pick a pointer): {nrt} re-aimed")
         counts = dict(adrp=0, guard=0, tp=0, adr_rw=0, adr_fixed=0, svc=0, tp_write=0)
         for lo, hi in L.exec_ranges:
             words = struct.unpack_from(f"<{(hi - lo) // 4}I", img, lo)
@@ -634,8 +701,12 @@ def main():
         # the BSS symbols are often stripped (only the instructions and data ones are exported): then the stored
         # distance is the header word that leads from the image's start into the writable segment
         rw_lo = min((p["vaddr"] for p in e.loads if p["flags"] & PF_W), default=None)
-        for kind in ("Vm", "Isolate"):
-            ins, bss = dsyms.get(f"_kDart{kind}SnapshotInstructions"), dsyms.get(f"_kDart{kind}SnapshotBss")
+        # Newer Dart (Kakuro, Dec 29) writes one snapshot for the VM and the isolate together: _kDartSnapshotText (its
+        # instructions) and _kDartSnapshotData, with the same BSS distance in the text image's header.
+        for kind, ins_name, bss_name in (("Vm", "_kDartVmSnapshotInstructions", "_kDartVmSnapshotBss"),
+                                         ("Isolate", "_kDartIsolateSnapshotInstructions", "_kDartIsolateSnapshotBss"),
+                                         ("one-image", "_kDartSnapshotText", "_kDartSnapshotBss")):
+            ins, bss = dsyms.get(ins_name), dsyms.get(bss_name)
             if not ins:
                 continue
             hits = []
