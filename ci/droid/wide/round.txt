@@ -1,2 +1,2 @@
-round: 29 (Arm bench: the apps' own native code runs; ICU number and unit formatting, JNA, real file descriptors, Conscrypt, activity aliases; 36 new apps)
+round: 30 (bench taps timed without the finger's hold; Conscrypt and Fresco load when the app loads them; Bouncy Castle first; MediaRouter2; task roots; libGDX off the Arm bench)
 probe:

@@ -159,15 +159,6 @@ static int run_onload(void *env, long i) {
   pthread_mutex_unlock(&onload_mu);
   int32_t (*f)(void *, void *) = (int32_t (*)(void *, void *))lib_sym(__lx_libs.lib[i], "JNI_OnLoad");
   if (!f) return 0;
-  // Conscrypt's JNI_OnLoad ends the app (FatalError) when org.conscrypt.NativeCrypto isn't there: the runtime stands in
-  // for Conscrypt with the platform's TLS, so the translator may have left that class out (Nextcloud Talk, Session,
-  // Signal, Dec 29). Its library is then not needed at all.
-  if (!strcmp(strrchr(__lx_libs.lib[i]->name, '/') ? strrchr(__lx_libs.lib[i]->name, '/') + 1 : __lx_libs.lib[i]->name, "libconscrypt_jni.so")) {
-    void **fe = *(void ***)env;
-    void *c = ((void *(*)(void *, const char *))fe[6])(env, "org/conscrypt/NativeCrypto");   // FindClass
-    if (!c) { ((void (*)(void *))fe[17])(env); fprintf(stderr, "lx: libconscrypt_jni.so not started: org.conscrypt.NativeCrypto isn't in the app (Conscrypt runs as the platform's TLS)\n"); return 0; }
-    ((void (*)(void *, void *))fe[23])(env, c);   // DeleteLocalRef
-  }
   int32_t v = f(lxj_wrap_vm(onload_vm), NULL);
   fprintf(stderr, "lx: JNI_OnLoad %s -> 0x%x\n", __lx_libs.lib[i]->name, v);
   // a JNI_OnLoad that failed (androidx.graphics.path looks for android.graphics.Path.mNativePath, a Skia pointer
@@ -182,6 +173,17 @@ static int run_onload(void *env, long i) {
   return 1;
 }
 static const char *base_name(const char *n) { const char *b = strrchr(n, '/'); return b ? b + 1 : n; }
+// Libraries whose JNI_OnLoad waits for the app's own System.loadLibrary even when the others run at start. Conscrypt's
+// looks up org.conscrypt.NativeCrypto, and a lookup at start sets that class up before its native methods are
+// registered: its static set-up calls one and the class stays broken (Signal). Where the app has left the class out
+// (the runtime stands in for Conscrypt with the platform's TLS) it would end the app (FatalError; Nextcloud Talk, Dec 29).
+// Fresco's image libraries are the same: their JNI_OnLoad sets up classes whose static set-up loads the library through
+// SoLoader's NativeLoader, which the app hasn't initialized yet at start (Wikimedia Commons, Dec 29).
+static int waits_for_load(const char *name) {
+  static const char *const w[] = { "libconscrypt_jni.so", "libimagepipeline.so", "libnative-filters.so", "libnative-imagetranscoder.so", NULL };
+  for (int i = 0; w[i]; i++) if (!strcmp(base_name(name), w[i])) return 1;
+  return 0;
+}
 // Apps that load their libraries through Facebook's SoLoader (React Native, Fresco) need SoLoader.init to have run
 // before any JNI_OnLoad: fbjni's starts Java classes whose static set-up asks SoLoader's NativeLoader, and a class
 // whose set-up failed stays broken for good ("NativeLoader has not been initialized", Horus Dec 28). There each
@@ -206,7 +208,10 @@ int32_t Java_lab_natives_Lx_start0(void *env, void *cls) {
     for (long i = 0; i < __lx_libs.n; i++) n += lib_sym(__lx_libs.lib[i], "JNI_OnLoad") != NULL;
     fprintf(stderr, "lx: the app loads its libraries through SoLoader: each JNI_OnLoad (%d) runs when the app loads that library\n", n);
   } else {
-    for (long i = 0; i < __lx_libs.n; i++) n += run_onload(env, i);
+    for (long i = 0; i < __lx_libs.n; i++) {
+      if (waits_for_load(__lx_libs.lib[i]->name)) { fprintf(stderr, "lx: %s: JNI_OnLoad waits for the app's System.loadLibrary\n", __lx_libs.lib[i]->name); continue; }
+      n += run_onload(env, i);
+    }
   }
   fprintf(stderr, "lx: %ld translated libraries started\n", __lx_libs.n);
   // the app's 32-bit libraries (armeabi-v7a), recompiled by ci/natives/a32, when the app has them (a32lx.c)

@@ -37,7 +37,7 @@ rts=sorted([k for k in d if 'iOS' in k], key=lambda k:[int(x) for x in re.findal
 # (56 s vs 67 s). SIM_RUNTIME=newest|oldest overrides.
 order=os.environ.get('SIM_RUNTIME') or ('oldest' if os.uname().machine=='x86_64' else 'newest')
 for rt in (rts if order=='oldest' else list(reversed(rts))):
-    # SIM_DEVICE="iPad ..." picks an iPad (an iPhone otherwise)
+    # SIM_DEVICE=iPad... picks an iPad (an iPhone otherwise)
     kind='iPad' if want.startswith('iPad') else 'iPhone'
     ph=[x for x in d[rt] if x['name'].startswith(kind) and want in x['name']]
     # not the folding iPhone: with two screens, screenshots and recordings fail (Dec 24). Xcode 27's Macs have iOS versions with no other

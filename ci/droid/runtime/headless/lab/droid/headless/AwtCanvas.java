@@ -72,5 +72,10 @@ final class AwtCanvas implements NCanvas {
     }
     public float textWidth(String s, float size, int font) { return HeadlessBackend.AWT.width(s, size, font); }
     public void image(String path, float l, float t, float r, float b, int alpha, int tint) { HNode.drawImage(g, path, Math.round(l), Math.round(t), Math.round(r - l), Math.round(b - t), alpha, tint); trace("image", l, t, r, b); }
-    public void fill(int argb) { g.setColor(new Color(argb, true)); g.fill(g.getClipBounds() != null ? g.getClipBounds() : new Rectangle(0, 0, 10000, 10000)); }
+    public void fill(int argb) {
+        g.setColor(new Color(argb, true));
+        Rectangle c;
+        try { c = g.getClipBounds(); } catch (NullPointerException e) { return; }   // a transform that can't be undone (scaled to 0: Anuto before it has a size) shows nothing
+        g.fill(c != null ? c : new Rectangle(0, 0, 10000, 10000));
+    }
 }
