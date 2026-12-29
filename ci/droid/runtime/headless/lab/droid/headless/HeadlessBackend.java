@@ -122,7 +122,10 @@ public final class HeadlessBackend implements Backend {
     public long busyNs;
     /** 60 Hz frames lost to main-thread tasks longer than a frame (a 40 ms task loses 2): the bench's frame-rate measure */
     public long droppedFrames;
-    public void run(long ms) {
+    /** real time spent waiting inside run() (a tap's finger-down hold): taken out of tap response, which counts work */
+    public long runWallNs;
+    public void run(long ms) { long w0 = System.nanoTime(), b0 = busyNs; try { run0(ms); } finally { runWallNs += (System.nanoTime() - w0) - (busyNs - b0); } }
+    private void run0(long ms) {
         // virtual time moves in slices with a little real time between them, so work the app does on
         // background threads (database, network, WorkManager) gets to post its results back while we wait,
         // as it would on a phone; one long wait then behaves like several short ones

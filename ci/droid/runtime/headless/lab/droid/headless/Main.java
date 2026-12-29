@@ -24,7 +24,11 @@ public final class Main {
         try {
             ClassLoader l = new java.net.URLClassLoader(new java.net.URL[] { new File(jar).toURI().toURL() }, ClassLoader.getSystemClassLoader().getParent());
             java.security.Provider p = (java.security.Provider) l.loadClass("org.bouncycastle.jce.provider.BouncyCastleProvider").getConstructor().newInstance();
-            java.security.Security.addProvider(p);
+            // ahead of the JDK's own ciphers (SunJCE), as Android has Bouncy Castle ahead of anything like them: Android's
+            // PBEWithMD5AndDES takes any salt, the JDK's only 8 bytes (Pocket Casts, Dec 29)
+            java.security.Provider[] all = java.security.Security.getProviders(); int at = all.length + 1;
+            for (int i = 0; i < all.length; i++) if ("SunJCE".equals(all[i].getName())) { at = i + 1; break; }
+            java.security.Security.insertProviderAt(p, at);
         } catch (Throwable t) { System.err.println("bench: Bouncy Castle not loaded: " + t); }
     }
 
@@ -217,10 +221,10 @@ public final class Main {
             int mark = be.log.size(), depth = Droid.stack.size(), ov = overlays(), shows = be.keyboardShows; String before = be.dump();
             boolean hit; HNode tn = null;
             if ((Float) t[1] < 0) { tn = be.find("text:" + l); if (tn == null) for (HNode h : all(be)) if (l.equals(label(h))) { tn = h; break; } }
-            long tap0 = System.nanoTime();
+            long tap0 = System.nanoTime(), idle0 = be.runWallNs;
             if ((Float) t[1] < 0) hit = tn != null && be.tapAt(tn);
             else hit = be.tapXY((Float) t[1], (Float) t[2]);
-            long tapNs = System.nanoTime() - tap0;
+            long tapNs = System.nanoTime() - tap0 - (be.runWallNs - idle0);   // the hold between finger down and up isn't work
             if (!hit) continue;
             taps++;
             // tap response: the tap's own handling plus the main-thread work up to the end of the first frame after it
