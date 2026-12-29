@@ -362,12 +362,13 @@ final class INode extends Node {
         INode root = (INode) d.nv();
         int[] c = new int[6];   // nodes, real views in a superview, views MobiVM keeps, released, scroll delegates kept, top has parent
         java.lang.reflect.Method kept = null;
-        try { Class<?> h = Class.forName("org.robovm.objc.ObjCObject$ObjectOwnershipHelper"); kept = h.getDeclaredMethod("isObjectRetained", org.robovm.objc.ObjCObject.class); kept.setAccessible(true); } catch (Throwable t) { }
+        String why = "";
+        try { Class<?> h = Class.forName("org.robovm.objc.ObjCObject$ObjectOwnershipHelper"); kept = h.getDeclaredMethod("isObjectRetained", org.robovm.objc.ObjCObject.class); kept.setAccessible(true); } catch (Throwable t) { why = " (MobiVM check unavailable: " + t + ")"; }
         walk(root, c, kept);
         UIView top = root.view.getSuperview();
         return "nodes " + c[0] + ", views still in a superview " + c[1] + ", views MobiVM keeps " + c[2] + ", released " + c[3] + ", scroll delegates kept " + c[4]
             + ", its top view in " + (top == null ? "nothing" : top.getClass().getSimpleName()) + ", top node has parent " + (root.parent != null)
-            + ", releases " + releases + ", rebuilds " + rebuilds;
+            + ", releases " + releases + ", rebuilds " + rebuilds + why;
     }
     private static void walk(INode n, int[] c, java.lang.reflect.Method kept) {
         c[0]++;

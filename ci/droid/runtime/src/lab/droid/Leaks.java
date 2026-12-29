@@ -54,14 +54,17 @@ public final class Leaks {
     static String pathTo(Object target) {
         java.util.IdentityHashMap<Object, Object[]> from = new java.util.IdentityHashMap<Object, Object[]>();
         java.util.ArrayDeque<Object> q = new java.util.ArrayDeque<Object>();
+        java.util.Set<String> bad = new java.util.TreeSet<String>();   // fields the walk couldn't read
+        StringBuilder miss = new StringBuilder(); int read = 0;   // roots that couldn't be read make "not reached" meaningless
         for (String cn : ROOTS) {
             try {
                 Class<?> c = Class.forName(cn);
                 for (java.lang.reflect.Field f : c.getDeclaredFields()) {
                     if (!java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
-                    try { f.setAccessible(true); Object v = f.get(null); if (v != null && !from.containsKey(v)) { from.put(v, new Object[] { null, cn + "." + f.getName() }); q.add(v); } } catch (Throwable t) { }
+                    try { f.setAccessible(true); Object v = f.get(null); read++; if (v != null && !from.containsKey(v)) { from.put(v, new Object[] { null, cn + "." + f.getName() }); q.add(v); } }
+                    catch (Throwable t) { miss.append(' ').append(cn.replaceAll(".*\\.", "")).append('.').append(f.getName()).append('=').append(t.getClass().getSimpleName()); }
                 }
-            } catch (Throwable t) { }
+            } catch (Throwable t) { miss.append(' ').append(cn.replaceAll(".*\\.", "")).append('=').append(t.getClass().getSimpleName()); }
         }
         for (Thread th : Thread.getAllStackTraces().keySet()) if (th != Thread.currentThread() && !from.containsKey(th)) { from.put(th, new Object[] { null, "thread " + th.getName() }); q.add(th); }
         java.util.Map<Class<?>, java.lang.reflect.Field[]> fields = new java.util.HashMap<Class<?>, java.lang.reflect.Field[]>();
@@ -88,15 +91,15 @@ public final class Leaks {
                 for (Class<?> k = c; k != null && k != Object.class && k != java.lang.ref.Reference.class; k = k.getSuperclass())
                     for (java.lang.reflect.Field f : k.getDeclaredFields()) {
                         if (java.lang.reflect.Modifier.isStatic(f.getModifiers()) || f.getType().isPrimitive()) continue;
-                        try { f.setAccessible(true); l.add(f); } catch (Throwable t) { }
+                        try { f.setAccessible(true); l.add(f); } catch (Throwable t) { if (bad.size() < 12) bad.add(k.getName() + "." + f.getName()); }
                     }
                 fields.put(c, fs = l.toArray(new java.lang.reflect.Field[0]));
             }
             for (java.lang.reflect.Field f : fs) {
-                try { Object v = f.get(o); if (v != null && !from.containsKey(v)) { from.put(v, new Object[] { o, f.getName() }); q.add(v); } } catch (Throwable t) { }
+                try { Object v = f.get(o); if (v != null && !from.containsKey(v)) { from.put(v, new Object[] { o, f.getName() }); q.add(v); } } catch (Throwable t) { if (bad.size() < 12) bad.add(c.getName() + "." + f.getName()); }
             }
         }
-        return "not reached from the static fields and threads looked at [" + seen + " objects]";
+        return "not reached from the static fields and threads looked at [" + seen + " objects; " + read + " static fields read; not read:" + (miss.length() == 0 ? " none" : miss) + "; fields the walk couldn't read: " + (bad.isEmpty() ? "none" : bad) + "]";
     }
     private static void drain() {
         for (Reference<?> r; (r = Q.poll()) != null; ) { String k = LIVE.remove(r); if (k != null) COUNT.get(k)[1]--; }
