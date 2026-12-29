@@ -1,19 +1,19 @@
 # VPN Check (ci/droid/vpncheck): the iPhone Simulator runs no VPNs, so the app's VPN service runs in the app and a test
-# flow plays iOS's side (ci/droid/vpn.swift): DNS queries and pings go through the app's own tunnel and are timed
+# flow plays iOS's side (ci/droid/vpn.swift): DNS queries and pings go through the app's own tunnel and are timed.
+# Taps go by place (Connect at 50% 22%, Disconnect at 50% 30%) and the checks read the app's log, so a Simulator whose
+# accessibility reading stalls (the Intel one, Dec 29) doesn't decide the result
 wait 6
 shot app
-expect VPN: off
-tapon Connect
+tap 50% 22%
 wait 4
 shot connected
-expect VPN: connected
 # the test flow's DNS queries (to 1.1.1.1 through the app) and 2000 pings, then its numbers in the console
 wait 25
 memory in-app
-tapon Disconnect
-wait 3
+tap 50% 30%
+wait 4
 shot disconnected
-expect VPN: off
+vpnlog
 # the app again, started as its VPN extension would be (no screen: Application, then the service from Settings' switch)
 relaunch -LabVpnTunnel YES
 wait 30
