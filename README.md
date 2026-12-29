@@ -99,6 +99,20 @@ it works as is. Keep it public: on GitHub's free plan, public repos get Actions 
 workflow uses its own repo's releases, and the web route borrows this lab's prebuilt shell until your copy builds its
 own (`fast-shell`).
 
+## Keeping it private
+
+In a public copy, the apps you send and the IPAs it builds can be downloaded by anyone. Two ways to keep an app to
+yourself:
+
+- **A private copy on GitHub.** A fork of a public repo can't be made private, so use GitHub's **Import repository**
+  (the **+** at the top right) with this repo's address, and choose **Private**. Conversions then work the same way.
+  The catch is Actions minutes: private repos get 2,000 free minutes a month on GitHub's free plan, and macOS minutes
+  count ten times over, so one big game can use them up.
+- **On your own PC.** The Windows and Linux apps convert Java/Kotlin apps and web apps on the PC itself, with no Mac,
+  and the app never goes to GitHub. Other kinds (games, Flutter, React Native) can't be converted on the PC yet: the
+  app asks before it sends one to your lab online. On the PC there's no iPhone Simulator test run. If you turn on the
+  AI fill-in, the missing parts and the code that calls them go to the AI provider you picked.
+
 ## From a script or an AI agent
 
 `agent/apk2ipa.py` starts a conversion, waits, and prints JSON (standard-library Python, nothing to install). It
