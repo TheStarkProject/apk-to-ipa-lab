@@ -3,6 +3,8 @@
 # Usage: ci/sim/devices.sh <folder with NAME/NAME.app> <out> "<checks>" [seconds to watch each, default 15]
 # Checks (each app in each, the apps in turn; checks on the same simulator follow each other so it boots once):
 #   phone   the newest iPhone, newest iOS; its screen as the screen reader sees it (axaudit.py)
+#   reader  the same with a screen reader said to be on (DROID_SCREEN_READER=1): apps that build their accessibility
+#           tree only for one (Flutter) build it, as with VoiceOver on
 #   rotate  the newest iPhone, turned sideways (left) and back upright
 #   ar, he, ja, de ... (any two-letter language code): the app started in that language, as a phone set to it would
 #   se      the small iPhone (iPhone SE, 375x667 points; made if the Mac has none)
@@ -32,9 +34,10 @@ small() {
 }
 prev=""
 for check in $CHECKS; do
-  dev=""; rtm=""; args=""; rot=""
+  dev=""; rtm=""; args=""; rot=""; reader=""
   case "$check" in
     phone|rotate) ;;
+    reader) reader=1;;
     se) dev=$(small);;
     ipad) dev="iPad";;
     oldest) rtm=oldest;;
@@ -50,7 +53,7 @@ for check in $CHECKS; do
   for d in "$APPS"/*/; do
     n=$(basename "$d"); app=$(ls -d "$d"*.app 2>/dev/null | head -1); [ -n "$app" ] || continue
     o="$OUT/$check/$n"; mkdir -p "$o"
-    SIM_DEVICE="$dev" SIM_RUNTIME="$rtm" SIM_APP_ARGS="$args" SIM_ROTATE="$rot" timeout 420 "$HERE/run.sh" "$app" "$o" "$WAIT" "$S" > "$o/run.txt" 2>&1
+    SIMCTL_CHILD_DROID_SCREEN_READER="$reader" SIM_DEVICE="$dev" SIM_RUNTIME="$rtm" SIM_APP_ARGS="$args" SIM_ROTATE="$rot" timeout 420 "$HERE/run.sh" "$app" "$o" "$WAIT" "$S" > "$o/run.txt" 2>&1
     line=$(head -1 "$o/sim.md" 2>/dev/null | sed 's/^SUMMARY: //'); sim=$(grep -m1 '^simulator:' "$o/sim.md" 2>/dev/null | sed 's/^simulator: //; s/ [0-9A-F-]*$//')
     echo "- **$n** ($sim): ${line:-no result (timed out?)}" >> "$SUM"
     for u in "$o"/ui-*.json; do [ -f "$u" ] || continue
@@ -66,5 +69,10 @@ for check in $CHECKS; do
     xcrun simctl uninstall booted "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" > /dev/null 2>&1   # a fresh start in the next check
   done
   echo >> "$SUM"
+  # what is done so far, on the results branch (DC_PUSH: a remote that takes it, DC_BRANCH: the branch)
+  if [ -n "${DC_PUSH:-}" ] && [ -n "${DC_BRANCH:-}" ]; then
+    ( cd "$OUT" && { [ -d .git ] || { git init -q && git checkout -q -b "$DC_BRANCH"; }; } && git add -A \
+      && git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "after $check" && git push -qf "$DC_PUSH" HEAD:"refs/heads/$DC_BRANCH" ) > /dev/null 2>&1 || true
+  fi
 done
 cat "$SUM"

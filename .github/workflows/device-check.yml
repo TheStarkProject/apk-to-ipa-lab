@@ -8,7 +8,7 @@ run-name: "Device check: ${{ inputs.checks }}"
 on:
   workflow_dispatch:
     inputs:
-      run: { description: "the run whose Simulator apps (sim-NAME artifacts) are checked", required: true }
+      run: { description: "the run (or runs, separated by spaces) whose Simulator apps (sim-NAME artifacts) are checked", required: true }
       apps: { default: "", description: "names separated by spaces (blank: every sim-NAME of that run)" }
       checks: { default: "phone rotate ar se ipad oldest", description: "phone, rotate, se, ipad, oldest, or a language code (ar, he, ja ...): ci/sim/devices.sh says what each is" }
       wait: { default: "15", description: "seconds to watch each app before its steps" }
@@ -49,7 +49,7 @@ jobs:
         env: { RUN: "${{ inputs.run }}", ONLY: "${{ inputs.apps }}" }
         run: |
           mkdir -p apps
-          gh api "repos/${{ github.repository }}/actions/runs/$RUN/artifacts?per_page=100" --jq '.artifacts[] | select(.name|startswith("sim-")) | "\(.id) \(.name)"' |
+          for r in $RUN; do gh api "repos/${{ github.repository }}/actions/runs/$r/artifacts?per_page=100" --jq '.artifacts[] | select(.name|startswith("sim-")) | "\(.id) \(.name)"'; done |
           while read -r id name; do n=${name#sim-}
             [ -z "$ONLY" ] || [[ " $ONLY " == *" $n "* ]] || continue
             mkdir -p "apps/$n" /tmp/z && gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > /tmp/z/a.zip \
@@ -70,7 +70,7 @@ jobs:
           xcrun simctl list runtimes
       - name: Check
         if: steps.claim.outputs.go == '1'
-        env: { CHECKS: "${{ inputs.checks }}", WAIT: "${{ inputs.wait }}" }
+        env: { CHECKS: "${{ inputs.checks }}", WAIT: "${{ inputs.wait }}", DC_BRANCH: "r-devices-${{ github.run_id }}", DC_PUSH: "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" }
         run: |
           chmod +x ci/sim/*.sh
           ci/sim/devices.sh apps out "$CHECKS" "${WAIT:-15}" || true
@@ -79,7 +79,7 @@ jobs:
         if: ${{ always() && steps.claim.outputs.go == '1' }}
         run: |
           [ -d out ] || exit 0
-          cd out && git init -q && git checkout -q -b "r-devices-${{ github.run_id }}" && git add -A \
+          cd out && { [ -d .git ] || { git init -q && git checkout -q -b "r-devices-${{ github.run_id }}"; }; } && git add -A \
             && git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "device check ${{ github.run_id }}" \
             && git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}" HEAD:"refs/heads/r-devices-${{ github.run_id }}" && echo "results: branch r-devices-${{ github.run_id }}"
       - uses: actions/upload-artifact@v4

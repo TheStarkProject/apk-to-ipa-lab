@@ -358,15 +358,22 @@ headless() {
   rm -f "$OUT/threads-stuck.txt"
   # on an arm64 Linux machine the app's own native code runs too (ci/natives/bench): real game code, no Mac
   NB=""; NBP=""
-  if [ "$(uname)-$(uname -m)" = Linux-aarch64 ] && ls "$W/dec/lib/arm64-v8a/"*.so > /dev/null 2>&1; then
+  # libGDX's own libraries are left to its desktop build here, as the iPhone build links libGDX's iOS ones in their place
+  NBL="$W/dec/lib/arm64-v8a"
+  if [ -f "$W/gdx.txt" ] && ls "$NBL/"*.so > /dev/null 2>&1; then
+    rm -rf "$W/benchlibs"; mkdir -p "$W/benchlibs"
+    for l in "$NBL/"*.so; do case "$(basename "$l")" in libgdx*.so) ;; *) ln -s "$l" "$W/benchlibs/";; esac; done
+    NBL="$W/benchlibs"
+  fi
+  if [ "$(uname)-$(uname -m)" = Linux-aarch64 ] && ls "$NBL/"*.so > /dev/null 2>&1; then
     if "$ROOT/ci/natives/bench/build.sh" "$W/bench" > "$OUT/bench-build.log" 2>&1; then
       mkdir -p "$W/bb"; ln -sfn "$W/bundle" "$W/bb/droid"; cp "$HERE/runtime/fonts/"*.ttf "$W/bb/"
-      if sh "$ROOT/ci/natives/lx/wants-vulkan.sh" "$W/dec/lib/arm64-v8a/"*.so; then echo "Vulkan 1.2 on MoltenVK" > "$W/bundle/lab-vulkan.txt"; else rm -f "$W/bundle/lab-vulkan.txt"; export BENCH_VULKAN=0; fi
-      export BENCH_BUNDLE="$W/bb"; NBP="$W/bench/libbenchtls.so"; NB="-Dlab.bench.so=$W/bench/libbench.so -Dlab.bench.libs=$W/dec/lib/arm64-v8a -Djava.system.class.loader=lab.droid.headless.BenchLoader -Djava.library.path=$W/bench/jl"
+      if sh "$ROOT/ci/natives/lx/wants-vulkan.sh" "$NBL/"*.so; then echo "Vulkan 1.2 on MoltenVK" > "$W/bundle/lab-vulkan.txt"; else rm -f "$W/bundle/lab-vulkan.txt"; export BENCH_VULKAN=0; fi
+      export BENCH_BUNDLE="$W/bb"; NBP="$W/bench/libbenchtls.so"; NB="-Dlab.bench.so=$W/bench/libbench.so -Dlab.bench.libs=$NBL -Djava.system.class.loader=lab.droid.headless.BenchLoader -Djava.library.path=$W/bench/jl"
       # System.loadLibrary called through reflection (Unity's C#) looks here: an empty library by each name, since the real ones run already
-      rm -rf "$W/bench/jl"; mkdir -p "$W/bench/jl"; echo > "$W/bench/none.c"; gcc -shared -o "$W/bench/none.so" "$W/bench/none.c" && for l in "$W/dec/lib/arm64-v8a/"*.so; do cp "$W/bench/none.so" "$W/bench/jl/$(basename "$l")"; done
+      rm -rf "$W/bench/jl"; mkdir -p "$W/bench/jl"; echo > "$W/bench/none.c"; gcc -shared -o "$W/bench/none.so" "$W/bench/none.c" && for l in "$NBL/"*.so; do cp "$W/bench/none.so" "$W/bench/jl/$(basename "$l")"; done
     else say "the app's native code isn't run here: the bench didn't compile"; tail -20 "$OUT/bench-build.log" | tee -a "$MD"; fi
-  elif [ "$(uname)-$(uname -m)" = Linux-aarch64 ] && ls "$W/dec/lib/armeabi-v7a/"*.so > /dev/null 2>&1; then
+  elif [ "$(uname)-$(uname -m)" = Linux-aarch64 ] && [ ! -f "$W/gdx.txt" ] && ! ls "$W/dec/lib/arm64-v8a/"*.so > /dev/null 2>&1 && ls "$W/dec/lib/armeabi-v7a/"*.so > /dev/null 2>&1; then
     # 32-bit ARM libraries only: recompiled as for the iPhone (ci/natives/a32) into one Linux library beside the bench's
     if "$ROOT/ci/natives/bench/build.sh" "$W/bench" > "$OUT/bench-build.log" 2>&1 && \
        A32_JAR="$W/app.jar" "$ROOT/ci/natives/a32/bench.sh" "$W/a32b" "$W/bench" "$W/dec/lib/armeabi-v7a/"*.so > "$OUT/a32-bench.log" 2>&1; then
