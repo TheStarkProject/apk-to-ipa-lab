@@ -177,7 +177,10 @@ static void jlog(void *env, const char *what, void *cls, const char *n, const ch
 static void *w_FindClass(void *env, const char *n) {
   void *c = ((void *(*)(JNIEnvR, const char *))A_FN(6))(REAL(env), n); if (!c) jmiss("class", n, NULL); jlog(env, "FindClass", NULL, n, NULL, c); return c; }
 static void *w_GetFieldID(void *env, void *cls, const char *n, const char *s) {
-  void *f = ((void *(*)(JNIEnvR, void *, const char *, const char *))A_FN(94))(REAL(env), cls, n, s); if (!f) jmiss("field", n, s); return f; }
+  void *f = ((void *(*)(JNIEnvR, void *, const char *, const char *))A_FN(94))(REAL(env), cls, n, s);
+  // java.io.FileDescriptor's int is "descriptor" on Android (and MobiVM), "fd" on the Linux bench's OpenJDK (Conscrypt)
+  if (!f && n && s && !strcmp(n, "descriptor") && !strcmp(s, "I")) { ((void (*)(JNIEnvR))A_FN(17))(REAL(env)); f = ((void *(*)(JNIEnvR, void *, const char *, const char *))A_FN(94))(REAL(env), cls, "fd", s); }
+  if (!f) jmiss("field", n, s); return f; }
 static void *w_GetStaticFieldID(void *env, void *cls, const char *n, const char *s) {
   void *f = ((void *(*)(JNIEnvR, void *, const char *, const char *))A_FN(144))(REAL(env), cls, n, s); if (!f) jmiss("static field", n, s); return f; }
 static void *w_GetMethodID(void *env, void *cls, const char *n, const char *s) {

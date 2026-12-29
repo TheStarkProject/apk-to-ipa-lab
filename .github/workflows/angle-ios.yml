@@ -1,0 +1,32 @@
+name: angle-ios
+# ANGLE (Google's OpenGL ES on Metal, BSD-3-Clause) for the iPhone Simulator, built with the lab's patch
+# (ci/natives/lx/angle/sim.patch): Godot's prebuilt Simulator library has two faults there that a real iPhone doesn't
+# show (uniform buffers at offsets the Mac's GPU refuses, and compressed textures read past their data). Same sources as
+# Godot's build (godotengine/godot-angle-static at the tag below), same SCons build. The iPhone library stays Godot's.
+# One Mac, about 25 minutes. Its artifact angle-ios-sim is what ci/natives/lx/angle/fetch.sh takes for the Simulator
+# (kept 90 days: run this again when it runs out; fetch.sh falls back to Godot's library, and says so, when none is left).
+on: { workflow_dispatch: { inputs: { tag: { default: "chromium/8118.1", description: "godot-angle-static tag" } } } }
+permissions: { contents: read }
+jobs:
+  sim:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: "ci/natives/lx/angle" }
+      - name: Sources (godot-angle-static and ANGLE at its tag)
+        run: |
+          git clone -q --depth 1 -b "${{ inputs.tag }}" https://github.com/godotengine/godot-angle-static /tmp/gas
+          cd /tmp/gas && git submodule update --init --depth 1 2>&1 | tail -3 && git -C angle log -1 --format='ANGLE %H %cd'
+      - uses: actions/setup-python@v6
+        with: { python-version: "3.x" }
+      - name: Prepare (Godot's steps and patches, then the lab's)
+        run: |
+          python -m pip install -q scons==4.11.1 mako
+          cd /tmp/gas && ./update_angle.sh && (cd angle && git apply --verbose "$GITHUB_WORKSPACE/ci/natives/lx/angle/sim.patch")
+      - name: Build for the arm64 Simulator
+        run: |
+          cd /tmp/gas && scons platform=ios arch=arm64 ios_simulator=yes optimize=speed -j"$(sysctl -n hw.ncpu)" 2>&1 | tail -20
+          ls -la bin; echo "${{ inputs.tag }} + lab sim.patch $(git -C angle log -1 --format=%h)" > bin/tag
+      - uses: actions/upload-artifact@v4
+        with: { name: angle-ios-sim, path: "/tmp/gas/bin/*", retention-days: 90, if-no-files-found: error }

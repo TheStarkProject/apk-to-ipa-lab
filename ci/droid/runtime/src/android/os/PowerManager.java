@@ -3,6 +3,7 @@ package android.os;
 import lab.droid.Droid;
 
 public final class PowerManager {
+    public boolean isWakeLockLevelSupported(int level) { return level == 1 || level == 6 || level == 10 || level == 26 || level == 32; }   // partial, screen dim and bright, full, proximity
     public static final int PARTIAL_WAKE_LOCK = 1, SCREEN_DIM_WAKE_LOCK = 6, SCREEN_BRIGHT_WAKE_LOCK = 10, FULL_WAKE_LOCK = 26, ACQUIRE_CAUSES_WAKEUP = 0x10000000, ON_AFTER_RELEASE = 0x20000000;
     public final class WakeLock {
         private final int mFlags; private boolean mHeld;
