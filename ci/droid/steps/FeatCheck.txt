@@ -17,6 +17,9 @@ back
 wait 800
 tile 0
 wait 2500
+sms +15550100 | You WIN a free cruise, reply YES
+sms Bank | Your code is 123456, good for ten minutes and longer than one part of a text message can hold
+wait 500
 dump 03-all
 expectnot text:FAIL
 expect text:PASS notification posted
@@ -40,3 +43,5 @@ expect text:PASS speech intent
 expect text:PASS print
 expect text:PASS foreground service
 expect text:PASS tile click
+expect text:PASS spam filter junk
+expect text:PASS spam filter clean

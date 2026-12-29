@@ -33,7 +33,26 @@ def kinds(m):
         out.append("widgets")   # one WidgetKit extension: home screen widgets, Control Center controls, Live Activities
     if share_targets(m):
         out.append("share")
+    if sms_filter(m):
+        out.append("smsfilter")
     return out
+
+
+def sms_filter(m):
+    """an SMS spam blocker: a receiver for incoming texts (SMS_RECEIVED with a raised priority, as blockers set to hear
+    texts first, or SMS_DELIVER), so not every app that only reads a sign-in code gets a Message Filter extension"""
+    if "android.permission.RECEIVE_SMS" not in (m.get("permissions") or []):
+        return False
+    for c in (m.get("components") or {}).values():
+        if c.get("kind") != "receiver":
+            continue
+        for f in c.get("filters") or []:
+            a = f.get("actions") or []
+            if "android.provider.Telephony.SMS_DELIVER" in a:
+                return True
+            if "android.provider.Telephony.SMS_RECEIVED" in a and int(f.get("priority") or 0) > 0:
+                return True
+    return False
 
 
 def share_targets(m):
@@ -422,6 +441,7 @@ public func labLiveEnd(_ id: Int32) {
 
 EXT_SWIFT = r'''
 import UIKit
+import IdentityLookup
 // The view controllers iOS makes for the app's keyboard and share sheet entry (NSExtensionPrincipalClass). They are
 // ordinary UIKit classes, so UIKit sets them up as it expects; each event goes on to the app's Java side
 // (lab.droid.ios.Ext.hook), after UIKit's own handling.
@@ -438,6 +458,21 @@ func labCall(_ e: Int32, _ o: AnyObject) { labHook?(e, Unmanaged.passUnretained(
     override func textDidChange(_ t: UITextInput?) { super.textDidChange(t); labCall(4, self) }
     override func selectionDidChange(_ t: UITextInput?) { super.selectionDidChange(t); labCall(5, self) }
     override func didReceiveMemoryWarning() { super.didReceiveMemoryWarning(); labCall(6, self) }
+}
+// The app's SMS spam filter (lab.droid.SmsFilter): Messages asks about each text from an unknown sender; the app's
+// receivers decide, on a queue of their own, within the few seconds Messages waits.
+public typealias LabFilterHook = @convention(c) (UnsafePointer<CChar>?, UnsafePointer<CChar>?) -> Int32
+var labFilterHook: LabFilterHook? = nil
+@_cdecl("lab_ext_set_filter") public func labExtSetFilter(_ h: LabFilterHook?) { labFilterHook = h }
+@objc(LabFilter) class LabFilter: ILMessageFilterExtension, ILMessageFilterQueryHandling {
+    func handle(_ q: ILMessageFilterQueryRequest, context: ILMessageFilterExtensionContext, completion: @escaping (ILMessageFilterQueryResponse) -> Void) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let v = (q.sender ?? "").withCString { s in (q.messageBody ?? "").withCString { b in labFilterHook?(s, b) ?? 0 } }
+            let r = ILMessageFilterQueryResponse()
+            r.action = v == 1 ? .junk : .none
+            completion(r)
+        }
+    }
 }
 @objc(LabShare) class LabShare: UIViewController {
     override func viewDidLoad() { super.viewDidLoad(); labCall(0, self) }
@@ -510,6 +545,17 @@ def swiftc(sim, *args, ent=None):
     return r.returncode == 0
 
 
+def filter_plist(app, bid, label):
+    p = {k: app[k] for k in COPY if k in app}
+    p.update({
+        "CFBundleDisplayName": label, "CFBundleName": label, "CFBundleExecutable": app["CFBundleExecutable"],
+        "CFBundleIdentifier": bid + ".smsfilter", "CFBundleInfoDictionaryVersion": "6.0", "CFBundlePackageType": "XPC!",
+        "LabAppGroup": group(bid),
+        "NSExtension": {"NSExtensionPointIdentifier": "com.apple.identitylookup.message-filter", "NSExtensionPrincipalClass": "LabFilter"},
+    })
+    return p
+
+
 def share_plist(app, bid, label, rule):
     p = {k: app[k] for k in COPY if k in app}
     p.update({
@@ -540,13 +586,17 @@ def add_to_app(app_dir, m, bid, res=None, sim=False):
     for k in kinds(m):
         if k == "widgets":
             made += add_widgets(app_dir, info, m, bid, res or {}, label, sim)
-        if k in ("keyboard", "share") and not shutil.which("xcrun"):
+        if k in ("keyboard", "share", "smsfilter") and not shutil.which("xcrun"):
             print(f"appex: the {k} extension needs Xcode's Swift compiler (a Mac): this build has none, so it stays inside the app")
             continue
         if k == "keyboard":
             e = java_appex(app_dir, info, "Keyboard", keyboard_plist(info, bid, label), sim)
             if e:
                 made.append(e); print(f"appex: keyboard extension {bid}.keyboard added ({mb(e)} MB, a copy of the app's program)")
+        if k == "smsfilter":
+            e = java_appex(app_dir, info, "SmsFilter", filter_plist(info, bid, label), sim)
+            if e:
+                made.append(e); print(f"appex: SMS spam filter {bid}.smsfilter added ({mb(e)} MB; Settings > Apps > Messages > Unknown & Spam turns it on)")
         if k == "share":
             sl = label
             for act, _, _ in share_targets(m):
@@ -630,7 +680,7 @@ def inject(res_json, target, bid, ent_path):
     res = json.load(open(res_json, encoding="utf-8"))
     m = res.get("manifest", {})
     if not kinds(m):
-        print("appex: no keyboard, widget, tile, ongoing work or share target in this app")
+        print("appex: no keyboard, widget, tile, ongoing work, share target or SMS filter in this app")
         return 0
     with open(ent_path, "wb") as f:
         plistlib.dump(entitlements(bid), f)

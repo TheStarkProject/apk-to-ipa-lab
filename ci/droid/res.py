@@ -615,7 +615,8 @@ class Builder:
                          "actions": [x.get(NS_A + "name") for f in el.findall("intent-filter") for x in f.findall("action")],
                          # each filter's actions and categories: an intent matches a filter only when the filter has all its
                          # categories (Unreal asks for MAIN + com.oculus.intent.category.VR to tell a headset build)
-                         "filters": [{"actions": [x.get(NS_A + "name") for x in f.findall("action")], "categories": [x.get(NS_A + "name") for x in f.findall("category")]}
+                         "filters": [{"actions": [x.get(NS_A + "name") for x in f.findall("action")], "categories": [x.get(NS_A + "name") for x in f.findall("category")],
+                                      **({"priority": f.get(NS_A + "priority")} if f.get(NS_A + "priority") else {})}
                                      for f in el.findall("intent-filter")]}
                     components[full(nm)] = {k: v for k, v in c.items() if v not in (None, [], {}) or k in ("kind", "metaData")}
             orient = {"portrait": 1, "landscape": 0, "sensorPortrait": 7, "sensorLandscape": 6, "reverseLandscape": 8, "reversePortrait": 9, "userPortrait": 12, "userLandscape": 11}

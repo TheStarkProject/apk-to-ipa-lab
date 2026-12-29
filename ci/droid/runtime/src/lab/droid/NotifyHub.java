@@ -121,7 +121,7 @@ public final class NotifyHub {
         final Platform p = platform;
         Droid.guard("live activity", new Runnable() { public void run() { if (!p.ongoing(id, title, text, sub, progress, tap)) Droid.log("droid: ongoing notification " + id + " (" + title + ") not shown: no Live Activities on this phone"); } });
     }
-    private static String title(Notification n) { CharSequence t = n.extras.getCharSequence(Notification.EXTRA_TITLE); return t == null ? "" : t.toString(); }
+    private static String title(Notification n) { return n.lab$titleText(); }
     /** a tap on a Live Activity (its link lab-notification?id=) */
     public static boolean link(String url) {
         if (url == null || !url.contains("://lab-notification")) return false;

@@ -91,8 +91,10 @@ public class Notification implements Parcelable {
     // a banner per update would be wrong on iPhone, so it becomes a Live Activity (NotifyHub.ongoing), and a media
     // player's is Now Playing. A group summary only stands for the notifications in its group, which iOS groups itself.
     boolean lab$shows() { return (flags & (FLAG_ONGOING_EVENT | FLAG_FOREGROUND_SERVICE | FLAG_GROUP_SUMMARY)) == 0; }
+    /** (lab) the title as shown */
+    public String lab$titleText() { CharSequence t = lab$title != null ? lab$title : extras.getCharSequence(EXTRA_TITLE_BIG); if (t == null) t = extras.getCharSequence(EXTRA_TITLE); return t == null ? "" : t.toString(); }
     void lab$post(int id) {
-        CharSequence title = lab$title != null ? lab$title : extras.getCharSequence(EXTRA_TITLE_BIG);
+        CharSequence title = lab$titleText();
         if (!lab$shows()) { lab.droid.NotifyHub.ongoing(id, this, title == null ? "" : title.toString(), lab$shownText()); return; }
         lab.droid.NotifyHub.post(id, this, title == null ? "" : title.toString(), lab$shownText());
     }

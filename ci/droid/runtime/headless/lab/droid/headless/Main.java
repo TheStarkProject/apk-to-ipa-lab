@@ -85,6 +85,11 @@ public final class Main {
                 else if (cmd.equals("type")) { HNode n = be.find(p[1]); res = n != null && be.type(n, p.length > 2 ? p[2] : "") ? "ok" : "FAIL"; if (!res.equals("ok")) ok = false; be.run(200); }
                 else if (cmd.equals("keys")) { res = keys(be, s.length() > 5 ? s.substring(5) : ""); if (!res.startsWith("ok")) ok = false; be.run(300); }
                 else if (cmd.equals("notifytap") || cmd.equals("notifyswipe")) { res = HeadlessNotes.tap(s.substring(cmd.length() + 1), cmd.equals("notifyswipe")); if (!res.equals("ok")) ok = false; be.run(600); }
+                else if (cmd.equals("sms")) {   // "sms FROM | BODY": a text from an unknown sender, as Messages asks the app's spam filter
+                    String[] fb = s.substring(4).split("\\|", 2); final String[] v = { "no answer" };
+                    lab.droid.SmsFilter.verdict(fb[0].trim(), fb.length > 1 ? fb[1].trim() : "", new lab.droid.Features.Done<Integer>() { public void done(Integer r) { v[0] = r == lab.droid.SmsFilter.JUNK ? "junk" : "allowed"; } });
+                    be.run(1500); res = v[0]; lab.droid.Droid.log("headless: spam filter: " + v[0] + " for " + fb[0].trim());
+                }
                 else if (cmd.equals("tile")) { res = lab.droid.Tiles.link("lab://lab-tile?n=" + p[1]) ? "ok" : "FAIL"; be.run(800); }   // a Control Center control tapped
                 else if (cmd.equals("push")) { res = HeadlessExtras.testPush(s.substring(5)) ? "ok" : "FAIL (the app never registered for push)"; if (!res.equals("ok")) ok = false; be.run(400); }
                 else if (cmd.equals("back")) { be.back(); be.run(400); res = "ok"; }
