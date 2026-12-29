@@ -333,7 +333,7 @@ final class IosAudio implements Audio {
      *  has decoded it, before it is mixed), put on only once an effect for the player's session is switched on */
     static final class FxTap implements org.robovm.apple.mediatoolbox.MTAudioProcessingTap.Callbacks {
         final AudioFx.Chain chain = new AudioFx.Chain(); volatile int session; int rate = 44100, ch = 2; boolean planar = true, ok;
-        float[] buf = new float[0]; long blocks, ns, frames; double inSq, outSq; boolean said;
+        float[] buf = new float[0], one = new float[0]; long blocks, ns, nsFx, frames; double inSq, outSq; boolean said;
         final org.robovm.apple.mediatoolbox.MTAudioProcessingTapMutableFlags outFlags = new org.robovm.apple.mediatoolbox.MTAudioProcessingTapMutableFlags();
         FxTap(int session) { this.session = session; }
         public void init(org.robovm.apple.mediatoolbox.MTAudioProcessingTap t) {}
@@ -360,20 +360,29 @@ final class IosAudio implements Audio {
             for (int b = 0; b < nb; b++) {
                 fb[b] = list.getBuffer(b).getDataAsBuffer(java.nio.FloatBuffer.class);   // a view on the tap's own memory (its stated capacity is too large: only fr frames are touched)
             }
-            if (planar && nb >= ch) { for (int c = 0; c < ch; c++) { java.nio.FloatBuffer f = fb[c]; for (int i = 0; i < fr; i++) buf[i * ch + c] = f.get(i); } }
+            // whole-block copies (one memcpy each), not a call per sample: the per-sample loop made the tap cost 153 ms
+            // per second of sound in the Simulator (Media Check, Dec 29)
+            if (planar && ch == 1 && nb >= 1) { fb[0].position(0); fb[0].get(buf, 0, fr); }
+            else if (planar && nb >= ch) {
+                if (one.length < fr) one = new float[fr];
+                for (int c = 0; c < ch; c++) { fb[c].position(0); fb[c].get(one, 0, fr); for (int i = 0; i < fr; i++) buf[i * ch + c] = one[i]; }
+            }
             else if (!planar && nb >= 1) { fb[0].position(0); fb[0].get(buf, 0, fr * ch); }
             else return n;
             boolean measure = blocks < 40; double a = 0;
             if (measure) for (int i = 0; i < fr * ch; i++) a += buf[i] * buf[i];
+            long t1 = System.nanoTime();
             chain.process(buf, fr, ch, rate, s);
+            if (measure) nsFx += System.nanoTime() - t1;
             if (measure) {
                 double z = 0; for (int i = 0; i < fr * ch; i++) z += buf[i] * buf[i];
                 inSq += a; outSq += z;
                 if (++blocks == 40 && !said) { said = true; Droid.log("av: MediaPlayer sound effects on: 40 blocks, level " + (inSq > 0 ? String.format(java.util.Locale.ROOT, "%+.1f dB", 10 * Math.log10(outSq / inSq)) : "silent") + " after the effects"); }
             }
-            if (planar) { for (int c = 0; c < ch; c++) { java.nio.FloatBuffer f = fb[c]; for (int i = 0; i < fr; i++) f.put(i, buf[i * ch + c]); } }
+            if (planar && ch == 1) { fb[0].position(0); fb[0].put(buf, 0, fr); }
+            else if (planar) { for (int c = 0; c < ch; c++) { for (int i = 0; i < fr; i++) one[i] = buf[i * ch + c]; fb[c].position(0); fb[c].put(one, 0, fr); } }
             else { fb[0].position(0); fb[0].put(buf, 0, fr * ch); }
-            if (measure) { ns += System.nanoTime() - t0; frames += fr; if (blocks == 40) Droid.log(String.format(java.util.Locale.ROOT, "av: MediaPlayer sound effects took %.2f ms per second of sound", ns / 1e6 * rate / Math.max(1, frames))); }
+            if (measure) { ns += System.nanoTime() - t0; frames += fr; if (blocks == 40) Droid.log(String.format(java.util.Locale.ROOT, "av: MediaPlayer sound effects took %.2f ms per second of sound (%.2f ms of it the effects themselves), blocks of %d frames", ns / 1e6 * rate / Math.max(1, frames), nsFx / 1e6 * rate / Math.max(1, frames), fr)); }
             return n;
         }
     }
