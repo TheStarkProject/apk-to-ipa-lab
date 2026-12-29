@@ -44,6 +44,7 @@ final class IosBle implements Ble.Platform {
                         if (on) { List<Runnable> w = new ArrayList<Runnable>(whenOn); whenOn.clear(); for (Runnable x : w) x.run(); }
                         else if (m.getState() != CBManagerState.Unknown && m.getState() != CBManagerState.Resetting) {
                             whenOn.clear();
+                            if (waitingScan != null) { Ble.Scan s = waitingScan; waitingScan = null; s.failed(3); }   // SCAN_FAILED_INTERNAL_ERROR, as with Bluetooth off
                             if (scan != null) { Ble.Scan s = scan; scan = null; s.failed(2); }
                             for (Ble.Link l : new ArrayList<Ble.Link>(links.values())) l.state(false, 133);
                         }
@@ -77,8 +78,10 @@ final class IosBle implements Ble.Platform {
     }
     public boolean on() { if (access() < 0) return false; ready(null); return mgr == null || mgr.getState() != CBManagerState.PoweredOff && mgr.getState() != CBManagerState.Unsupported; }
 
+    private Ble.Scan waitingScan;
     public void scan(final Ble.Scan s) {
-        ready(new Runnable() { public void run() { scan = s; mgr.scanForPeripherals(null, new CBCentralManagerScanOptions().setAllowsDuplicates(true)); } });
+        main(new Runnable() { public void run() { waitingScan = s; } });
+        ready(new Runnable() { public void run() { waitingScan = null; scan = s; mgr.scanForPeripherals(null, new CBCentralManagerScanOptions().setAllowsDuplicates(true)); } });
     }
     public void stopScan() { main(new Runnable() { public void run() { scan = null; if (mgr != null) mgr.stopScan(); } }); }
 

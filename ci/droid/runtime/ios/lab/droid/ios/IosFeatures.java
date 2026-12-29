@@ -141,7 +141,9 @@ final class IosFeatures extends Features.Platform {
     private File photoDir;
     private List<String[]> rows(CNContact c) {
         String id = c.getIdentifier();
-        String name = CNContactFormatter.format(c, CNContactFormatterStyle.FullName);
+        // built here, not with CNContactFormatter: that needs keys we don't fetch and throws CNPropertyNotFetchedException,
+        // which ends the app (Feat Check in the Simulator, Dec 29)
+        String name = join(join(c.getNamePrefix(), c.getGivenName(), " "), join(join(c.getMiddleName(), c.getFamilyName(), " "), c.getNameSuffix(), " "), " ").trim();
         if (name == null || name.isEmpty()) name = c.getOrganizationName();
         if (name == null || name.isEmpty()) name = c.getEmailAddresses().size() > 0 ? String.valueOf(c.getEmailAddresses().get(0).getValue()) : c.getPhoneNumbers().size() > 0 ? c.getPhoneNumbers().get(0).getValue().getStringValue() : "";
         String photo = null;

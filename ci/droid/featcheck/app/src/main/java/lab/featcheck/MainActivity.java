@@ -94,13 +94,14 @@ public class MainActivity extends FragmentActivity {
             public void onInputDeviceRemoved(int id) {}
             public void onInputDeviceChanged(int id) {}
         }, null);
+        if (android.os.Build.VERSION.SDK_INT >= 23) requestPermissions(new String[] { android.Manifest.permission.READ_CONTACTS, android.Manifest.permission.READ_CALENDAR,
+            android.Manifest.permission.WRITE_CALENDAR, android.Manifest.permission.RECORD_AUDIO }, 1);
         check("notification posted", 0, new Runnable() { public void run() { notification(); } });
         check("haptics", 100, new Runnable() { public void run() { haptics(); } });
         check("alarm", 200, new Runnable() { public void run() { alarm(); } });
         check("job", 300, new Runnable() { public void run() { job(); } });
         check("work", 400, new Runnable() { public void run() { WorkManager.getInstance(MainActivity.this).enqueue(OneTimeWorkRequest.from(Worker1.class)); } });
         check("biometric", 600, new Runnable() { public void run() { biometric("biometric"); } });
-        check("keyguard", 1800, new Runnable() { public void run() { keyguard(); } });
         check("sms send", 3000, new Runnable() { public void run() { sms(); } });
         check("contacts query", 3400, new Runnable() { public void run() { contacts(); } });
         check("contact pick", 3600, new Runnable() { public void run() { pickContact(); } });
@@ -233,11 +234,14 @@ public class MainActivity extends FragmentActivity {
         int can = BiometricManager.from(this).canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK);
         info("biometric available", can == BiometricManager.BIOMETRIC_SUCCESS ? "yes" : "code " + can);
         BiometricPrompt bp = new BiometricPrompt(this, ContextCompat.getMainExecutor(this), new BiometricPrompt.AuthenticationCallback() {
-            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { report(name, true, "type " + r.getAuthenticationType()); }
-            @Override public void onAuthenticationError(int code, CharSequence msg) { report(name, false, code + " " + msg); }
+            @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult r) { report(name, true, "type " + r.getAuthenticationType()); afterUnlock(); }
+            @Override public void onAuthenticationError(int code, CharSequence msg) { report(name, false, code + " " + msg); afterUnlock(); }
         });
         bp.authenticate(new BiometricPrompt.PromptInfo.Builder().setTitle("Unlock Feat Check").setSubtitle("Confirm it's you").setNegativeButtonText("Cancel").build());
     }
+    // one iPhone unlock prompt at a time: a second one cancels the first, so the passcode check waits for Face ID's answer
+    boolean keyguardAsked;
+    void afterUnlock() { if (keyguardAsked) return; keyguardAsked = true; check("keyguard", 1000, new Runnable() { public void run() { keyguard(); } }); }
     void keyguard() {
         KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
         Intent i = km.createConfirmDeviceCredentialIntent("Confirm", "Enter your passcode");
