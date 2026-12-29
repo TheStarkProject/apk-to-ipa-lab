@@ -5,7 +5,7 @@
 wait 6
 shot app
 tap 50% 22%
-wait 4
+wait 10
 shot connected
 # the test flow's DNS queries (to 1.1.1.1 through the app) and 2000 pings, then its numbers in the console
 wait 25

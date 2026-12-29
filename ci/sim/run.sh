@@ -427,7 +427,7 @@ PM
           if [ "$got" = "$arg" ]; then echo "typed \"$arg\": PASS" >> "$OUT/sim.md"; EP=$((EP+1))
           else echo "typed \"$arg\": FAIL (the text box holds \"$got\")" >> "$OUT/sim.md"; EF=$((EF+1)); fi;;
         memory)   # memory of the app and of its extensions (a keyboard has about 48-70 MB before iOS stops it): macOS footprint
-          { echo "memory $a:"; for mp in $(pgrep -f "/$EXE\$" ; pgrep -f "\.appex/$EXE"); do
+          { echo "memory $a:"; for mp in $(pgrep -f "/$EXE( |\$)" ; pgrep -f "\.appex/$EXE"); do
               pth=$(ps -o command= -p "$mp" 2>/dev/null | cut -c1-200); fp=$(footprint -p "$mp" 2>/dev/null | grep -m1 -iE "^ *(phys_footprint|Footprint):|footprint" | tr -s ' ')
               echo "  pid $mp ${pth##*/Bundle/Application/} : ${fp:-$(ps -o rss= -p "$mp" | awk '{printf "rss %d MB", $1/1024}')}"; done | sort -u; } >> "$OUT/sim.md";;
         groupfiles)   # the pictures the app drew for its iPhone widgets (droid-widgets/ in its app group, or its own folder without one)
