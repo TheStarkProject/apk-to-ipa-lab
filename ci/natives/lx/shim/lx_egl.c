@@ -661,9 +661,54 @@ LXS(void, glGetIntegerv, unsigned what, int *v) {
 GLF(void, glTexSubImage3D, unsigned, int, int, int, int, int, int, int, unsigned, unsigned, const void *)
 LXS(void, glTexSubImage3D, unsigned t, int l, int x, int y, int z, int w, int h, int d, uint64_t fmt, uint64_t type, const void *px) {
   glTexSubImage3D_get()(t, l, x, y, z, w, h, d, (unsigned)fmt, (unsigned)type, px); }
+// Compressed textures in the Simulator on ANGLE: there it copies every upload through a staging buffer, and that copy
+// takes a compressed format's rows for pixel rows, reading up to 4 times past the app's data (Capybara: a fault in
+// UploadTextureContents, Dec 29). Out of a pixel unpack buffer ANGLE has the GPU copy the blocks, which is right, so in
+// the Simulator the data goes into one first (OpenGL ES 3). An ES 2 context has no such buffers: the data is given room
+// to be over-read (the picture may come out wrong there, in the Simulator only). Real iPhones copy straight, as asked.
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
+GLF(void, glGenBuffers, int, unsigned *)
+GLF(void, glDeleteBuffers, int, const unsigned *)
+GLF(void, glBindBuffer, unsigned, unsigned)
+GLF(void, glBufferData, unsigned, intptr_t, const void *, unsigned)
+GLF(unsigned, glGetError, void)
+struct cup { unsigned buf; void *copy; };
+static const void *cup_start(const void *data, int size, struct cup *u) {
+  u->buf = 0; u->copy = NULL;
+#if defined(__APPLE__) && TARGET_OS_SIMULATOR
+  if (!A_ON() || !data || size <= 0) return data;
+  static _Thread_local void *ctx; static _Thread_local int es3;
+  void *c = eglGetCurrentContext_A() ? eglGetCurrentContext_A()() : NULL;
+  if (c != ctx) { ctx = c; int v = 0; eglQueryContext_A()(eglGetCurrentDisplay_A()(), c, 0x3098, &v); es3 = v >= 3; }
+  int bound = 0;
+  if (es3) glGetIntegerv_get()(0x88EF, &bound);   // PIXEL_UNPACK_BUFFER_BINDING: the app's own buffer is left as it is
+  if (bound) return data;
+  if (es3) {
+    glGenBuffers_get()(1, &u->buf); glBindBuffer_get()(0x88EC, u->buf); glBufferData_get()(0x88EC, size, data, 0x88E0);   // STREAM_DRAW
+    return NULL;   // offset 0 in the buffer
+  }
+  u->copy = calloc(1, (size_t)size * 4 + 65536); if (!u->copy) return data;
+  memcpy(u->copy, data, (size_t)size); return u->copy;
+#else
+  (void)size; return data;
+#endif
+}
+static void cup_end(struct cup *u) { if (u->buf) { glBindBuffer_get()(0x88EC, 0); glDeleteBuffers_get()(1, &u->buf); } free(u->copy); }
+GLF(void, glCompressedTexImage2D, unsigned, int, unsigned, int, int, int, int, const void *)
+LXS(void, glCompressedTexImage2D, unsigned t, int l, unsigned f, int w, int h, int b, int size, const void *px) {
+  struct cup u; const void *p = cup_start(px, size, &u); glCompressedTexImage2D_get()(t, l, f, w, h, b, size, p); cup_end(&u); }
+GLF(void, glCompressedTexSubImage2D, unsigned, int, int, int, int, int, unsigned, int, const void *)
+LXS(void, glCompressedTexSubImage2D, unsigned t, int l, int x, int y, int w, int h, unsigned f, int size, const void *px) {
+  struct cup u; const void *p = cup_start(px, size, &u); glCompressedTexSubImage2D_get()(t, l, x, y, w, h, f, size, p); cup_end(&u); }
+GLF(void, glCompressedTexImage3D, unsigned, int, unsigned, int, int, int, int, int, const void *)
+LXS(void, glCompressedTexImage3D, unsigned t, int l, unsigned f, int w, int h, int d, int b, int size, const void *px) {
+  struct cup u; const void *p = cup_start(px, size, &u); glCompressedTexImage3D_get()(t, l, f, w, h, d, b, size, p); cup_end(&u); }
 GLF(void, glCompressedTexSubImage3D, unsigned, int, int, int, int, int, int, int, unsigned, int, const void *)
 LXS(void, glCompressedTexSubImage3D, unsigned t, int l, int x, int y, int z, int w, int h, int d, uint64_t fmt, uint64_t size, const void *px) {
-  glCompressedTexSubImage3D_get()(t, l, x, y, z, w, h, d, (unsigned)fmt, (int)size, px); }
+  struct cup u; const void *q = cup_start(px, (int)size, &u);
+  glCompressedTexSubImage3D_get()(t, l, x, y, z, w, h, d, (unsigned)fmt, (int)size, q); cup_end(&u); }
 GLF(void, glBlitFramebuffer, int, int, int, int, int, int, int, int, unsigned, unsigned)
 LXS(void, glBlitFramebuffer, int sx0, int sy0, int sx1, int sy1, int dx0, int dy0, int dx1, int dy1, uint64_t mask, uint64_t filter) {
   glBlitFramebuffer_get()(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, (unsigned)mask, (unsigned)filter); }
