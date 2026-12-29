@@ -10,6 +10,12 @@ import com.google.android.gms.ads.initialization.InitializationStatus;
 import com.google.android.gms.ads.initialization.OnInitializationCompleteListener;
 import com.google.android.gms.ads.interstitial.InterstitialAd;
 import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback;
+import com.google.android.gms.ads.nativead.MediaView;
+import com.google.android.gms.ads.nativead.NativeAd;
+import com.google.android.gms.ads.nativead.NativeAdOptions;
+import com.google.android.gms.ads.nativead.NativeAdView;
+import android.widget.Button;
+import android.widget.ImageView;
 import com.google.android.gms.ads.rewarded.RewardItem;
 import com.google.android.gms.ads.rewarded.RewardedAd;
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback;
@@ -18,10 +24,11 @@ import com.google.android.ump.ConsentRequestParameters;
 import com.google.android.ump.FormError;
 import com.google.android.ump.UserMessagingPlatform;
 
-/** Google's ads with Google's Android test ad units: a banner, an interstitial, a rewarded ad, the consent check */
+/** Google's ads with Google's Android test ad units: a banner, an interstitial, a rewarded ad, a native ad, the consent check */
 public class MainActivity extends Activity {
-    static final String INTER = "ca-app-pub-3940256099942544/1033173712", REWARD = "ca-app-pub-3940256099942544/5224354917";
-    TextView status, coinsView; InterstitialAd inter; RewardedAd rewarded; int coins;
+    static final String INTER = "ca-app-pub-3940256099942544/1033173712", REWARD = "ca-app-pub-3940256099942544/5224354917",
+        NATIVE = "ca-app-pub-3940256099942544/2247696110";
+    TextView status, coinsView; InterstitialAd inter; RewardedAd rewarded; NativeAd nativeAd; int coins;
 
     void say(String s) { Log.i("adscheck", s); status.setText(s); }
 
@@ -47,6 +54,7 @@ public class MainActivity extends Activity {
             });
             inter.show(MainActivity.this);
         } });
+        findViewById(R.id.nativeBtn).setOnClickListener(new View.OnClickListener() { public void onClick(View v) { loadNative(); } });
         findViewById(R.id.reward).setOnClickListener(new View.OnClickListener() { public void onClick(View v) {
             if (rewarded == null) { say("Rewarded not ready"); return; }
             rewarded.setFullScreenContentCallback(new FullScreenContentCallback() {
@@ -85,5 +93,37 @@ public class MainActivity extends Activity {
             @Override public void onAdLoaded(RewardedAd a) { rewarded = a; Log.i("adscheck", "rewarded loaded"); }
             @Override public void onAdFailedToLoad(LoadAdError e) { Log.i("adscheck", "rewarded failed: " + e.getMessage()); }
         });
+    }
+
+    /** a native ad in the app's own layout (R.layout.native_ad), as Google's guide builds one */
+    void loadNative() {
+        say("Native loading");
+        AdLoader loader = new AdLoader.Builder(this, NATIVE)
+            .forNativeAd(new NativeAd.OnNativeAdLoadedListener() { public void onNativeAdLoaded(NativeAd ad) {
+                if (nativeAd != null) nativeAd.destroy();
+                nativeAd = ad; show(ad);
+                say("Native: " + ad.getHeadline());
+            } })
+            .withAdListener(new AdListener() {
+                @Override public void onAdFailedToLoad(LoadAdError e) { say("Native failed: " + e.getCode() + " " + e.getMessage()); }
+                @Override public void onAdImpression() { Log.i("adscheck", "native impression"); ((TextView) findViewById(R.id.nativeNote)).setText("Native impression"); }
+                @Override public void onAdClicked() { Log.i("adscheck", "native click"); ((TextView) findViewById(R.id.nativeNote)).setText("Native click"); }
+            })
+            .withNativeAdOptions(new NativeAdOptions.Builder().setAdChoicesPlacement(NativeAdOptions.ADCHOICES_TOP_RIGHT).build())
+            .build();
+        loader.loadAd(new AdRequest.Builder().build());
+    }
+    void show(NativeAd ad) {
+        NativeAdView v = (NativeAdView) getLayoutInflater().inflate(R.layout.native_ad, null);
+        TextView headline = v.findViewById(R.id.ad_headline), body = v.findViewById(R.id.ad_body);
+        Button cta = v.findViewById(R.id.ad_cta); ImageView icon = v.findViewById(R.id.ad_icon); MediaView media = v.findViewById(R.id.ad_media);
+        headline.setText(ad.getHeadline()); v.setHeadlineView(headline);
+        body.setText(ad.getBody()); v.setBodyView(body);
+        cta.setText(ad.getCallToAction()); v.setCallToActionView(cta);
+        if (ad.getIcon() != null) { icon.setImageDrawable(ad.getIcon().getDrawable()); v.setIconView(icon); } else icon.setVisibility(View.GONE);
+        v.setMediaView(media);
+        v.setNativeAd(ad);
+        android.widget.FrameLayout holder = findViewById(R.id.nativeHolder);
+        holder.removeAllViews(); holder.addView(v);
     }
 }

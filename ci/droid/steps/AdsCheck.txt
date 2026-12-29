@@ -10,3 +10,9 @@ tap text:Rewarded
 wait 1200
 expect text:Coins: 10
 shot 02-after
+tap text:Native
+wait 1500
+expect text:Native: Test Ad
+expect text:Native impression
+shot 03-native
+dump 03-native

@@ -6,6 +6,9 @@
     <Button android:id="@+id/inter" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Interstitial" />
     <Button android:id="@+id/reward" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Rewarded" />
     <TextView android:id="@+id/coins" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Coins: 0" />
+    <Button android:id="@+id/nativeBtn" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Native" />
+    <TextView android:id="@+id/nativeNote" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="" />
+    <FrameLayout android:id="@+id/nativeHolder" android:layout_width="match_parent" android:layout_height="wrap_content" />
     <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
     <com.google.android.gms.ads.AdView android:id="@+id/banner" android:layout_width="match_parent" android:layout_height="wrap_content"
         ads:adSize="BANNER" ads:adUnitId="ca-app-pub-3940256099942544/6300978111" />

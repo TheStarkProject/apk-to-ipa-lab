@@ -89,9 +89,18 @@ autostub() {   # give a compiled runtime every Android member the app reaches (s
 # setting) and every runtime build adds runtime/ads, compiled against runtime/adsapi (stand-ins for Google's classes
 # the app keeps: AdRequest, AdSize, listeners), whose own classes are then deleted again.
 ads_on() { [ -f "$W/bundle/lab-ads.properties" ]; }
-ads_src() { ads_on && find "$HERE/runtime/ads" "$HERE/runtime/adsapi" -name '*.java' || true; }
+# runtime/adsengine (Google's engine seam, lab.droid.gms.AdsEngine) goes in always: native ads, and every ad of an app
+# whose shrinker (R8) renamed Google's classes (shrunk=1), go through it; such an app gets nothing else, since its kept
+# names (AdView, MobileAds) no longer match the rest of its renamed kit.
+ads_shrunk() { grep -q '^shrunk=1' "$W/bundle/lab-ads.properties" 2>/dev/null; }
+ads_src() {
+  ads_on || return 0
+  if ads_shrunk; then find "$HERE/runtime/adsengine" -name '*.java'
+  else find "$HERE/runtime/ads" "$HERE/runtime/adsapi" "$HERE/runtime/adsengine" -name '*.java'; fi
+}
 ads_strip() {   # $1 = compiled runtime: drop the stand-ins so the app's own copies run
   ads_on || return 0
+  ads_shrunk && return 0
   local f c j l=""
   for j in "$W/app.jar" "$W/app-own.jar" "$W/app-raw.jar"; do [ -f "$j" ] && { l=$(unzip -Z1 "$j" 2>/dev/null | grep '^com/google/android/gms/ads/' || true); break; }; done
   for f in $(cd "$HERE/runtime/adsapi" && find . -name '*.java'); do
