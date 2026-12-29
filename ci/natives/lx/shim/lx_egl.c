@@ -1,6 +1,12 @@
-// lx shim, graphics: EGL on Apple's EAGL, ANativeWindow over a CAEAGLLayer, and the GL entry points (lx_gl.s finds
-// each OpenGL ES function in iOS the first time it's called). iOS has no default framebuffer, so every window surface
-// is a framebuffer whose colour buffer is the layer, and binding framebuffer 0 binds the current surface's instead.
+// lx shim, graphics: EGL and the GL entry points (lx_gl.s finds each OpenGL ES function the first time it's called), and
+// ANativeWindow over a CAEAGLLayer. Two ways to draw:
+//  - Metal, through ANGLE (Google's OpenGL ES on Metal, linked in by robovm.sh when the app's libraries use OpenGL ES):
+//    a real EGL, so the app's EGL calls go to ANGLE's with Android's few extras taken out, and the window's surface is
+//    a CAMetalLayer laid on the window's layer. Chosen when the app's own native code opens EGL first.
+//  - Apple's OpenGL ES (EAGL), deprecated, and in the Simulator drawn on the processor: when ANGLE isn't linked in,
+//    is switched off (Info.plist LabGL=Apple, or LAB_GL=apple), or the app's Java side made the GL context (GLSurfaceView,
+//    Godot), which draws with EAGL too. iOS has no default framebuffer there, so every window surface is a framebuffer
+//    whose colour buffer is the layer, and binding framebuffer 0 binds the current surface's instead.
 #include "lx_shim.h"
 #include <CoreFoundation/CoreFoundation.h>
 #include <CoreGraphics/CoreGraphics.h>
@@ -11,6 +17,8 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <time.h>
 
 #define MSG(R, ...) ((R (*)(__VA_ARGS__))objc_msgSend)
 #define SEL_(s) sel_registerName(s)
@@ -24,8 +32,43 @@ static void open_gles(void) {
   if (!gles) gles = RTLD_DEFAULT;
 }
 static void gl_missing(void) {}
+// ---------- which way to draw: ANGLE on Metal, or Apple's OpenGL ES ----------
+void *lx_angle_proc(const char *name);   // ../angle/on.c: ANGLE's own lookup; ../angle/off.c: NULL (not linked in)
+static int angle;                        // 0 not chosen yet, 1 ANGLE, -1 Apple's
+static pthread_mutex_t angle_mu = PTHREAD_MUTEX_INITIALIZER;
+static int angle_off_by_user(void) {
+  const char *e = getenv("LAB_GL"); if (e && *e) return !strcasecmp(e, "apple") || !strcmp(e, "0");
+  CFBundleRef b = CFBundleGetMainBundle(); if (!b) return 0;
+  CFTypeRef v = CFBundleGetValueForInfoDictionaryKey(b, CFSTR("LabGL")); if (!v) return 0;
+  if (CFGetTypeID(v) == CFBooleanGetTypeID()) return !CFBooleanGetValue((CFBooleanRef)v);
+  if (CFGetTypeID(v) == CFStringGetTypeID()) return CFStringCompare((CFStringRef)v, CFSTR("Apple"), kCFCompareCaseInsensitive) == 0 || CFStringCompare((CFStringRef)v, CFSTR("NO"), kCFCompareCaseInsensitive) == 0;
+  return 0;
+}
+// native: 1 when the app's native code opens EGL (eglGetDisplay), 0 for anything else that comes first (a GL call with
+// no EGL of the app's own: the context is the Java side's, Apple's)
+static int angle_pick(int native) {
+  if (angle) return angle > 0;
+  pthread_mutex_lock(&angle_mu);
+  if (!angle) {
+    const char *why = NULL;
+    if (!lx_angle_proc("eglGetPlatformDisplay")) why = "ANGLE isn't in this app";
+    else if (angle_off_by_user()) why = "switched off (LabGL)";
+    else if (!native) why = "the app's Java side made the GL context";
+    angle = why ? -1 : 1;
+    char m[160]; snprintf(m, sizeof m, why ? "EGL: Apple's OpenGL ES (%s)" : "EGL: OpenGL ES drawn through Metal (ANGLE)%s", why ? why : "");
+    lx_log(4, "lx", m);
+  }
+  pthread_mutex_unlock(&angle_mu);
+  return angle > 0;
+}
+#define A_ON() (angle > 0)
 void *lxg_find(const char *name) {
   pthread_once(&gl_once, open_gles);
+  if (angle_pick(0)) {
+    void *p = lx_angle_proc(name);
+    if (!p) { char b[160]; snprintf(b, sizeof b, "GL function %s isn't in ANGLE", name); lx_log(5, "lx", b); p = (void *)gl_missing; }
+    return p;
+  }
   void *p = dlsym(gles, name);
   if (!p) p = dlsym(RTLD_DEFAULT, name);
   if (!p) { char b[160]; snprintf(b, sizeof b, "GL function %s isn't on this device", name); lx_log(5, "lx", b); p = (void *)gl_missing; }
@@ -52,7 +95,7 @@ enum { FB = 0x8D40, RB = 0x8D41, COLOR0 = 0x8CE0, DEPTH_ATT = 0x8D00, STENCIL_AT
        D24S8 = 0x88F0, D16 = 0x81A5, D24 = 0x81A6, S8 = 0x8D48, RGBA8 = 0x8058, FB_BINDING = 0x8CA6 };
 
 // ---------- ANativeWindow: a CAEAGLLayer (GPU drawing) that can also show CPU-drawn buffers ----------
-struct lx_window { int magic, refs; id_ layer; int w, h, fmt; void *cpu; int cpu_w, cpu_h; struct lx_window *next; };
+struct lx_window { int magic, refs; id_ layer; int w, h, fmt; void *cpu; int cpu_w, cpu_h; struct lx_window *next; id_ metal; };
 static struct lx_window *windows; static pthread_mutex_t win_mu = PTHREAD_MUTEX_INITIALIZER;
 static void layer_size(id_ layer, int *w, int *h) {
   CGRect b = MSG(CGRect, id_, SEL)(layer, SEL_("bounds")); double s = MSG(double, id_, SEL)(layer, SEL_("contentsScale"));
@@ -138,13 +181,152 @@ static char the_display;
 #define OK(v) (egl_err = EGL_SUCCESS, (v))
 #define ERR(e, v) (egl_err = (e), (v))
 
-LXS(void *, eglGetDisplay, void *native) { (void)native; pthread_once(&gl_once, open_gles); return &the_display; }
+// ---------- EGL on ANGLE ----------
+// ANGLE's handles go to the app as they are. What differs from Android: the display is ANGLE's Metal one; attribute lists
+// lose Android's own entries (ANGLE refuses names it doesn't know: EGL_RECORDABLE_ANDROID in Unity's config list); a
+// window is the CAMetalLayer this file lays on the window's layer; contexts asked for ES 3.1/3.2 get 3.0 (ANGLE's Metal
+// back end stops there, as Apple's OpenGL ES does).
+static void *ap(const char *n) { void *p = lx_angle_proc(n); if (!p) { char m[96]; snprintf(m, sizeof m, "EGL: ANGLE has no %s", n); lx_log(5, "lx", m); } return p; }
+#define AE(ret, name, ...) static ret (*a_##name)(__VA_ARGS__); \
+  static ret (*name##_A(void))(__VA_ARGS__) { if (!a_##name) a_##name = (ret (*)(__VA_ARGS__))ap(#name); return a_##name; }
+AE(void *, eglGetPlatformDisplay, unsigned, void *, const intptr_t *)
+AE(unsigned, eglInitialize, void *, int *, int *)
+AE(unsigned, eglReleaseThread, void)
+AE(int, eglGetError, void)
+AE(const char *, eglQueryString, void *, int)
+AE(unsigned, eglGetConfigs, void *, void **, int, int *)
+AE(unsigned, eglChooseConfig, void *, const int *, void **, int, int *)
+AE(unsigned, eglGetConfigAttrib, void *, void *, int, int *)
+AE(unsigned, eglBindAPI, unsigned)
+AE(unsigned, eglQueryAPI, void)
+AE(void *, eglCreateContext, void *, void *, void *, const int *)
+AE(unsigned, eglDestroyContext, void *, void *)
+AE(unsigned, eglQueryContext, void *, void *, int, int *)
+AE(void *, eglCreateWindowSurface, void *, void *, void *, const int *)
+AE(void *, eglCreatePbufferSurface, void *, void *, const int *)
+AE(unsigned, eglDestroySurface, void *, void *)
+AE(unsigned, eglMakeCurrent, void *, void *, void *, void *)
+AE(void *, eglGetCurrentContext, void)
+AE(void *, eglGetCurrentDisplay, void)
+AE(void *, eglGetCurrentSurface, int)
+AE(unsigned, eglQuerySurface, void *, void *, int, int *)
+AE(unsigned, eglSurfaceAttrib, void *, void *, int, int)
+AE(unsigned, eglSwapInterval, void *, int)
+AE(unsigned, eglSwapBuffers, void *, void *)
+AE(unsigned, eglWaitClient, void)
+AE(unsigned, eglWaitNative, int)
+static void *a_display;
+static int aerr(void) { int e = eglGetError_A() ? eglGetError_A()() : 0x300C; egl_err = e; return e; }   // kept for the app's eglGetError
+static void angle_make(void) {
+  const intptr_t at[] = { 0x3203 /* PLATFORM_ANGLE_TYPE */, 0x3489 /* METAL */, 0x3038 };
+  void *d = eglGetPlatformDisplay_A() ? eglGetPlatformDisplay_A()(0x3202 /* PLATFORM_ANGLE */, NULL, at) : NULL;
+  int ma = 0, mi = 0;
+  if (d && !eglInitialize_A()(d, &ma, &mi)) { char m[96]; snprintf(m, sizeof m, "EGL: ANGLE's Metal display didn't start (0x%x)", aerr()); lx_log(5, "lx", m); d = NULL; }
+  if (d) {
+    const char *v = eglQueryString_A()(d, 0x3054);
+    char m[200]; snprintf(m, sizeof m, "EGL: ANGLE %d.%d on Metal (%s)", ma, mi, v ? v : "?"); lx_log(4, "lx", m);
+  }
+  a_display = d;
+}
+static void *angle_display(void) {   // ANGLE's display on Metal, made once; NULL: ANGLE couldn't start (then Apple's is used)
+  static pthread_once_t once = PTHREAD_ONCE_INIT;
+  pthread_once(&once, angle_make);
+  return a_display;
+}
+// keep only standard EGL attributes (key, value pairs up to EGL_NONE); fix: adjusts one kept pair
+static const int *clean(const int *a, int *out, int cap, const int *keep, int nkeep, void (*fix)(int *pair)) {
+  int n = 0;
+  for (; a && *a != 0x3038 && n < cap - 3; a += 2) {
+    int ok = 0; for (int i = 0; i < nkeep; i++) if (keep[i] == a[0]) { ok = 1; break; }
+    if (!ok) { static int said; if (said++ < 12) { char m[80]; snprintf(m, sizeof m, "EGL: attribute 0x%x left out for ANGLE", a[0]); lx_log(4, "lx", m); } continue; }
+    out[n] = a[0]; out[n + 1] = a[1]; if (fix) fix(out + n); n += 2;
+  }
+  out[n] = 0x3038; return out;
+}
+static const int config_keys[] = { 0x3020, 0x3021, 0x3022, 0x3023, 0x3024, 0x3025, 0x3026, 0x3027, 0x3028, 0x3029, 0x302D, 0x302F,
+  0x3031, 0x3032, 0x3033, 0x3034, 0x3035, 0x3036, 0x3037, 0x3039, 0x303A, 0x303B, 0x303C, 0x303D, 0x303E, 0x303F, 0x3040, 0x3042 };
+static void fix_config(int *p) { if (p[0] == 0x3033 && p[1] != -1) p[1] &= 0x5; }   // SURFACE_TYPE: window and pbuffer only (no PRESERVED etc.)
+static const int context_keys[] = { 0x3098 /* MAJOR */, 0x30FB /* MINOR */, 0x30FC /* FLAGS */, 0x31B3 /* NO_ERROR */ };
+static const int window_keys[] = { 0x3086 /* RENDER_BUFFER */, 0x309D /* GL_COLORSPACE */ };
+static const int pbuffer_keys[] = { 0x3056, 0x3057, 0x3058, 0x3080, 0x3081, 0x3082, 0x309D };
+#define N_(x) (int)(sizeof x / sizeof *x)
+
+// windows ANGLE draws in: the CAMetalLayer on the window's layer (made on the main thread), kept with the window
+struct asurf { void *s; struct lx_window *w; int frames; struct asurf *next; };
+static struct asurf *asurfs; static pthread_mutex_t asurf_mu = PTHREAD_MUTEX_INITIALIZER;
+static struct asurf *asurf_of(void *s) { pthread_mutex_lock(&asurf_mu); struct asurf *a = asurfs; while (a && a->s != s) a = a->next; pthread_mutex_unlock(&asurf_mu); return a; }
+static void metal_fit(id_ host, id_ l) {   // the CAMetalLayer covers its window's layer, at its scale
+  CGRect b = MSG(CGRect, id_, SEL)(host, SEL_("bounds")); double sc = MSG(double, id_, SEL)(host, SEL_("contentsScale")); if (sc <= 0) sc = 1;
+  id_ cat = (id_)objc_getClass("CATransaction");
+  MSG(void, id_, SEL)(cat, SEL_("begin")); MSG(void, id_, SEL, char)(cat, SEL_("setDisableActions:"), 1);
+  MSG(void, id_, SEL, CGRect)(l, SEL_("setFrame:"), b); MSG(void, id_, SEL, double)(l, SEL_("setContentsScale:"), sc);
+  MSG(void, id_, SEL)(cat, SEL_("commit"));
+}
+// made on the thread that asks (inside its own transaction, as storage() does): the main thread may be waiting for it
+static void metal_make(struct lx_window *w) {
+  if (w->metal) return;
+  id_ cls = (id_)objc_getClass("CAMetalLayer"); if (!cls) return;
+  id_ l = MSG(id_, id_, SEL)(MSG(id_, id_, SEL)(cls, SEL_("alloc")), SEL_("init"));
+  MSG(void, id_, SEL, char)(l, SEL_("setOpaque:"), 1);
+  metal_fit(w->layer, l);
+  id_ cat = (id_)objc_getClass("CATransaction");
+  MSG(void, id_, SEL)(cat, SEL_("begin")); MSG(void, id_, SEL, char)(cat, SEL_("setDisableActions:"), 1);
+  MSG(void, id_, SEL, id_)(w->layer, SEL_("addSublayer:"), l);
+  MSG(void, id_, SEL)(cat, SEL_("commit"));
+  w->metal = l;
+}
+static void metal_refit(void *p) { struct lx_window *w = p; if (w->metal) metal_fit(w->layer, w->metal); }
+static void *a_window_surface(void *d, void *c, struct lx_window *w, const int *a) {
+  if (!w || w->magic != 0x5f776e64) return ERR(0x300B, (void *)NULL);   // BAD_NATIVE_WINDOW
+  pthread_mutex_lock(&asurf_mu); metal_make(w); pthread_mutex_unlock(&asurf_mu);
+  if (!w->metal) { lx_log(5, "lx", "EGL: no CAMetalLayer for the window"); return ERR(0x300B, (void *)NULL); }
+  int ca[24]; void *s = eglCreateWindowSurface_A()(d, c, w->metal, clean(a, ca, N_(ca), window_keys, N_(window_keys), NULL));
+  if (!s) { char m[96]; snprintf(m, sizeof m, "EGL: ANGLE made no window surface (0x%x)", aerr()); lx_log(5, "lx", m); return NULL; }
+  lxs_ANativeWindow_acquire(w);
+  struct asurf *x = calloc(1, sizeof *x); x->s = s; x->w = w;
+  pthread_mutex_lock(&asurf_mu); x->next = asurfs; asurfs = x; pthread_mutex_unlock(&asurf_mu);
+  int sw = 0, sh = 0; CGRect b = MSG(CGRect, id_, SEL)(w->metal, SEL_("bounds"));
+  double sc = MSG(double, id_, SEL)(w->metal, SEL_("contentsScale")); sw = (int)(b.size.width * sc + 0.5); sh = (int)(b.size.height * sc + 0.5);
+  char m[96]; snprintf(m, sizeof m, "EGL: window surface on Metal, %dx%d", sw, sh); lx_log(4, "lx", m);
+  return OK(s);
+}
+static unsigned a_destroy_surface(void *d, void *s) {
+  pthread_mutex_lock(&asurf_mu);
+  struct asurf **pp = &asurfs, *x = NULL; while (*pp && (*pp)->s != s) pp = &(*pp)->next;
+  if (*pp) { x = *pp; *pp = x->next; }
+  pthread_mutex_unlock(&asurf_mu);
+  unsigned r = eglDestroySurface_A()(d, s);
+  if (x) { lxs_ANativeWindow_release(x->w); free(x); }
+  return r;
+}
+static void *a_context(void *d, void *c, void *share, const int *a) {
+  int ca[24]; clean(a, ca, N_(ca), context_keys, N_(context_keys), NULL);
+  int maj = 1, mi = -1, *pmaj = NULL, *pmi = NULL;
+  for (int *q = ca; *q != 0x3038; q += 2) { if (q[0] == 0x3098) { maj = q[1]; pmaj = q + 1; } else if (q[0] == 0x30FB) { mi = q[1]; pmi = q + 1; } }
+  void *x = eglCreateContext_A()(d, c, share, ca);
+  while (!x && pmaj && maj >= 3) {   // 3.2 -> 3.1 -> 3.0 -> 2.0
+    if (maj > 3) { maj = 3; mi = 0; } else if (mi > 0) mi--; else { maj = 2; mi = 0; }
+    *pmaj = maj; if (pmi) *pmi = mi;
+    x = eglCreateContext_A()(d, c, share, ca);
+    if (x) { char m[80]; snprintf(m, sizeof m, "EGL: ANGLE gave an OpenGL ES %d.%d context", maj, mi < 0 ? 0 : mi); lx_log(4, "lx", m); }
+  }
+  if (!x) { char m[80]; snprintf(m, sizeof m, "EGL: ANGLE made no context (0x%x)", aerr()); lx_log(5, "lx", m); }
+  return x;
+}
+
+LXS(void *, eglGetDisplay, void *native) {
+  (void)native; pthread_once(&gl_once, open_gles);
+  if (angle_pick(1)) { void *d = angle_display(); if (d) return OK(d); }
+  if (angle > 0) { angle = -1; lx_log(5, "lx", "EGL: back to Apple's OpenGL ES (ANGLE couldn't start)"); }
+  return &the_display;
+}
 LXS(void *, eglGetPlatformDisplay, unsigned p, void *n, const void *a) { (void)p; (void)n; (void)a; return lxs_eglGetDisplay(NULL); }
-LXS(unsigned, eglInitialize, void *d, int *maj, int *min) { (void)d; if (maj) *maj = 1; if (min) *min = 5; return OK(1); }
-LXS(unsigned, eglTerminate, void *d) { (void)d; return OK(1); }
-LXS(unsigned, eglReleaseThread, void) { return OK(1); }
-LXS(int, eglGetError, void) { int e = egl_err; egl_err = EGL_SUCCESS; return e; }
+LXS(unsigned, eglInitialize, void *d, int *maj, int *min) { if (A_ON()) return eglInitialize_A()(d, maj, min); if (maj) *maj = 1; if (min) *min = 5; return OK(1); }
+LXS(unsigned, eglTerminate, void *d) { (void)d; return OK(1); }   // ANGLE's display too stays up: the app opens it again after a pause
+LXS(unsigned, eglReleaseThread, void) { if (A_ON()) return eglReleaseThread_A()(); return OK(1); }
+LXS(int, eglGetError, void) { int e = egl_err; egl_err = EGL_SUCCESS; if (A_ON() && e == EGL_SUCCESS) return eglGetError_A()(); return e; }
 LXS(const char *, eglQueryString, void *d, int name) {
+  if (A_ON() && name != 0x3053 && name != 0x3054) { const char *r = eglQueryString_A()(d, name); if (r || name != 0x3055) return r; }
   (void)d;
   switch (name) {
     case 0x3053: return "Apple";   // VENDOR
@@ -180,11 +362,17 @@ LXS(unsigned, eglQueryDisplayAttribEXT, void *d, int a, intptr_t *v) {
 LXS(unsigned, eglQueryDisplayAttribKHR, void *d, int a, intptr_t *v) { return lxs_eglQueryDisplayAttribEXT(d, a, v); }
 static int attr(const int *a, int key, int dflt) { for (; a && *a != 0x3038; a += 2) if (a[0] == key) return a[1]; return dflt; }
 LXS(unsigned, eglGetConfigs, void *d, struct cfg **out, int n, int *num) {
+  if (A_ON()) return eglGetConfigs_A()(d, (void **)out, n, num);
   (void)d; int k = (int)(sizeof cfgs / sizeof *cfgs);
   if (!out) { *num = k; return OK(1); }
   int m = n < k ? n : k; for (int i = 0; i < m; i++) out[i] = &cfgs[i]; *num = m; return OK(1);
 }
 LXS(unsigned, eglChooseConfig, void *d, const int *a, struct cfg **out, int n, int *num) {
+  if (A_ON()) {
+    int ca[80]; unsigned r = eglChooseConfig_A()(d, clean(a, ca, N_(ca), config_keys, N_(config_keys), fix_config), (void **)out, n, num);
+    if (r && num && !*num) { char m[96]; snprintf(m, sizeof m, "EGL: ANGLE has no config for what the app asked (depth %d, stencil %d, samples %d)", attr(a, 0x3025, 0), attr(a, 0x3026, 0), attr(a, 0x3031, 0)); lx_log(5, "lx", m); }
+    return r;
+  }
   (void)d; int depth = attr(a, 0x3025, 0), stencil = attr(a, 0x3026, 0), alpha = attr(a, 0x3021, 0), samples = attr(a, 0x3031, 0);
   int m = 0;
   for (size_t i = 0; i < sizeof cfgs / sizeof *cfgs; i++) {
@@ -197,6 +385,10 @@ LXS(unsigned, eglChooseConfig, void *d, const int *a, struct cfg **out, int n, i
   *num = m; return OK(1);
 }
 LXS(unsigned, eglGetConfigAttrib, void *d, struct cfg *c, int a, int *v) {
+  if (A_ON()) {
+    if (a == 0x302E) { int al = 0; eglGetConfigAttrib_A()(d, c, 0x3021, &al); *v = al ? 1 : 2; return OK(1u); }   // NATIVE_VISUAL_ID: RGBA_8888 / RGBX_8888
+    return eglGetConfigAttrib_A()(d, c, a, v);
+  }
   (void)d; if (!c) return ERR(0x3005, 0);
   switch (a) {
     case 0x3020: *v = 24 + c->alpha; break;              // BUFFER_SIZE
@@ -216,9 +408,10 @@ LXS(unsigned, eglGetConfigAttrib, void *d, struct cfg *c, int a, int *v) {
   }
   return OK(1);
 }
-LXS(unsigned, eglBindAPI, unsigned api) { return api == 0x30A0 ? OK(1) : ERR(0x300C, 0); }
-LXS(unsigned, eglQueryAPI, void) { return 0x30A0; }
+LXS(unsigned, eglBindAPI, unsigned api) { if (A_ON()) return eglBindAPI_A()(api); return api == 0x30A0 ? OK(1) : ERR(0x300C, 0); }
+LXS(unsigned, eglQueryAPI, void) { if (A_ON()) return eglQueryAPI_A()(); return 0x30A0; }
 LXS(struct ctx *, eglCreateContext, void *d, struct cfg *c, struct ctx *share, const int *a) {
+  if (A_ON()) return a_context(d, c, share, a);
   (void)d; (void)c;
   int ver = attr(a, 0x3098, 1);   // CONTEXT_CLIENT_VERSION (= MAJOR_VERSION)
   id_ cls = (id_)objc_getClass("EAGLContext");
@@ -235,21 +428,25 @@ LXS(struct ctx *, eglCreateContext, void *d, struct cfg *c, struct ctx *share, c
   struct ctx *x = calloc(1, sizeof *x); x->eagl = e; x->ver = ver; return OK(x);
 }
 LXS(unsigned, eglDestroyContext, void *d, struct ctx *x) {
+  if (A_ON()) return eglDestroyContext_A()(d, x);
   (void)d; if (!x) return ERR(0x3006, 0);
   if (cur_ctx == x) { MSG(char, id_, SEL, id_)((id_)objc_getClass("EAGLContext"), SEL_("setCurrentContext:"), NULL); cur_ctx = NULL; }
   MSG(void, id_, SEL)(x->eagl, SEL_("release")); free(x); return OK(1);
 }
 LXS(unsigned, eglQueryContext, void *d, struct ctx *x, int a, int *v) {
+  if (A_ON()) return eglQueryContext_A()(d, x, a, v);
   (void)d; if (!x) return ERR(0x3006, 0);
   *v = a == 0x3098 ? x->ver : a == 0x3028 ? 1 : a == 0x3097 ? 0x30A0 : a == 0x3086 ? 0x3084 : 0; return OK(1);
 }
 LXS(struct surf *, eglCreateWindowSurface, void *d, struct cfg *c, struct lx_window *w, const int *a) {
+  if (A_ON()) return a_window_surface(d, c, w, a);
   (void)d; (void)a; if (!w || w->magic != 0x5f776e64) return ERR(0x300B, (struct surf *)NULL);   // BAD_NATIVE_WINDOW
   lxs_ANativeWindow_acquire(w);
   struct surf *s = calloc(1, sizeof *s); s->win = w; s->c = c ? c : &cfgs[0]; return OK(s);
 }
 LXS(struct surf *, eglCreatePlatformWindowSurface, void *d, struct cfg *c, void *w, const intptr_t *a) { (void)a; return lxs_eglCreateWindowSurface(d, c, w, NULL); }
 LXS(struct surf *, eglCreatePbufferSurface, void *d, struct cfg *c, const int *a) {
+  if (A_ON()) { int ca[24]; return eglCreatePbufferSurface_A()(d, c, clean(a, ca, N_(ca), pbuffer_keys, N_(pbuffer_keys), NULL)); }
   (void)d; struct surf *s = calloc(1, sizeof *s); s->c = c ? c : &cfgs[0];
   s->pw = attr(a, 0x3057, 1); s->ph = attr(a, 0x3056, 1); return OK(s);
 }
@@ -272,6 +469,7 @@ static void release_buffers(struct surf *s) {
   MSG(char, id_, SEL, id_)(cls, SEL_("setCurrentContext:"), prev);
 }
 LXS(unsigned, eglDestroySurface, void *d, struct surf *s) {
+  if (A_ON()) return a_destroy_surface(d, s);
   (void)d; if (!s) return ERR(EGL_BAD_SURFACE, 0);
   if (cur_draw == s) cur_draw = NULL;
   if (cur_read == s) cur_read = NULL;
@@ -326,6 +524,11 @@ static int attach(struct surf *s) {
   return 1;
 }
 LXS(unsigned, eglMakeCurrent, void *d, struct surf *draw, struct surf *read, struct ctx *x) {
+  if (A_ON()) {
+    unsigned r = eglMakeCurrent_A()(d, draw, read, x);
+    if (!r) { char m[80]; snprintf(m, sizeof m, "EGL: ANGLE's eglMakeCurrent failed (0x%x)", aerr()); lx_log(5, "lx", m); }
+    return r;
+  }
   (void)d;
   id_ cls = (id_)objc_getClass("EAGLContext");
   if (!x) { if (cls) MSG(char, id_, SEL, id_)(cls, SEL_("setCurrentContext:"), NULL); cur_ctx = NULL; cur_draw = cur_read = NULL; default_fbo = 0; return OK(1); }
@@ -334,10 +537,11 @@ LXS(unsigned, eglMakeCurrent, void *d, struct surf *draw, struct surf *read, str
   if (draw && !attach(draw)) return ERR(EGL_BAD_SURFACE, 0);
   return OK(1);
 }
-LXS(void *, eglGetCurrentContext, void) { return cur_ctx; }
-LXS(void *, eglGetCurrentDisplay, void) { return cur_ctx ? &the_display : NULL; }
-LXS(void *, eglGetCurrentSurface, int which) { return which == 0x305A ? (void *)cur_read : (void *)cur_draw; }
+LXS(void *, eglGetCurrentContext, void) { if (A_ON()) return eglGetCurrentContext_A()(); return cur_ctx; }
+LXS(void *, eglGetCurrentDisplay, void) { if (A_ON()) return eglGetCurrentDisplay_A()(); return cur_ctx ? &the_display : NULL; }
+LXS(void *, eglGetCurrentSurface, int which) { if (A_ON()) return eglGetCurrentSurface_A()(which); return which == 0x305A ? (void *)cur_read : (void *)cur_draw; }
 LXS(unsigned, eglQuerySurface, void *d, struct surf *s, int a, int *v) {
+  if (A_ON()) return eglQuerySurface_A()(d, s, a, v);
   (void)d; if (!s) return ERR(EGL_BAD_SURFACE, 0);
   int w = s->w, h = s->h;
   if (!w && s->win) { w = lxs_ANativeWindow_getWidth(s->win); h = lxs_ANativeWindow_getHeight(s->win); }
@@ -351,14 +555,52 @@ LXS(unsigned, eglQuerySurface, void *d, struct surf *s, int a, int *v) {
   }
   return OK(1);
 }
-LXS(unsigned, eglSurfaceAttrib, void *d, struct surf *s, int a, int v) { (void)d; (void)s; (void)a; (void)v; return OK(1); }
-LXS(unsigned, eglSwapInterval, void *d, int n) { (void)d; (void)n; return OK(1); }   // presenting waits for the display anyway
+LXS(unsigned, eglSurfaceAttrib, void *d, struct surf *s, int a, int v) {
+  if (A_ON() && (a == 0x3093 || a == 0x3086)) { eglSurfaceAttrib_A()(d, s, a, v); return OK(1); }   // SWAP_BEHAVIOR, RENDER_BUFFER: tried, never fails the app
+  (void)d; (void)s; (void)a; (void)v; return OK(1); }
+LXS(unsigned, eglSwapInterval, void *d, int n) { if (A_ON()) return eglSwapInterval_A()(d, n); (void)d; (void)n; return OK(1); }   // presenting waits for the display anyway
 static long shown;   // for the phone check (lab.droid.ios.Health): frames a second
 int64_t Java_lab_natives_Lx_frames0(void *env, void *cls) { (void)env; (void)cls; return shown; }
+// every 5 s: how many frames the app's native code showed, and the longest wait between two (both ways of drawing)
+static void fps_tick(void) {
+  static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER; static double start, last, worst; static long n; static int reports;
+  struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); double t = ts.tv_sec + ts.tv_nsec / 1e9;
+  pthread_mutex_lock(&mu);
+  if (!start) start = last = t;
+  if (t - last > worst) worst = t - last;
+  last = t; n++;
+  if (t - start >= 5) {
+    if (reports++ < 60) { char m[160]; snprintf(m, sizeof m, "EGL: %ld frames in %.1f s (%.1f fps) %s, longest gap %.0f ms", n, t - start, n / (t - start), angle > 0 ? "through Metal" : "on Apple's OpenGL ES", worst * 1000); lx_log(4, "lx", m); }
+    start = t; n = 0; worst = 0;
+  }
+  pthread_mutex_unlock(&mu);
+}
+static unsigned a_swap(void *d, void *s) {
+  struct asurf *x = asurf_of(s);
+  if (x) {
+    shown++;
+    if (++x->frames == 1 || x->frames == 30 || x->frames == 300 || x->frames % 3000 == 0) {   // what reaches the screen
+      int was = 0, vp[4] = {0}; glGetIntegerv_get()(FB_BINDING, &was); glGetIntegerv_get()(0x0BA2, vp);   // VIEWPORT
+      unsigned char px[4] = {0}; int w = 0, h = 0; eglQuerySurface_A()(d, s, 0x3057, &w); eglQuerySurface_A()(d, s, 0x3056, &h);
+      glBindFramebuffer_get()(FB, 0); glReadPixels_get()(w / 2, h / 2, 1, 1, 0x1908, 0x1401, px); glBindFramebuffer_get()(FB, (unsigned)was);
+      char b[160]; snprintf(b, sizeof b, "EGL: frame %d shown on Metal (%dx%d), middle pixel %d,%d,%d,%d", x->frames, w, h, px[0], px[1], px[2], px[3]);
+      lx_log(4, "lx", b);
+    }
+  }
+  unsigned r = eglSwapBuffers_A()(d, s);
+  if (x) fps_tick();
+  if (x && x->w->metal) {   // the view changed size or scale: the Metal layer follows (ANGLE makes new buffers to match)
+    CGRect hb = MSG(CGRect, id_, SEL)(x->w->layer, SEL_("bounds")), mb = MSG(CGRect, id_, SEL)(x->w->metal, SEL_("bounds"));
+    double hs = MSG(double, id_, SEL)(x->w->layer, SEL_("contentsScale")), ms = MSG(double, id_, SEL)(x->w->metal, SEL_("contentsScale"));
+    if (hb.size.width != mb.size.width || hb.size.height != mb.size.height || (hs > 0 && hs != ms)) dispatch_async_f(dispatch_get_main_queue(), x->w, metal_refit);
+  }
+  return r;
+}
 LXS(unsigned, eglSwapBuffers, void *d, struct surf *s) {
+  if (A_ON()) return a_swap(d, s);
   (void)d; if (!s || !cur_ctx) return ERR(EGL_BAD_SURFACE, 0);
   if (!s->win) { glFlush_get()(); return OK(1); }
-  shown++;
+  shown++; fps_tick();
   if (++s->frames == 1 || s->frames == 30 || s->frames == 300 || s->frames % 3000 == 0) {   // what reaches the screen
     int was = 0; glGetIntegerv_get()(FB_BINDING, &was);
     unsigned char px[4] = {0}; glBindFramebuffer_get()(FB, s->fbo); glReadPixels_get()(s->w / 2, s->h / 2, 1, 1, 0x1908, 0x1401, px);
@@ -375,9 +617,9 @@ LXS(unsigned, eglSwapBuffers, void *d, struct surf *s) {
 LXS(unsigned, eglSwapBuffersWithDamageKHR, void *d, struct surf *s, const int *r, int n) { (void)r; (void)n; return lxs_eglSwapBuffers(d, s); }
 LXS(unsigned, eglPresentationTimeANDROID, void *d, struct surf *s, int64_t t) { (void)d; (void)s; (void)t; return OK(1); }
 LXS(unsigned, eglSetDamageRegionKHR, void *d, struct surf *s, const int *r, int n) { (void)d; (void)s; (void)r; (void)n; return OK(1); }
-LXS(unsigned, eglWaitClient, void) { glFlush_get()(); return OK(1); }
-LXS(unsigned, eglWaitGL, void) { glFlush_get()(); return OK(1); }
-LXS(unsigned, eglWaitNative, int e) { (void)e; return OK(1); }
+LXS(unsigned, eglWaitClient, void) { if (A_ON()) return eglWaitClient_A()(); glFlush_get()(); return OK(1); }
+LXS(unsigned, eglWaitGL, void) { if (A_ON()) return eglWaitClient_A()(); glFlush_get()(); return OK(1); }
+LXS(unsigned, eglWaitNative, int e) { if (A_ON()) return eglWaitNative_A()(e); (void)e; return OK(1); }
 void *lx_shim_sym(const char *n);
 LXS(void *, eglGetProcAddress, const char *n) {
   void *p = lx_shim_sym(n);   // our EGL and GL entry points first (the translated code calls these)
@@ -387,6 +629,8 @@ LXS(void *, eglGetProcAddress, const char *n) {
 // lab.natives.Lx.defaultFbo: the runtime's own EGL (GLSurfaceView, Godot) made a surface current on this thread
 void Java_lab_natives_Lx_fbo0(void *env, void *cls, int32_t fbo) {
   (void)env; (void)cls;
+  if (fbo && !angle) angle_pick(0);   // the Java side drew first: Apple's OpenGL ES for the app's native code too
+  if (fbo && angle > 0) { static int said; if (!said++) lx_log(5, "lx", "EGL: the app's Java side draws with Apple's OpenGL ES, its native code through Metal: the two don't share"); }
   if (fbo && !default_fbo) { static int said; if (!said++) lx_log(4, "lx", "EGL: drawing to a window the app's Java side set up"); }
   default_fbo = (unsigned)fbo;
 }

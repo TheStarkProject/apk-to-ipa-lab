@@ -623,18 +623,22 @@ P
 )
   # the app's own native code (lib/arm64-v8a/*.so): translated by ci/natives/lx and linked in, for the iPhone build
   # and, on an Apple-silicon Mac, the Simulator build. lab.natives.Lx runs their JNI_OnLoad before the app starts.
+  # Metal for the translated code: MoltenVK (Vulkan) and ANGLE (OpenGL ES), each with its licence in the app
+  lxfw() { [ -f "$W/lx/frameworks.xml" ] && LXFW=$(tr -d '\n' < "$W/lx/frameworks.xml")
+    if [ -f "$W/lx/vulkan-on" ]; then echo "Vulkan 1.2 on MoltenVK" > "$B/res/droid/lab-vulkan.txt"; cp "$W/lx/MoltenVK-LICENSE.txt" "$B/res/droid/" 2>/dev/null || true; fi
+    if [ -f "$W/lx/angle-on" ]; then cp "$W/lx/ANGLE-LICENSE.txt" "$B/res/droid/" 2>/dev/null || true; fi; return 0; }
   LXLIBS=""; SIMARCH=x86_64-simulator; SIMLX=""; [ "$(uname -m)" = arm64 ] && SIMARCH=arm64-simulator
   # on Linux (ci/nomac's tools) the Simulator app is made for Apple-chip Macs, where the translated code runs too; SIM_ARCH picks another
   [ "$(uname)" = Linux ] && SIMARCH=arm64-simulator; [ -n "${SIM_ARCH:-}" ] && SIMARCH=$SIM_ARCH
   if ls "$W/dec/lib/arm64-v8a/"*.so > /dev/null 2>&1; then
     if LX_JAR="$W/app.jar" "$ROOT/ci/natives/lx/robovm.sh" "$W/lx" "$W/dec/lib/arm64-v8a/"*.so 2>&1 | tail -3 | tee -a "$MD"; then
-      LXLIBS="<lib>z</lib><lib>c++</lib>$(tr -d '\n' < "$W/lx/libs.xml")"; if [ -f "$W/lx/frameworks.xml" ]; then LXFW=$(tr -d '\n' < "$W/lx/frameworks.xml"); echo "Vulkan 1.2 on MoltenVK" > "$B/res/droid/lab-vulkan.txt"; cp "$W/lx/MoltenVK-LICENSE.txt" "$B/res/droid/" 2>/dev/null || true; fi; sed 's/^/    /' "$W/lx/translate.txt" >> "$MD"   # zlib, libc++: names translated code binds straight to iOS
+      LXLIBS="<lib>z</lib><lib>c++</lib>$(tr -d '\n' < "$W/lx/libs.xml")"; lxfw; sed 's/^/    /' "$W/lx/translate.txt" >> "$MD"   # zlib, libc++: names translated code binds straight to iOS
       if [ "$SIMARCH" = arm64-simulator ]; then SIMLX=1; else say "native libraries: in the iPhone build only (this Mac's Simulator is Intel)"; fi
     else say "native libraries: translation failed, the app is built without them"; fi
   elif ls "$W/dec/lib/armeabi-v7a/"*.so > /dev/null 2>&1; then
     # 32-bit only: the shim on its own (no 64-bit libraries) plus the recompiled 32-bit libraries
-    if "$ROOT/ci/natives/lx/robovm.sh" "$W/lx" 2>&1 | tail -2 | tee -a "$MD" && A32_JAR="$W/app.jar" "$ROOT/ci/natives/a32/robovm.sh" "$W/a32" "$W/dec/lib/armeabi-v7a/"*.so 2>&1 | tail -3 | tee -a "$MD"; then
-      LXLIBS="<lib>z</lib><lib>c++</lib>$(tr -d '\n' < "$W/lx/libs.xml")$(tr -d '\n' < "$W/a32/libs.xml")"; sed 's/^/    /' "$W/a32/a32.txt" >> "$MD" 2>/dev/null || true
+    if LX_GL_SCAN="$(ls "$W/dec/lib/armeabi-v7a/"*.so | tr '\n' ' ')" "$ROOT/ci/natives/lx/robovm.sh" "$W/lx" 2>&1 | tail -3 | tee -a "$MD" && A32_JAR="$W/app.jar" "$ROOT/ci/natives/a32/robovm.sh" "$W/a32" "$W/dec/lib/armeabi-v7a/"*.so 2>&1 | tail -3 | tee -a "$MD"; then
+      LXLIBS="<lib>z</lib><lib>c++</lib>$(tr -d '\n' < "$W/lx/libs.xml")$(tr -d '\n' < "$W/a32/libs.xml")"; lxfw; sed 's/^/    /' "$W/a32/a32.txt" >> "$MD" 2>/dev/null || true
       if [ "$SIMARCH" = arm64-simulator ]; then SIMLX=1; else say "native libraries: in the iPhone build only (this Mac's Simulator is Intel)"; fi
     else say "32-bit native libraries: recompiling failed, the app is built without them"; fi
   fi
