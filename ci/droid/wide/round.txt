@@ -1,4 +1,4 @@
-round: 31 (fresh 50: popular free apps the translator has never seen, before any fix aimed at them; plus 2 spares)
-branch: r-droid-fresh
-only: GnuCash ZXingScanner Notepad Taskbar OpenTasks Forecastie GeometricWeather EteSync FBReader ImagePipe ScrambledExif Materialistic VanillaMusic Timber RetroMusic AppleFlinger Lexica PixelWheels Blockinger CalculatorPP Equate PFPedometer PFCodeScanner PFRuler PFMemory PFShoppingList Grocy KiwiBrowser Keepass2Android GhostCommander Aves SimpleLogin FreeOTPPlus SquircleCE Transdroid JustPlayer MPV Drip Cashew KitchenOwl QuranAndroid URLCheck SecondScreen Mull Twidere Podcini NextcloudCookbook YTDLnis Notesnook SimpleGallery SimpleDraw OpenLauncher 
-probe:
+round: 33 (the five never-seen apps that hit errors, kept as probes to fix them)
+branch: r-droid-fresh3
+only: Grocy OpenTasks PFRuler SecondScreen Taskbar
+probe: Grocy OpenTasks PFRuler SecondScreen Taskbar
