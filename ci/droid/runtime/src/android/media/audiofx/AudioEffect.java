@@ -54,7 +54,6 @@ public class AudioEffect {
         mFx = kind >= 0 ? AudioFx.add(audioSession, kind) : null;
         synchronized (AudioEffect.class) {
             mId = sNextId++;
-            if (!sSaid) { sSaid = true; Droid.missing("audio effects (" + name + "): AudioTrack sound is filtered; MediaPlayer (AVPlayer) sound is not changed yet"); }
         }
     }
     /** the subclasses call this after changing a setting, so playing tracks pick it up on their next block */

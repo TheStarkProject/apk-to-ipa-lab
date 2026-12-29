@@ -375,6 +375,18 @@ final class IosAudio implements Audio {
         }
     }
 
+    /** MobiVM's MTAudioProcessingTap.create files the callbacks under their id only after MTAudioProcessingTapCreate
+     *  returns, but Apple calls the tap's init callback inside that call, which then finds nothing and throws a
+     *  NullPointerException (Media Check, Dec 29): file them under the id create is about to take, beforehand */
+    static void primeTap(org.robovm.apple.mediatoolbox.MTAudioProcessingTap.Callbacks cb) throws Exception {
+        Class<?> c = org.robovm.apple.mediatoolbox.MTAudioProcessingTap.class;
+        java.lang.reflect.Field fi = c.getDeclaredField("callbackId"), fm = c.getDeclaredField("callbacks");
+        fi.setAccessible(true); fm.setAccessible(true);
+        Object m = fm.get(null);
+        long id = ((java.util.concurrent.atomic.AtomicLong) fi.get(null)).get();
+        synchronized (m) { ((org.robovm.objc.LongMap<Object>) m).put(id, cb); }
+    }
+
     static final class IPlayer implements Player {
         final AVPlayerItem item; final AVPlayer p; NSObject obs;
         volatile int fxSession = -1; boolean tapped; FxTap fx; org.robovm.apple.mediatoolbox.MTAudioProcessingTap tap; AudioFx.Watcher watcher;
@@ -395,6 +407,7 @@ final class IosAudio implements Audio {
                     NSArray<AVAssetTrack> tr = item.getAsset().getTracksWithType(AVMediaType.Audio);
                     if (tr == null || tr.isEmpty()) { Droid.log("av: MediaPlayer sound effects: no sound track to change (stream or video only)"); return; }
                     fx = new FxTap(fxSession);
+                    primeTap(fx);
                     tap = org.robovm.apple.mediatoolbox.MTAudioProcessingTap.create(fx, org.robovm.apple.mediatoolbox.MTAudioProcessingTapCreationFlags.ostEffects);
                     AVMutableAudioMixInputParameters ip = new AVMutableAudioMixInputParameters(tr.get(0));
                     ip.setAudioTapProcessor(tap);
