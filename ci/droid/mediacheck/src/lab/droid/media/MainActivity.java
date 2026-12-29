@@ -364,7 +364,7 @@ public class MainActivity extends Activity {
             sp.load(this, R.raw.clip, 1);
             ogg[0] = sp.load(this, R.raw.beep, 1);
         } catch (Throwable t) { say("soundpool crashed: " + t); }
-        next(new Runnable() { public void run() { audioFx(); } }, 2500);
+        next(new Runnable() { public void run() { audioFx(); } }, 4000);   // room for the Ogg tune to play to its end
     }
 
     /** audio effects on a player's session, as music apps do: equalizer, bass boost, virtualizer and loudness on an AudioTrack, a second of tone through them */
