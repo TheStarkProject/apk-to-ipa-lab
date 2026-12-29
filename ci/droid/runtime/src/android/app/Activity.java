@@ -354,7 +354,11 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
                 Droid.be.post(new Runnable() { public void run() {
                     if (l != listener || mFinished) return;
                     final android.window.SplashScreenView v = new android.window.SplashScreenView(Activity.this);
-                    Droid.guard("splash screen exit", new Runnable() { public void run() { listener.onSplashScreenExit(v); } });
+                    // the view is never on screen, so an exit animation that asks it for what it lacks (Grocy: its icon
+                    // animation's start time, as a java.time value) only loses an animation nobody sees
+                    Droid.guard("splash screen exit", new Runnable() { public void run() {
+                        try { listener.onSplashScreenExit(v); } catch (LinkageError e) { Droid.log("droid: splash exit animation skipped: " + e); }
+                    } });
                 } }, 100);
             }
             public void clearOnExitAnimationListener() { l = null; }

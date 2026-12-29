@@ -10,7 +10,7 @@ import org.objectweb.asm.tree.*;
  * the rest of the app's Application.onCreate never ran. A class whose static fields are the library's own (artMethodSize,
  * artMethodBias, methodsOffset, artOffset: R8 keeps them as they are read by name) gets the stand-in's behaviour: no
  * static setup, and each static method answers at once (true for the exemption calls, an empty list, or nothing).
- * Run once on every class by CtorFix.
+ * Classes in the library's package under a shrunk name get the same. Run once on every class by CtorFix.
  */
 public final class BypassFix {
     static final Set<String> MARK = new HashSet<String>(Arrays.asList("artMethodSize", "artMethodBias", "methodsOffset", "artOffset", "artFieldSize", "artFieldBias"));
@@ -24,7 +24,10 @@ public final class BypassFix {
                 return null;
             }
         }, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        if (hits[0] < 4) return b;
+        // or any class R8 renamed inside the library's own package (Taskbar's org.lsposed.hiddenapibypass.k, Dec 29)
+        String name = new ClassReader(b).getClassName();
+        boolean ownPkg = name.startsWith("org/lsposed/hiddenapibypass/") && !name.equals("org/lsposed/hiddenapibypass/HiddenApiBypass");
+        if (hits[0] < 4 && !ownPkg) return b;
         ClassNode cn = new ClassNode();
         new ClassReader(b).accept(cn, ClassReader.SKIP_FRAMES);
         for (MethodNode m : cn.methods) {

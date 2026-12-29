@@ -84,6 +84,11 @@ def clean_path(d):
 
 def tree(el):
     t = {"tag": el.tag.split("}")[-1] if el.tag.startswith("{") else el.tag, "attrs": {attr_key(k): v for k, v in el.attrib.items()}}
+    # an element in a namespace of the app's own (xmlns="http://schema.dmfs.org/tasks"): XmlPullParser.getNamespace
+    # gives it, and parsers that match elements by namespace and name need it (OpenTasks' tab list, Dec 29)
+    if el.tag.startswith("{"):
+        ns = el.tag[1:el.tag.index("}")]
+        if ns and ns != "http://schemas.android.com/apk/res/android": t["ns"] = ns
     kids = [tree(c) for c in el if isinstance(c.tag, str)]
     if kids: t["children"] = kids
     text = (el.text or "").strip()
