@@ -8,11 +8,25 @@
 set -euo pipefail
 D="$1"; HERE="$(cd "$(dirname "$0")" && pwd)"; TAG="${LX_ANGLE_TAG:-chromium%2F8118.1}"
 mkdir -p "$D"; CC="$(xcrun -f clang)"
+# The Simulator's library: the lab's own build when this runs where the repo's artifacts can be read (workflow angle-ios:
+# Godot's sources plus sim.patch, for two faults Godot's Simulator library has), otherwise Godot's, as for the iPhone.
+lab_sim() {
+  [ -n "${GH_TOKEN:-}${GITHUB_TOKEN:-}" ] && command -v gh > /dev/null || return 1
+  local R="${GITHUB_REPOSITORY:-duckyisc00l/apk-to-ipa-lab}" id
+  id=$(GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}" gh api "repos/$R/actions/artifacts?name=angle-ios-sim&per_page=20" -q '[.artifacts[] | select(.expired == false)][0].id' 2>/dev/null) || return 1
+  [ -n "$id" ] && [ "$id" != null ] || return 1
+  GH_TOKEN="${GH_TOKEN:-${GITHUB_TOKEN:-}}" gh api "repos/$R/actions/artifacts/$id/zip" > "$1/lab.zip" 2>/dev/null && unzip -q -o "$1/lab.zip" -d "$1" \
+    && ls "$1"/libANGLE.*.a "$1"/libGLES.*.a > /dev/null 2>&1 && { echo "lab build: $(cat "$1/tag" 2>/dev/null)" > "$1/tag"; return 0; }
+  return 1
+}
 for a in arm64:arm64-ios:arm64-apple-ios14.0 arm64-simulator:arm64-ios-sim:arm64-apple-ios14.0-simulator; do
   arch=${a%%:*}; rest=${a#*:}; z=${rest%%:*}; tr=${rest#*:}
-  [ -f "$D/$arch/libLabGL.dylib" ] && continue
-  W="$D/$arch.tmp"; rm -rf "$W"; mkdir -p "$W"
-  ok=""; for t in "$TAG" latest; do
+  W="$D/$arch.tmp"; rm -rf "$W"; mkdir -p "$W"; ok=""
+  if [ "$arch" = arm64-simulator ] && lab_sim "$W"; then
+    if grep -q "lab build" "$D/$arch/tag" 2>/dev/null && [ -f "$D/$arch/libLabGL.dylib" ]; then rm -rf "$W"; continue; fi
+    ok=1
+  elif [ -f "$D/$arch/libLabGL.dylib" ]; then rm -rf "$W"; continue; fi
+  [ -n "$ok" ] || for t in "$TAG" latest; do
     u="https://github.com/godotengine/godot-angle-static/releases/download/$t/godot-angle-static-$z-release.zip"
     [ "$t" = latest ] && u="https://github.com/godotengine/godot-angle-static/releases/latest/download/godot-angle-static-$z-release.zip"
     curl -sSfL --retry 3 -o "$W/a.zip" "$u" && unzip -q -o "$W/a.zip" -d "$W" && { ok=1; echo "$t" | sed 's/%2F/\//' > "$W/tag"; break; }
@@ -30,4 +44,4 @@ for a in arm64:arm64-ios:arm64-apple-ios14.0 arm64-simulator:arm64-ios-sim:arm64
   mkdir -p "$D/$arch"; mv "$W/libLabGL.dylib" "$W/tag" "$D/$arch/"; rm -rf "$W"
 done
 cp "$HERE/LICENSE-ANGLE.txt" "$D/LICENSE-ANGLE.txt"
-echo "angle: $(cat "$D/arm64/tag") ready in $D ($(du -k "$D/arm64/libLabGL.dylib" | cut -f1) KB for the iPhone)"
+echo "angle: $(cat "$D/arm64/tag") for the iPhone ($(du -k "$D/arm64/libLabGL.dylib" | cut -f1) KB), $(cat "$D/arm64-simulator/tag") for the Simulator"
