@@ -159,6 +159,15 @@ static int run_onload(void *env, long i) {
   pthread_mutex_unlock(&onload_mu);
   int32_t (*f)(void *, void *) = (int32_t (*)(void *, void *))lib_sym(__lx_libs.lib[i], "JNI_OnLoad");
   if (!f) return 0;
+  // Conscrypt's JNI_OnLoad ends the app (FatalError) when org.conscrypt.NativeCrypto isn't there: the runtime stands in
+  // for Conscrypt with the platform's TLS, so the translator may have left that class out (Nextcloud Talk, Session,
+  // Signal, Dec 29). Its library is then not needed at all.
+  if (!strcmp(strrchr(__lx_libs.lib[i]->name, '/') ? strrchr(__lx_libs.lib[i]->name, '/') + 1 : __lx_libs.lib[i]->name, "libconscrypt_jni.so")) {
+    void **fe = *(void ***)env;
+    void *c = ((void *(*)(void *, const char *))fe[6])(env, "org/conscrypt/NativeCrypto");   // FindClass
+    if (!c) { ((void (*)(void *))fe[17])(env); fprintf(stderr, "lx: libconscrypt_jni.so not started: org.conscrypt.NativeCrypto isn't in the app (Conscrypt runs as the platform's TLS)\n"); return 0; }
+    ((void (*)(void *, void *))fe[23])(env, c);   // DeleteLocalRef
+  }
   int32_t v = f(lxj_wrap_vm(onload_vm), NULL);
   fprintf(stderr, "lx: JNI_OnLoad %s -> 0x%x\n", __lx_libs.lib[i]->name, v);
   // a JNI_OnLoad that failed (androidx.graphics.path looks for android.graphics.Path.mNativePath, a Skia pointer
