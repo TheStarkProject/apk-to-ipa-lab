@@ -247,10 +247,23 @@ index 9f84040..8420198 100644
      bool hasInvariance        = false;
      bool hasIsnanOrIsinf      = false;
 diff --git a/src/libANGLE/renderer/metal/DisplayMtl.mm b/src/libANGLE/renderer/metal/DisplayMtl.mm
-index a18eadf..c570f7f 100644
+index a18eadf..666a7b1 100644
 --- a/src/libANGLE/renderer/metal/DisplayMtl.mm
 +++ b/src/libANGLE/renderer/metal/DisplayMtl.mm
-@@ -1241,8 +1241,10 @@ void DisplayMtl::initializeFeatures()
+@@ -29,6 +29,12 @@
+ #include "mtl_command_buffer.h"
+ #include "platform/PlatformMethods.h"
+ 
++// apk-to-ipa lab: the lab's build compiles ANGLE's own Metal shaders ahead of time (workflow angle-ios) and leaves the
++// header here; without it, eglInitialize compiled them from source at every launch (14 s in the Simulator, Kakuro).
++#if !ANGLE_METAL_XCODE_BUILDS_SHADERS && !defined(ANGLE_METAL_HAS_PREBUILT_INTERNAL_SHADERS) && \
++    __has_include("mtl_internal_shaders_metallib.h")
++#    define ANGLE_METAL_HAS_PREBUILT_INTERNAL_SHADERS 1
++#endif
+ #if ANGLE_METAL_XCODE_BUILDS_SHADERS
+ #    include "libANGLE/renderer/metal/shaders/mtl_internal_shaders_metallib.h"
+ #elif ANGLE_METAL_HAS_PREBUILT_INTERNAL_SHADERS
+@@ -1241,8 +1247,10 @@ void DisplayMtl::initializeFeatures()
      // Stencil blit shader is not compiled on Intel & NVIDIA, need investigation.
      ANGLE_FEATURE_CONDITION((&mFeatures), hasShaderStencilOutput, !isIntel() && !isNVIDIA());
  
