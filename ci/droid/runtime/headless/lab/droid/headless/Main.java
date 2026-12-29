@@ -92,7 +92,7 @@ public final class Main {
                 }
                 else if (cmd.equals("pad")) {   // "pad connect", "pad A" (press and let go), "pad stick X Y": a game controller
                     if (p[1].equals("connect")) lab.droid.Gamepads.connected(10, "Xbox Wireless Controller", 1, true);
-                    else if (p[1].equals("stick")) { float[] ax = new float[48]; ax[0] = Float.parseFloat(p[2]); ax[1] = Float.parseFloat(p[3]); lab.droid.Gamepads.axes(10, ax); }
+                    else if (p[1].equals("stick")) { String[] q = s.trim().split("\\s+"); float[] ax = new float[48]; ax[0] = Float.parseFloat(q[2]); ax[1] = Float.parseFloat(q[3]); lab.droid.Gamepads.axes(10, ax); }
                     else { int code = p[1].equals("A") ? 96 : p[1].equals("B") ? 97 : p[1].equals("X") ? 99 : 100; lab.droid.Gamepads.button(10, code, true); be.run(80); lab.droid.Gamepads.button(10, code, false); }
                     be.run(300); res = "ok";
                 }
