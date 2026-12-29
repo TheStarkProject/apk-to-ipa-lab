@@ -1,5 +1,5 @@
 # Ads Check, shrunk (R8) release build: its ads reach the runtime through Google's own engine calls (same steps as AdsCheck)
-wait 2500
+waitfor 10000 text:Banner loaded
 shot 01-start
 dump 01-start
 expect text:Banner loaded

@@ -1,5 +1,5 @@
 # Ads Check on the Linux test bench: the runtime's stand-in ads kit loads everything at once (no network)
-wait 2500
+waitfor 10000 text:Banner loaded
 shot 01-start
 dump 01-start
 expect text:Banner loaded
