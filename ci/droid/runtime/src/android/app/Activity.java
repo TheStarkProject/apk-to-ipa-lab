@@ -445,7 +445,11 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     public boolean dispatchKeyShortcutEvent(KeyEvent event) { return false; }
     public boolean dispatchTouchEvent(MotionEvent ev) { return onTouchEvent(ev); }
     public boolean dispatchTrackballEvent(MotionEvent ev) { return false; }
-    public boolean dispatchGenericMotionEvent(MotionEvent ev) { return false; }
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        onUserInteraction();
+        if (getWindow() != null && getWindow().superDispatchGenericMotionEvent(ev)) return true;
+        return onGenericMotionEvent(ev);
+    }
     public boolean dispatchPopulateAccessibilityEvent(android.view.accessibility.AccessibilityEvent e) { return false; }
     public boolean onTouchEvent(MotionEvent event) { return false; }
     public boolean onTrackballEvent(MotionEvent event) { return false; }

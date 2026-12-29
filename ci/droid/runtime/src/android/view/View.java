@@ -600,7 +600,16 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     public void setOnScrollChangeListener(OnScrollChangeListener l) { mScrollListener = l; }
     private OnApplyWindowInsetsListener lab$insetsL;
     public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener l) { lab$insetsL = l; }
-    public void setOnGenericMotionListener(OnGenericMotionListener l) {}
+    private OnGenericMotionListener lab$onGeneric;
+    public void setOnGenericMotionListener(OnGenericMotionListener l) { lab$onGeneric = l; }
+    /** a game controller's sticks (SOURCE_JOYSTICK), as Android: the listener first, then onGenericMotionEvent */
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (lab$onGeneric != null && isEnabled() && lab$onGeneric.onGenericMotion(this, e)) return true;
+        return onGenericMotionEvent(e);
+    }
+    public boolean onGenericMotionEvent(MotionEvent e) { return false; }
+    protected boolean dispatchGenericFocusedEvent(MotionEvent e) { return false; }
+    protected boolean dispatchGenericPointerEvent(MotionEvent e) { return false; }
     public void setOnDragListener(OnDragListener l) {}
     public void setOnHoverListener(OnHoverListener l) {}
     public WindowInsets onApplyWindowInsets(WindowInsets i) { return i; }

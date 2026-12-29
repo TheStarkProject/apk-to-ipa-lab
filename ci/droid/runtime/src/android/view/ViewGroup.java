@@ -204,6 +204,11 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
     }
     private View lab$focusedChild;
     /** as Android: a key goes to the focused view, down the chain of focused children */
+    /** non-pointer motion (a controller's sticks) goes down the focus path, as keys do; a group with nothing focused takes it itself */
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (!isFocused() && lab$focusedChild != null && lab$focusedChild.dispatchGenericMotionEvent(e)) return true;
+        return super.dispatchGenericMotionEvent(e);
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (isFocused()) return super.dispatchKeyEvent(e);
         return lab$focusedChild != null && lab$focusedChild.dispatchKeyEvent(e);

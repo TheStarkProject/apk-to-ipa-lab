@@ -358,7 +358,7 @@ public class Window {
     public boolean superDispatchTouchEvent(MotionEvent e) { return mDecor.dispatchTouchEvent(e); }
     public boolean superDispatchKeyEvent(KeyEvent e) { return mDecor != null && mDecor.dispatchKeyEvent(e); }
     public boolean superDispatchKeyShortcutEvent(KeyEvent e) { return false; }
-    public boolean superDispatchGenericMotionEvent(MotionEvent e) { return false; }
+    public boolean superDispatchGenericMotionEvent(MotionEvent e) { return mDecor != null && mDecor.dispatchGenericMotionEvent(e); }
     public boolean superDispatchTrackballEvent(MotionEvent e) { return false; }
     public boolean isFloating() { return false; }
     public boolean isShortcutDispatchEnabled() { return false; }
