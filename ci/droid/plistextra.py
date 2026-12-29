@@ -52,6 +52,8 @@ def main():
         out.append("<key>NSBonjourServices</key><array>" + "".join(f"<string>{escape(t)}</string>" for t in sorted(types)[:64]) + "</array>")
     if perms & {"android.permission.BLUETOOTH", "android.permission.BLUETOOTH_SCAN", "android.permission.BLUETOOTH_CONNECT", "android.permission.BLUETOOTH_ADVERTISE"}:
         key("NSBluetoothAlwaysUsageDescription", f"{label} connects to Bluetooth devices, as it does on Android.")
+    if perms & {"android.permission.SCHEDULE_EXACT_ALARM", "android.permission.USE_EXACT_ALARM"}:
+        key("NSAlarmKitUsageDescription", f"{label} sets alarms that ring at the time you choose, as it does on Android.")
     if perms & {"android.permission.READ_CALENDAR", "android.permission.WRITE_CALENDAR"}:
         key("NSCalendarsFullAccessUsageDescription", f"{label} reads and adds events in your calendars, as it does on Android.")
     key("NSCalendarsWriteOnlyAccessUsageDescription", f"{label} adds events you choose to your calendar.")

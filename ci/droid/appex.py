@@ -35,7 +35,52 @@ def kinds(m):
         out.append("share")
     if sms_filter(m):
         out.append("smsfilter")
+    if alarm_clock(m):
+        out.append("alarm")
     return out
+
+
+def alarm_clock(m):
+    """an alarm clock (exact alarms, setAlarmClock): iPhone's own alarms ring for it, also with the app closed (AlarmKit)"""
+    return bool({"android.permission.SCHEDULE_EXACT_ALARM", "android.permission.USE_EXACT_ALARM"} & set(m.get("permissions") or []))
+
+
+ALARM_SWIFT = r'''
+import Foundation
+#if canImport(AlarmKit)
+import AlarmKit
+import SwiftUI
+@available(iOS 26.0, *)
+struct LabAlarmMeta: AlarmMetadata {}
+let labAlarmID = UUID(uuidString: "1A8D0C7E-0000-4000-8000-00000000A1A2")!
+#endif
+// lab.droid.ios.IosAlarm: AlarmManager.setAlarmClock as one iPhone alarm (iOS 26), which rings with the phone on silent
+// and the app closed; 0 clears it. Answers 1 when iPhone will ring (or is asking the person), 0 when it can't.
+@_cdecl("lab_alarm_set")
+public func labAlarmSet(_ epoch: Double, _ title: UnsafePointer<CChar>) -> Int32 {
+#if canImport(AlarmKit)
+    guard #available(iOS 26.0, *) else { return 0 }
+    let t = String(cString: title)
+    let m = AlarmManager.shared
+    if m.authorizationState == .denied { return 0 }
+    Task {
+        do {
+            if m.authorizationState == .notDetermined { _ = try await m.requestAuthorization() }
+            guard m.authorizationState == .authorized else { return }
+            try? m.cancel(id: labAlarmID)
+            if epoch <= 0 { return }
+            let alert = AlarmPresentation.Alert(title: LocalizedStringResource(stringLiteral: t), stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle"))
+            let attrs = AlarmAttributes<LabAlarmMeta>(presentation: AlarmPresentation(alert: alert), tintColor: .orange)
+            let cfg = AlarmManager.AlarmConfiguration<LabAlarmMeta>.alarm(schedule: .fixed(Date(timeIntervalSince1970: epoch)), attributes: attrs)
+            _ = try await m.schedule(id: labAlarmID, configuration: cfg)
+        } catch { print("droid: iPhone alarm: \(error)") }
+    }
+    return 1
+#else
+    return 0
+#endif
+}
+'''
 
 
 def sms_filter(m):
@@ -117,7 +162,7 @@ def group(bid):
 
 def plistfix(m, path, bid):
     """the app's Info.plist (before MobiVM's build): the app group, and its own link scheme for widget taps"""
-    k = kinds(m)
+    k = [x for x in kinds(m) if x != "alarm"]   # (iPhone alarms need no app group)
     if not k:
         return
     with open(path, "rb") as f:
@@ -593,6 +638,16 @@ def add_to_app(app_dir, m, bid, res=None, sim=False):
             e = java_appex(app_dir, info, "Keyboard", keyboard_plist(info, bid, label), sim)
             if e:
                 made.append(e); print(f"appex: keyboard extension {bid}.keyboard added ({mb(e)} MB, a copy of the app's program)")
+        if k == "alarm" and shutil.which("xcrun"):
+            fw = os.path.join(app_dir, "Frameworks"); os.makedirs(fw, exist_ok=True)
+            tmp = tempfile.mkdtemp(prefix="alarm-")
+            try:
+                src = os.path.join(tmp, "alarm.swift"); open(src, "w").write(ALARM_SWIFT)
+                if swiftc(sim, "-emit-library", "-module-name", "LabAlarm", "-Xlinker", "-weak_framework", "-Xlinker", "AlarmKit",
+                          "-Xlinker", "-install_name", "-Xlinker", "@rpath/libLabAlarm.dylib", "-o", os.path.join(fw, "libLabAlarm.dylib"), src):
+                    print("appex: iPhone alarms (AlarmKit, iOS 26) for setAlarmClock added")
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
         if k == "smsfilter":
             e = java_appex(app_dir, info, "SmsFilter", filter_plist(info, bid, label), sim)
             if e:

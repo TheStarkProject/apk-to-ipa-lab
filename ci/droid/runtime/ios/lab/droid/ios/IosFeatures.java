@@ -360,4 +360,5 @@ final class IosFeatures extends Features.Platform {
             pc.present(true, new VoidBlock3<UIPrintInteractionController, Boolean, NSError>() { public void invoke(UIPrintInteractionController c, final Boolean ok, NSError e) { main(new Runnable() { public void run() { done.done(ok); } }); } });
         }});
     }
+    @Override public boolean alarmClock(long wallMs, String title) { return IosAlarm.set(wallMs, title); }
 }
