@@ -111,6 +111,7 @@ public final class Droid {
     public static void boot(Backend b) {
         System.setProperty("lab.fonts", new java.io.File(b.bundleDir(), "fonts").getPath());   // /system/fonts for Java code (ci/droid/rtadd/libcore/io)
         be = b;
+        OemCharsets.install();   // IBM437 / IBM850, which Android has and the iPhone's Java library lacks
         if (b.isMainThread()) android.os.Looper.lab$main(Thread.currentThread());
         // as on Android, a thread's context class loader is the app's PathClassLoader (threads made later inherit it):
         // native code saves it in JNI_OnLoad and casts it to BaseDexClassLoader (Unity's library lookup)
