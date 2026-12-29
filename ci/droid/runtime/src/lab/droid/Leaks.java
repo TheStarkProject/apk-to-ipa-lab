@@ -42,7 +42,9 @@ public final class Leaks {
         "lab.droid.Droid", "lab.droid.Frames", "lab.droid.ios.INode", "lab.droid.ios.IosBackend", "lab.droid.ios.Main", "lab.droid.ios.Controller",
         "lab.droid.ios.IosExtras", "lab.droid.ios.CgCanvas", "lab.droid.ios.IosPerf", "lab.droid.ios.Vsync", "lab.droid.ios.IosVsync", "android.view.View", "android.view.ViewGroup",
         "android.os.Looper", "android.os.Handler", "android.app.Activity", "android.app.Dialog", "android.view.LayoutInflater", "android.widget.AbsListView",
-        "android.view.ViewTreeObserver", "android.animation.ValueAnimator", "android.view.Choreographer", "lab.droid.Painter", "lab.droid.Broadcasts" };
+        "android.view.ViewTreeObserver", "android.animation.ValueAnimator", "android.view.Choreographer", "lab.droid.Painter", "lab.droid.Broadcasts",
+        "org.robovm.rt.VM", "org.robovm.objc.ObjCBlock", "org.robovm.apple.dispatch.DispatchQueue", "org.robovm.apple.foundation.NSObject", "lab.droid.Leaks",
+        "android.os.MessageQueue", "android.view.Window", "android.widget.ListView", "android.widget.ArrayAdapter", "android.text.Layout", "android.widget.TextView" };
     /**
      * Lab runs only: the chain of fields from a static field (or a thread) to target, found by a walk over the object graph
      * by reflection, weak references left out. Slow (seconds), once per run.
@@ -59,7 +61,7 @@ public final class Leaks {
                 }
             } catch (Throwable t) { }
         }
-        for (Thread th : Thread.getAllStackTraces().keySet()) if (!from.containsKey(th)) { from.put(th, new Object[] { null, "thread " + th.getName() }); q.add(th); }
+        for (Thread th : Thread.getAllStackTraces().keySet()) if (th != Thread.currentThread() && !from.containsKey(th)) { from.put(th, new Object[] { null, "thread " + th.getName() }); q.add(th); }
         java.util.Map<Class<?>, java.lang.reflect.Field[]> fields = new java.util.HashMap<Class<?>, java.lang.reflect.Field[]>();
         int seen = 0;
         while (!q.isEmpty() && seen < 3000000) {
@@ -120,7 +122,7 @@ public final class Leaks {
                         try { l.await(5, java.util.concurrent.TimeUnit.SECONDS); } catch (InterruptedException e) { return; }
                         b.append(" oldest held: ").append(got[0]).append(';');
                     }
-                    if (o != null && held >= 5 && !pathed) { pathed = true; final Object t = o; new Thread(new Runnable() { public void run() { Droid.log("droid-mem: what holds the oldest closed screen: " + pathTo(t)); } }, "lab-leak-path").start(); }
+                    if (o != null && held >= 5 && !pathed) { pathed = true; final WeakReference<Object> t = new WeakReference<Object>(o); new Thread(new Runnable() { public void run() { Droid.log("droid-mem: what holds the oldest closed screen: " + pathTo(t.get())); } }, "lab-leak-path").start(); }
                 }
                 Runtime rt = Runtime.getRuntime();
                 b.append(" Java heap ").append((rt.totalMemory() - rt.freeMemory()) >> 20).append(" MB in use of ").append(rt.totalMemory() >> 20);
