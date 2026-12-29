@@ -179,8 +179,15 @@ def roles(out):
         stays.append("Device admin: iPhone leaves device management to Apple's MDM.")
     if svc("android.service.autofill.AutofillService"):
         stays.append("Autofill service: iPhone's password autofill needs a credential provider extension, which isn't made yet.")
-    if svc("android.net.VpnService"):
-        stays.append("VPN: iPhone VPNs need Apple's Network Extension and its entitlement from Apple; the VPN stays off.")
+    if svc("android.net.VpnService") or any(c.get("kind") == "service" and c.get("permission") == "android.permission.BIND_VPN_SERVICE" for c in comps.values()):
+        became.append("VPN: an iPhone VPN (a Network Extension packet tunnel that runs the app's own VPN service; it shows in Settings > VPN). "
+                      "PAID ACCOUNT NEEDED: iPhone only switches it on when the IPA is signed with a paid Apple developer account whose "
+                      "profiles have the Network Extensions capability (packet-tunnel-provider) for the app and its .vpn extension. With a "
+                      "free Apple ID (SideStore, AltStore) the app installs but its VPN can't be added. VPN for some apps only "
+                      "(addAllowedApplication) needs a managed iPhone, so every app goes through it. iPhone stops a packet tunnel that uses "
+                      "much over 50 MB of memory, and the tunnel carries its own copy of the app's program (about 45 MB more in the IPA). "
+                      "The app can't bind to its VPN service (it runs in another process); its broadcasts come back to the app about once a "
+                      "second while the VPN is on. A VPN whose code is Go or C (WireGuard, OpenVPN) also needs its native library to translate.")
     if svc("android.service.quicksettings.action.QS_TILE"):
         stays.append("Quick settings tile: iPhone's Control Center takes no tiles from this app.")
     return became, stays

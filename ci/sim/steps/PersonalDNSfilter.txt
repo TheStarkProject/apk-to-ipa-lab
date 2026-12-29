@@ -1,0 +1,5 @@
+# PersonalDNSfilter (F-Droid): a DNS-blocking VPN app. The iPhone Simulator runs no VPNs, so its VPN service runs in the app and the test
+# flow (ci/droid/vpn.swift) sends DNS queries and pings through the app's own tunnel once it is up
+wait 10
+shot app
+ui app

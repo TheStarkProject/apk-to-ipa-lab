@@ -349,8 +349,10 @@ if [ -n "$STEPS" ] && [ -f "$STEPS" ]; then
         serve)   # serve a folder of ci/sim (test fixtures, e.g. a podcast feed) on 127.0.0.1:PORT; the Simulator shares the Mac's network
           python3 -m http.server "${b:-8765}" --bind 127.0.0.1 --directory "$HERE/$a" > "$OUT/serve.log" 2>&1 & SRV=$!
           sleep 1; echo "serve $a on port ${b:-8765}" >> "$OUT/sim.md";;
-        relaunch) timeout 60 xcrun simctl terminate "$UDID" "$BID" > /dev/null 2>&1; sleep 2   # quit and start again: do saves survive?
-          RUN "relaunch" xcrun simctl launch "$UDID" "$BID" ${SIM_APP_ARGS:-};;
+        relaunch) timeout 60 xcrun simctl terminate "$UDID" "$BID" > /dev/null 2>&1; sleep 2   # quit and start again: do saves survive? ("relaunch ARGS": with launch arguments, e.g. -LabVpnTunnel YES)
+          RUN "relaunch $arg" xcrun simctl launch --stdout="$OUT/sim-console-relaunch.log" --stderr="$OUT/sim-console-relaunch.log" "$UDID" "$BID" ${SIM_APP_ARGS:-} $arg;;
+        vpnlog)   # what the app's VPN did (the droid-vpn lines: tunnel up, the test flow's times, packets moved) in both launches
+          { echo "vpnlog:"; cat "$OUT/sim-console.log" "$OUT/sim-console-relaunch.log" 2>/dev/null | grep -a "droid-vpn\|VPN extension\|droid-crash" | sed 's/.*droid-vpn: /  vpn: /; s/.*perf: /  perf: /' | cut -c1-400 | head -60; } >> "$OUT/sim.md";;
         grant)   # answer an iOS permission ahead (location, photos, contacts, microphone...): its alert then never shows. Quits the app if running
           RUN "grant $a" xcrun simctl privacy "$UDID" grant "$a" "$BID";;
         simlocation) RUN "simlocation $a,$b" xcrun simctl location "$UDID" set "$a,$b";;   # where the Simulator says it is (it has no fix otherwise)

@@ -7,8 +7,40 @@ public class ParcelFileDescriptor implements Parcelable, Closeable {
     public static final int MODE_READ_ONLY = 0x10000000, MODE_WRITE_ONLY = 0x20000000, MODE_READ_WRITE = 0x30000000, MODE_CREATE = 0x08000000, MODE_TRUNCATE = 0x04000000, MODE_APPEND = 0x02000000;
     private final File mFile;
     public ParcelFileDescriptor(File f) { mFile = f; }
-    public ParcelFileDescriptor(ParcelFileDescriptor w) { mFile = w.mFile; }
-    public ParcelFileDescriptor dup() { return new ParcelFileDescriptor(this); }
+    public ParcelFileDescriptor(ParcelFileDescriptor w) { mFile = w.mFile; mSock = w.mSock; mSockFd = w.mSockFd; }
+    public ParcelFileDescriptor dup() {
+        if (mSock < 0) return new ParcelFileDescriptor(this);
+        try { return sock(lab.droid.Posix.get("dup").dup(mSockFd)); } catch (android.system.ErrnoException e) { return new ParcelFileDescriptor(this); }
+    }
+    // a descriptor that is no file: a socket or pipe (the VPN's packet descriptor, createPipe, adoptFd)
+    private int mSock = -1;
+    private FileDescriptor mSockFd;
+    private boolean mDetached;
+    private ParcelFileDescriptor(int fd) { mFile = new File("/dev/fd/" + fd); mSock = fd; mSockFd = lab.droid.Posix.fd(fd); }
+    private static ParcelFileDescriptor sock(FileDescriptor d) { ParcelFileDescriptor p = new ParcelFileDescriptor(lab.droid.Posix.number(d)); p.mSockFd = d; return p; }
+    /** the VPN's packet descriptor (lab.droid.Vpn) */
+    public static ParcelFileDescriptor lab$socket(int fd, boolean blocking) {
+        ParcelFileDescriptor p = new ParcelFileDescriptor(fd);
+        if (!blocking) try { android.system.Os.fcntlInt(p.mSockFd, android.system.OsConstants.F_SETFL, android.system.OsConstants.O_NONBLOCK); } catch (Throwable t) { lab.droid.Droid.log("droid-vpn: non-blocking not set: " + t); }
+        return p;
+    }
+    public static ParcelFileDescriptor adoptFd(int fd) { return new ParcelFileDescriptor(fd); }
+    public static ParcelFileDescriptor fromFd(int fd) throws IOException {
+        try { return sock(lab.droid.Posix.get("dup").dup(lab.droid.Posix.fd(fd))); } catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e); }
+    }
+    public static ParcelFileDescriptor[] createPipe() throws IOException {
+        try { FileDescriptor[] p = lab.droid.Posix.get("pipe").pipe(); return new ParcelFileDescriptor[] { sock(p[0]), sock(p[1]) }; }
+        catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e); }
+    }
+    public static ParcelFileDescriptor[] createReliablePipe() throws IOException { return createPipe(); }
+    public static ParcelFileDescriptor[] createSocketPair() throws IOException { return pair(android.system.OsConstants.SOCK_STREAM); }
+    public static ParcelFileDescriptor[] createSocketPair(int type) throws IOException { return pair(type); }
+    public static ParcelFileDescriptor[] createReliableSocketPair() throws IOException { return pair(android.system.OsConstants.SOCK_STREAM); }
+    private static ParcelFileDescriptor[] pair(int type) throws IOException {
+        FileDescriptor a = new FileDescriptor(), b = new FileDescriptor();
+        try { lab.droid.Posix.get("socketpair").socketpair(android.system.OsConstants.AF_UNIX, type, 0, a, b); } catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e); }
+        return new ParcelFileDescriptor[] { sock(a), sock(b) };
+    }
     /** a descriptor the app opened itself: back to the file it was opened on, where the runtime noted it */
     public static ParcelFileDescriptor dup(FileDescriptor fd) throws IOException { File f = lab.droid.FdFiles.of(fd); if (f == null) throw new IOException("dup: unknown descriptor"); return new ParcelFileDescriptor(f); }
     public static ParcelFileDescriptor open(File f, int mode) throws FileNotFoundException {
@@ -28,13 +60,15 @@ public class ParcelFileDescriptor implements Parcelable, Closeable {
         return m;
     }
     public FileDescriptor getFileDescriptor() {
+        if (mSock >= 0) return mSockFd;
         // read-write where the file allows it (the app may write through the descriptor), else read-only (files inside the app bundle)
         try { return lab.droid.FdFiles.note(new RandomAccessFile(mFile, "rw").getFD(), mFile); } catch (IOException e) {}
         try { return lab.droid.FdFiles.note(new RandomAccessFile(mFile, "r").getFD(), mFile); } catch (IOException e) { return null; }
     }
-    public long getStatSize() { return mFile.length(); }
+    public long getStatSize() { return mSock >= 0 ? -1 : mFile.length(); }
     private RandomAccessFile mOpen;   // a real descriptor, once the app asks for its number (native code: DataStore's shared counter)
     public synchronized int getFd() {
+        if (mSock >= 0) { if (mDetached) throw new IllegalStateException("Already closed"); return mSock; }
         if (mOpen == null) {
             try { mOpen = new RandomAccessFile(mFile, "rw"); } catch (IOException e) { try { mOpen = new RandomAccessFile(mFile, "r"); } catch (IOException e2) { return -1; } }
             try { lab.droid.FdFiles.note(mOpen.getFD(), mFile); } catch (IOException e) {}
@@ -46,11 +80,24 @@ public class ParcelFileDescriptor implements Parcelable, Closeable {
         for (String n : new String[] { "descriptor", "fd" }) try { java.lang.reflect.Field f = FileDescriptor.class.getDeclaredField(n); f.setAccessible(true); return f.getInt(d); } catch (Throwable t) {}
         return -1;
     }
-    public synchronized int detachFd() { int n = getFd(); mOpen = null; return n; }   // the app owns it now
-    public synchronized void close() { if (mOpen != null) { try { mOpen.close(); } catch (IOException e) {} mOpen = null; } }
+    public synchronized int detachFd() { int n = getFd(); mOpen = null; mDetached = true; return n; }   // the app owns it now
+    public synchronized void close() {
+        if (mOpen != null) { try { mOpen.close(); } catch (IOException e) {} mOpen = null; }
+        if (mSock >= 0 && !mDetached) { mDetached = true; try { lab.droid.Posix.get("close").close(mSockFd); } catch (Throwable t) { } }
+    }
     public File lab$file() { return mFile; }
     public int describeContents() { return 0; }
     public void writeToParcel(Parcel p, int f) { p.lab$put(this); }
-    public static class AutoCloseInputStream extends FileInputStream { public AutoCloseInputStream(ParcelFileDescriptor p) throws FileNotFoundException { super(p.mFile); } }
-    public static class AutoCloseOutputStream extends FileOutputStream { public AutoCloseOutputStream(ParcelFileDescriptor p) throws FileNotFoundException { super(p.mFile); } }
+    // (a socket or pipe opens as /dev/fd/N, a copy of its descriptor)
+    // shortcut: /dev/fd needs the system's fd file system, which iOS has as macOS does; if it ever lacks it, wrap mSockFd instead
+    public static class AutoCloseInputStream extends FileInputStream {
+        private final ParcelFileDescriptor p;
+        public AutoCloseInputStream(ParcelFileDescriptor p) throws FileNotFoundException { super(p.mFile); this.p = p; }
+        @Override public void close() throws IOException { super.close(); if (p.mSock >= 0) p.close(); }
+    }
+    public static class AutoCloseOutputStream extends FileOutputStream {
+        private final ParcelFileDescriptor p;
+        public AutoCloseOutputStream(ParcelFileDescriptor p) throws FileNotFoundException { super(p.mFile); this.p = p; }
+        @Override public void close() throws IOException { super.close(); if (p.mSock >= 0) p.close(); }
+    }
 }

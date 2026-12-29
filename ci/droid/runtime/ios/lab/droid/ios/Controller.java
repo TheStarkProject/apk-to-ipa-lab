@@ -141,6 +141,7 @@ final class Controller extends UIViewController {
         if (!started) {
             started = true;
             be = new IosBackend(this, content);
+            if (IosVpn.tunnelOnly()) { IosVpn.startTunnelOnly(); return; }   // (Simulator check: the app as its own VPN extension)
             Droid.start(be);
             IosWidgets.install(be);   // the app's home screen widgets, drawn for its iPhone widget
             int bar = Droid.statusBarColor();
