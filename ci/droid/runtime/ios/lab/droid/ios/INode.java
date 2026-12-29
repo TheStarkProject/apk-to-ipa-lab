@@ -236,7 +236,7 @@ final class INode extends Node {
             if (k.flat) {
                 String t = k.axText();
                 if (t == null) continue;
-                if (k.ax == null) { k.ax = axElement(self); k.ax.setAccessibilityTraits(UIAccessibilityTraits.StaticText); }
+                if (k.ax == null) { k.ax = axElement(self); k.ax.setAccessibilityTraits(k.kind.equals("image") ? UIAccessibilityTraits.Image : UIAccessibilityTraits.StaticText); }
                 k.ax.setAccessibilityLabel(t);
                 k.ax.setAccessibilityFrameInContainerSpace(new CGRect(k.x / d, k.y / d, k.w / d, k.h / d));
                 a.add(k.ax);
@@ -251,7 +251,10 @@ final class INode extends Node {
     private String axText() {
         if (!visible || w <= 0 || h <= 0) return null;
         if (text != null && !text.isEmpty()) return text;
-        return hint;
+        if (hint != null) return hint;
+        // a painted picture the app described (android:contentDescription): the screen reader reads that, as TalkBack does
+        CharSequence cd = owner == null ? null : owner.getContentDescription();
+        return cd != null && cd.length() > 0 ? cd.toString() : null;
     }
 
     private boolean nativeField() { return field != null || area != null; }
