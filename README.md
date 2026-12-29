@@ -92,7 +92,7 @@ Some apps can't be converted, by this tool or any other:
 ## Your own copy
 
 Fork this repo (or copy it), keep the name `apk-to-ipa-lab`, open its **Actions** tab once and allow workflows, and
-it works as is. Keep it public: on GitHub's free plan, public repos get Actions minutes and storage for free. Every
+it works as is. Keep it public: on GitHub's free plan, public repos get Actions minutes and storage for free. Mind that in a public copy, the apps you send and the IPAs it builds are public downloads too, so send only apps you're allowed to share, or keep your copy private (fewer free Actions minutes). Every
 workflow uses its own repo's releases, and the web route borrows this lab's prebuilt shell until your copy builds its
 own (`fast-shell`).
 

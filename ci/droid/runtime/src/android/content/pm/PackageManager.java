@@ -155,6 +155,12 @@ public class PackageManager {
         p.versionCode = Res.parseInt(String.valueOf(Droid.res.manifest.get("versionCode") == null ? "1" : Droid.res.manifest.get("versionCode")));
         p.applicationInfo = lab$appInfo(); p.firstInstallTime = p.lastUpdateTime = System.currentTimeMillis();
         p.signatures = new Signature[] { Signature.lab$app() }; p.signingInfo = new SigningInfo(p.signatures);
+        if ((flags & GET_PERMISSIONS) != 0) {   // the manifest's uses-permission list (Conversations checks it holds READ_CONTACTS)
+            Object l = Droid.res.manifest.get("permissions");
+            List<String> ps = new ArrayList<String>(); if (l instanceof List) for (Object o : (List<?>) l) if (o != null) ps.add(String.valueOf(o));
+            p.requestedPermissions = ps.toArray(new String[0]); p.requestedPermissionsFlags = new int[ps.size()];
+            for (int i = 0; i < ps.size(); i++) p.requestedPermissionsFlags[i] = 1 | (lab.droid.Permissions.granted(ps.get(i)) ? 2 : 0);   // REQUESTED, GRANTED
+        }
         return p;
     }
     public PackageInfo getPackageInfo(String packageName, PackageInfoFlags flags) throws NameNotFoundException { return getPackageInfo(packageName, (int) flags.v); }
@@ -170,7 +176,7 @@ public class PackageManager {
         return lab$appInfo();
     }
     public ActivityInfo getActivityInfo(ComponentName c, int flags) throws NameNotFoundException {
-        if (lab$component(c.getClassName()) != null) { ActivityInfo a = lab$fill(new ActivityInfo(), c, null, flags); a.configChanges = ActivityInfo.lab$configChanges(Res.str(lab$component(c.getClassName()).get("configChanges"))); return a; }
+        if (lab$component(c.getClassName()) != null) { ActivityInfo a = lab$fill(new ActivityInfo(), c, null, flags); a.configChanges = ActivityInfo.lab$configChanges(Res.str(lab$component(c.getClassName()).get("configChanges"))); a.targetActivity = Res.str(lab$component(c.getClassName()).get("targetActivity")); return a; }
         ActivityInfo a = new ActivityInfo(); a.name = c.getClassName(); a.packageName = c.getPackageName(); a.applicationInfo = lab$appInfo(); return a;
     }
     public ActivityInfo getActivityInfo(ComponentName c, ComponentInfoFlags flags) throws NameNotFoundException { return getActivityInfo(c, (int) flags.v); }
@@ -358,9 +364,33 @@ public class PackageManager {
         return out;
     }
     public int checkPermission(String permission, String pkg) { return Permissions.granted(permission) ? PERMISSION_GRANTED : PERMISSION_DENIED; }
-    public void setComponentEnabledSetting(ComponentName c, int state, int flags) { mEnabled.put(c.getClassName(), state); }
-    private final Map<String, Integer> mEnabled = new HashMap<String, Integer>();
-    public int getComponentEnabledSetting(ComponentName c) { Integer v = mEnabled.get(c.getClassName()); return v == null ? COMPONENT_ENABLED_STATE_DEFAULT : v; }
+    // components turned on or off by the app: one table for the app, kept across launches as Android keeps it
+    // (an app that switches its launcher alias reads the choice back next time: Session's app disguise)
+    public void setComponentEnabledSetting(ComponentName c, int state, int flags) { synchronized (mEnabled) { mEnabled.put(c.getClassName(), state); lab$saveEnabled(); } }
+    public void setComponentEnabledSettings(List<ComponentEnabledSetting> l) { if (l != null) for (ComponentEnabledSetting x : l) setComponentEnabledSetting(x.getComponentName(), x.getEnabledState(), x.getEnabledFlags()); }
+    private static final Map<String, Integer> mEnabled = lab$loadEnabled();
+    private static java.io.File lab$enabledFile() { return new java.io.File(Droid.be.dataDir(), "lab_components.txt"); }
+    private static Map<String, Integer> lab$loadEnabled() {
+        Map<String, Integer> m = new HashMap<String, Integer>();
+        try { java.io.BufferedReader r = new java.io.BufferedReader(new java.io.FileReader(lab$enabledFile()));
+            try { for (String l; (l = r.readLine()) != null; ) { int i = l.lastIndexOf('='); if (i > 0) m.put(l.substring(0, i), Integer.parseInt(l.substring(i + 1).trim())); } } finally { r.close(); }
+        } catch (Throwable t) { }
+        return m;
+    }
+    private static void lab$saveEnabled() {
+        try { java.io.Writer w = new java.io.FileWriter(lab$enabledFile()); try { for (Map.Entry<String, Integer> e : mEnabled.entrySet()) w.write(e.getKey() + "=" + e.getValue() + "\n"); } finally { w.close(); } } catch (Throwable t) { }
+    }
+    public int getComponentEnabledSetting(ComponentName c) { synchronized (mEnabled) { Integer v = mEnabled.get(c.getClassName()); return v == null ? COMPONENT_ENABLED_STATE_DEFAULT : v; } }
+    public static final class ComponentEnabledSetting implements android.os.Parcelable {
+        public static final android.os.Parcelable.Creator<ComponentEnabledSetting> CREATOR = new android.os.Parcel.lab$Ref<ComponentEnabledSetting>(ComponentEnabledSetting.class);
+        private final ComponentName c; private final int state, flags;
+        public ComponentEnabledSetting(ComponentName c, int state, int flags) { this.c = c; this.state = state; this.flags = flags; }
+        public ComponentName getComponentName() { return c; }
+        public int getEnabledState() { return state; }
+        public int getEnabledFlags() { return flags; }
+        public void writeToParcel(android.os.Parcel p, int f) { p.lab$put(this); }
+        public int describeContents() { return 0; }
+    }
     public String getInstallerPackageName(String pkg) { return null; }
     private PackageInstaller lab$installer;
     public PackageInstaller getPackageInstaller() { if (lab$installer == null) lab$installer = new PackageInstaller(); return lab$installer; }

@@ -62,9 +62,23 @@ for l in survey.splitlines():
     m = re.match(r"\| ([^|]+?) \| [^|]* \| [^|]* \| ([^|]+?) \| ([^|]+?) \|$", l)
     if m and m.group(1) != "App":
         stages[m.group(1)] = (m.group(2), m.group(3))
+def native_stop(d):
+    """where the app's own native code stopped the whole run (the Arm bench runs it): 'libfoo.so' or None"""
+    log = read(os.path.join(d, "headless-console.log"))
+    m = re.search(r"^lx: (?:signal \d+ at |abort\(\) was called)(?:.*\n)?lx:   from (lib[^+ ]+\.so)|^lx: signal \d+ at (lib[^+ ]+\.so)", log, re.M)
+    if m: return m.group(1) or m.group(2)
+    err = read(os.path.join(d, "hs_err.log"))
+    pf = re.search(r"^# Problematic frame:\n# (\w)\s+\[?([^\s+\]]*)", err, re.M)
+    if pf and pf.group(1) == "C" and pf.group(2).startswith("lib"): return pf.group(2)
+    if pf and pf.group(1) == "j": return "a call through JNA" if "com.sun.jna" in err or "jna" in pf.group(2).lower() or "uniffi" in err.lower() else "a Java native method"
+    m = re.search(r"^C  \[(lib[^+\]]+\.so)", err, re.M)
+    return m.group(1) if m else ("the native code" if err else None)
 for a in apps:
     if a["stage"] == "droid":
         a["stage"], a["smooth"] = stages.get(a["name"], ("?", "?"))
+        if not a["stage"].startswith("screen shown"):
+            lib = native_stop(os.path.join(root, a["name"]))
+            if lib: a["stage"] = f"stopped in its own native code ({'loading its libraries' if lib == 'libbench.so' else lib})"
 
 
 def explored(d):
@@ -104,6 +118,7 @@ for a in apps:
 def bucket(st):
     if st.endswith("clean"): return "screen shown, clean"
     if "errors logged" in st: return "screen shown, errors logged"
+    if st.startswith("stopped in its own native code"): return "stopped in its own native code"
     return re.sub(r" \(\d+ views\)", "", st)
 
 
@@ -115,7 +130,7 @@ shown = clean + by_stage.get("screen shown, errors logged", 0)
 L = [f"# Wide survey: {n} apps", ""]
 L += [f"Of the {droid_n} apps built with Android's own Java/Kotlin (this runtime's route), **{shown}** show a screen on the "
       f"Linux bench ({round(100 * shown / max(droid_n, 1))}%) and **{clean}** run with no error logged ({round(100 * clean / max(droid_n, 1))}%).", ""]
-# apps with errors whose first error is native code the bench can't load (it has none of Android's .so libraries)
+# apps with errors whose first error is native code that didn't load (on the x86 bench before Dec 29: all of it)
 NATIVE = re.compile(r"UnsatisfiedLinkError|java\.library\.path|LIBRARY_UNAVAILABLE|Failed to load native|load native librar|load shared librar|Could not find .lib\S*\.so")
 errs = [a for a in apps if bucket(a["stage"]) == "screen shown, errors logged"]
 def first_error(a):
@@ -132,8 +147,8 @@ def first_error(a):
     return first
 nat = [a["name"] for a in errs if NATIVE.search(first_error(a))]
 if errs:
-    L += [f"Of the **{len(errs)}** with errors logged, **{len(nat)}** stop first at native code the Linux bench can't load "
-          f"(it has none of Android's .so libraries); the other **{len(errs) - len(nat)}** are " + (", ".join(sorted(set(a["name"] for a in errs) - set(nat))) or "none") + ".", ""]
+    L += [f"Of the **{len(errs)}** with errors logged, **{len(nat)}** stop first at native code that didn't load or link "
+          f"(the Arm bench runs the apps' own arm64 libraries); the other **{len(errs) - len(nat)}** are " + (", ".join(sorted(set(a["name"] for a in errs) - set(nat))) or "none") + ".", ""]
 ex = [a for a in apps if a.get("explore") and a["explore"]["taps"]]
 if ex:
     T = sum(a["explore"]["taps"] for a in ex); O = sum(a["explore"]["opened"] for a in ex)

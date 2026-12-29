@@ -110,6 +110,10 @@ public final class Droid {
         // the few /proc and /sys files Java code reads about its own process (same place as the fonts: LabBlockGuardOs)
         System.setProperty("lab.pid", String.valueOf(android.os.Process.myPid())); System.setProperty("lab.package", String.valueOf(res.pkg));
         System.setProperty("lab.proc", new File(System.getProperty("java.io.tmpdir", "/tmp"), "labproc").getPath());
+        // JNA (Firefox, Bitwarden, Element X...): load the app's own libjnidispatch.so with System.loadLibrary, as on
+        // Android, not a copy unpacked from its jar for the desktop system it thinks it's on (it has none for iOS)
+        if (System.getProperty("jna.nosys") == null) System.setProperty("jna.nosys", "false");
+        if (System.getProperty("jna.nounpack") == null) System.setProperty("jna.nounpack", "true");
         KeyStoreProvider.install();   // "AndroidKeyStore" for apps that keep their keys there
         Offline.install();   // the converter's offline setting: no network, as in airplane mode
         log("droid: start " + res.pkg + " density " + res.density + " screen " + b.screenWidth() + "x" + b.screenHeight());
@@ -201,6 +205,8 @@ public final class Droid {
             return;
         }
         if (cls.startsWith(".")) cls = res.pkg + cls;
+        // an activity-alias starts the activity it names
+        { java.util.Map<String, Object> al = android.content.pm.PackageManager.lab$component(cls); String t = al == null ? null : Res.str(al.get("targetActivity")); if (t != null && !t.isEmpty()) cls = t; }
         final String name = cls;
         // as Android, startActivity only queues the start: the caller's onCreate/onResume finish first, so a splash
         // screen that starts the next screen and finishes is fully created before it is taken down

@@ -74,10 +74,14 @@ def fdroid(pkg):
     if len(same) > 1:
         for c in [vc] + [x for x in same if x != vc]:
             url = f"https://f-droid.org/repo/{pkg}_{c}.apk"
-            try:
-                libs = {n.split("/")[1] for n in zip_names(url) if n.startswith("lib/") and n.count("/") >= 2}
-            except Exception:  # noqa: BLE001 - fall back to the suggested build
-                break
+            libs = None
+            for _ in range(3):   # f-droid.org answers 502 now and then (Dec 29): a miss here picked an x86_64 build
+                try:
+                    libs = {n.split("/")[1] for n in zip_names(url) if n.startswith("lib/") and n.count("/") >= 2}; break
+                except Exception:  # noqa: BLE001 - try again, then the next build
+                    time.sleep(3)
+            if libs is None:
+                continue
             if not libs or "arm64-v8a" in libs:
                 return url
     return f"https://f-droid.org/repo/{pkg}_{vc}.apk"
