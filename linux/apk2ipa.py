@@ -266,7 +266,8 @@ class Lab:
             os.environ.pop("APK2IPA_REPO", None)
             self.repo = self.g.default_repo()
         r = self.g.call("GET", f"/repos/{self.repo}")
-        if not r.get("permissions", {"push": True}).get("push"):
+        # an app's or Actions' own token answers push: false even where it may run workflows; only a person's is checked
+        if self.login != "GitHub token" and not r.get("permissions", {"push": True}).get("push"):
             raise self.g.Apk2IpaError(f"{self.login} can't run {self.repo}. Make your own copy of the lab (Fork or "
                                       f"'Use this template' on GitHub), then sign in again.")
         return self.login, self.repo

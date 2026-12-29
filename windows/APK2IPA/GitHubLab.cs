@@ -80,7 +80,8 @@ public sealed class GitHubLab
             catch (GitHubException) { Repo = Upstream; }
         }
         var r = await Call(HttpMethod.Get, $"/repos/{Repo}", what: "the lab " + Repo);
-        bool push = r?["permissions"]?["push"]?.GetValue<bool>() ?? true;
+        // an app's or Actions' own token answers push: false even where it may run workflows; only a person's is checked
+        bool push = Login == "GitHub token" || (r?["permissions"]?["push"]?.GetValue<bool>() ?? true);
         if (!push) throw new GitHubException($"{Login} can't start runs on {Repo}. Fork the lab on GitHub (it then becomes your lab here), or type your own copy in Lab.");
         return Login;
     }
