@@ -324,6 +324,22 @@ public class MainActivity extends Activity {
         next(new Runnable() { public void run() { soundPool(); } }, 7500);
     }
 
+    /** the same Ogg file through MediaPlayer, the way games play their music: decoded while it plays */
+    private void oggMusic() {
+        try {
+            final long t0 = SystemClock.uptimeMillis();
+            final android.media.MediaPlayer m = new android.media.MediaPlayer();
+            cleanup.add(new Runnable() { public void run() { m.release(); } });
+            android.content.res.AssetFileDescriptor fd = getResources().openRawResourceFd(R.raw.beep);
+            m.setDataSource(fd.getFileDescriptor(), fd.getStartOffset(), fd.getLength());
+            m.setOnCompletionListener(new android.media.MediaPlayer.OnCompletionListener() { public void onCompletion(android.media.MediaPlayer mp) {
+                say("mediaplayer: ogg played to the end " + (SystemClock.uptimeMillis() - t0) + " ms after start, duration " + mp.getDuration() + " ms");
+            }});
+            m.setOnPreparedListener(new android.media.MediaPlayer.OnPreparedListener() { public void onPrepared(android.media.MediaPlayer mp) { mp.start(); } });
+            m.prepareAsync();
+        } catch (Throwable t) { say("mediaplayer ogg crashed: " + t); }
+    }
+
     /** short sounds: load, how soon the first play starts, and a second play while the first still sounds */
     private void soundPool() {
         try {
@@ -335,6 +351,7 @@ public class MainActivity extends Activity {
             sp.setOnLoadCompleteListener(new android.media.SoundPool.OnLoadCompleteListener() { public void onLoadComplete(android.media.SoundPool p, int id, int status) {
                 if (id == ogg[0]) {   // an Ogg Vorbis effect, as games ship them (iPhone's players can't read Ogg themselves)
                     say("soundpool: ogg loaded in " + (SystemClock.uptimeMillis() - t0) + " ms, status " + status + ", plays " + (status == 0 && p.play(id, 1f, 1f, 1, 0, 1f) != 0));
+                    oggMusic();
                     return;
                 }
                 say("soundpool: loaded in " + (SystemClock.uptimeMillis() - t0) + " ms, status " + status);

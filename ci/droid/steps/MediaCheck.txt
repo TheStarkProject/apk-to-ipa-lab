@@ -25,6 +25,7 @@ expect text:all checks done
 expect text:extractor: decoded
 expect text:soundpool: loaded
 expect text:soundpool: ogg loaded
+expect text:mediaplayer: ogg played to the end
 expect text:streams true true
 expect text:enabled true
 expect text:through four effects, 88200 samples
