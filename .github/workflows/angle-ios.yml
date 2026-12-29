@@ -5,11 +5,11 @@ name: angle-ios
 # Godot's build (godotengine/godot-angle-static at the tag below), same SCons build. The iPhone library stays Godot's.
 # One Mac, about 25 minutes. Its artifact angle-ios-sim is what ci/natives/lx/angle/fetch.sh takes for the Simulator
 # (kept 90 days: run this again when it runs out; fetch.sh falls back to Godot's library, and says so, when none is left).
-on: { workflow_dispatch: { inputs: { tag: { default: "chromium/8118.1", description: "godot-angle-static tag" } } } }
+on: { workflow_dispatch: { inputs: { tag: { default: "chromium/8118.1", description: "godot-angle-static tag" }, runner: { default: "macos-26", description: "kind of Mac (macos-26, xcode-27, macos-15: separate queues when Macs are short)" } } } }
 permissions: { contents: read }
 jobs:
   sim:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4

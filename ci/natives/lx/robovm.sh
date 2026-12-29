@@ -33,6 +33,14 @@ VK=""; if [ -z "${LX_ASSEMBLE_ONLY:-}" ] && sh "$HERE/wants-vulkan.sh" "$@"; the
   fi
   [ -d "$MVK/MoltenVK" ] && VK=1
 fi
+# OpenGL ES through Metal (ANGLE, BSD-3-Clause, Godot's static build linked into Frameworks/libLabGL.dylib: angle/fetch.sh)
+# when the app's libraries use OpenGL ES: Apple's own OpenGL ES is deprecated, and in the Simulator it draws on the
+# processor (3-24 fps). build.sh puts the library in the app; lx_egl.c opens it (Info.plist LabGL=Apple, or LAB_GL=apple,
+# keeps Apple's at run time). OUT/<arch>/libLabGL.dylib + OUT/angle-on.
+GL=""; if [ -z "${LX_ASSEMBLE_ONLY:-}" ] && sh "$HERE/angle/wants.sh" "$@"; then
+  ANG="${LX_ANGLE_DIR:-$HOME/.cache/lx-angle}"
+  if bash "$HERE/angle/fetch.sh" "$ANG"; then GL=1; else echo "lx: ANGLE could not be fetched; OpenGL ES stays on Apple's"; fi
+fi
 for arch in arm64 arm64-simulator; do
   case "$arch" in
     arm64) T=(-target arm64-apple-ios14.0);         SDK=iphoneos;;
@@ -53,6 +61,8 @@ for arch in arm64 arm64-simulator; do
       echo "char lx_no_moltenvk;" > "$D/stub/nomvk.c"; clang "${T[@]}" -c "$D/stub/nomvk.c" -o "$D/stub/nomvk.o"; libtool -static -o "$D/libMoltenVK.a" "$D/stub/nomvk.o" 2>/dev/null   # same link line for both targets
     fi
   else (cd "$D/o" && clang "${T[@]}" -O2 -w -c "$HERE/vk/off.c" -o vk.o); fi
+  if [ -n "$GL" ]; then cp "$ANG/$arch/libLabGL.dylib" "$D/libLabGL.dylib"; echo "lx: $arch: OpenGL ES through Metal (ANGLE $(cat "$ANG/$arch/tag"))" >> "$OUT/translate.txt"
+  else rm -f "$D/libLabGL.dylib"; fi
   libtool -static -o "$D/liblxapp.a" "$D"/o/*.o 2>/dev/null
   for n in $NAMES; do
     echo "char lx_linked_$(echo "$n" | tr -c 'A-Za-z0-9_' '_');" > "$D/stub/$n.c"
@@ -65,7 +75,10 @@ if [ -n "${LX_ASSEMBLE_ONLY:-}" ]; then rm -rf "$OUT/tr"; echo "lx: assembled$NA
 ln -sfn arm64 "$OUT/current"
 { echo "<lib>$OUT/current/liblxapp.a</lib>"; for n in $NAMES; do echo "<lib>$OUT/current/lib$n.a</lib>"; done
   [ -f "$OUT/arm64/libMoltenVK.a" ] && echo "<lib>$OUT/current/libMoltenVK.a</lib>"; } > "$OUT/libs.xml"
-if [ -f "$OUT/arm64/libMoltenVK.a" ]; then echo "<framework>Metal</framework><framework>IOSurface</framework>" > "$OUT/frameworks.xml"; echo "lx: Vulkan on MoltenVK linked in"
+rm -f "$OUT/frameworks.xml" "$OUT/vulkan-on" "$OUT/angle-on" "$OUT/ANGLE-LICENSE.txt"
+if [ -f "$OUT/arm64/libMoltenVK.a" ]; then echo "<framework>Metal</framework><framework>IOSurface</framework>" > "$OUT/frameworks.xml"; fi
+if [ -f "$OUT/arm64/libMoltenVK.a" ]; then touch "$OUT/vulkan-on"; echo "lx: Vulkan on MoltenVK linked in"
   L=$(find "$MVK" -maxdepth 3 -iname 'LICENSE*' | head -1); [ -n "$L" ] && cp "$L" "$OUT/MoltenVK-LICENSE.txt"   # Apache-2.0: shipped with the app
-else rm -f "$OUT/frameworks.xml"; fi
+fi
+if [ -f "$OUT/arm64/libLabGL.dylib" ]; then touch "$OUT/angle-on"; cp "$ANG/LICENSE-ANGLE.txt" "$OUT/ANGLE-LICENSE.txt"; echo "lx: OpenGL ES through Metal (ANGLE) linked in"; fi   # BSD-3-Clause: shipped with the app
 echo "lx: translated$NAMES for MobiVM ($(grep -c . "$OUT/libs.xml") archives per target)"

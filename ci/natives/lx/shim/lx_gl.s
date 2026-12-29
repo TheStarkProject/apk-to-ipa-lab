@@ -850,57 +850,6 @@ Lp_glCompileShader: .quad 0
 .section __TEXT,__cstring
 Ln_glCompileShader: .asciz "glCompileShader"
 .text
-.globl _lxs_glCompressedTexImage2D
-.p2align 2
-_lxs_glCompressedTexImage2D:
-  adrp x16, Lp_glCompressedTexImage2D@PAGE
-  ldr x17, [x16, Lp_glCompressedTexImage2D@PAGEOFF]
-  cbz x17, 1f
-  br x17
-1: add x16, x16, Lp_glCompressedTexImage2D@PAGEOFF
-  adrp x17, Ln_glCompressedTexImage2D@PAGE
-  add x17, x17, Ln_glCompressedTexImage2D@PAGEOFF
-  b _lxg_slow
-.data
-.p2align 3
-Lp_glCompressedTexImage2D: .quad 0
-.section __TEXT,__cstring
-Ln_glCompressedTexImage2D: .asciz "glCompressedTexImage2D"
-.text
-.globl _lxs_glCompressedTexImage3D
-.p2align 2
-_lxs_glCompressedTexImage3D:
-  adrp x16, Lp_glCompressedTexImage3D@PAGE
-  ldr x17, [x16, Lp_glCompressedTexImage3D@PAGEOFF]
-  cbz x17, 1f
-  br x17
-1: add x16, x16, Lp_glCompressedTexImage3D@PAGEOFF
-  adrp x17, Ln_glCompressedTexImage3D@PAGE
-  add x17, x17, Ln_glCompressedTexImage3D@PAGEOFF
-  b _lxg_slow
-.data
-.p2align 3
-Lp_glCompressedTexImage3D: .quad 0
-.section __TEXT,__cstring
-Ln_glCompressedTexImage3D: .asciz "glCompressedTexImage3D"
-.text
-.globl _lxs_glCompressedTexSubImage2D
-.p2align 2
-_lxs_glCompressedTexSubImage2D:
-  adrp x16, Lp_glCompressedTexSubImage2D@PAGE
-  ldr x17, [x16, Lp_glCompressedTexSubImage2D@PAGEOFF]
-  cbz x17, 1f
-  br x17
-1: add x16, x16, Lp_glCompressedTexSubImage2D@PAGEOFF
-  adrp x17, Ln_glCompressedTexSubImage2D@PAGE
-  add x17, x17, Ln_glCompressedTexSubImage2D@PAGEOFF
-  b _lxg_slow
-.data
-.p2align 3
-Lp_glCompressedTexSubImage2D: .quad 0
-.section __TEXT,__cstring
-Ln_glCompressedTexSubImage2D: .asciz "glCompressedTexSubImage2D"
-.text
 .globl _lxs_glCopyBufferSubData
 .p2align 2
 _lxs_glCopyBufferSubData:

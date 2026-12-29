@@ -28,7 +28,7 @@ final class IosGlSurface implements Extras.GlSurface {
     /** attach to the current context c: make (or remake, after a resize) the framebuffer and bind it */
     boolean bind(EAGLContext c) {
         if (released) return false;
-        IosGl g = ex.gl;
+        IosGl g = (IosGl) ex.gl;
         if (ctx != c) { ctx = c; es1 = c.getAPI() == EAGLRenderingAPI.OpenGLES1; fbo = 0; }
         if (layer != null) {
             CGRect b = layer.getBounds(); double s = layer.getContentsScale();
@@ -90,7 +90,7 @@ final class IosGlSurface implements Extras.GlSurface {
         if (released) return;
         released = true;
         if (ctx != null && EAGLContext.getCurrentContext() == ctx && fbo != 0) {
-            IosGl g = ex.gl;
+            IosGl g = (IosGl) ex.gl;
             g.glDeleteFramebuffers(1, new int[] { fbo }, 0); g.glDeleteRenderbuffers(ds != 0 ? 2 : 1, new int[] { color, ds }, 0);
         }
         if (view != null) ex.be.post(new Runnable() { public void run() { view.removeFromSuperview(); } }, 0);

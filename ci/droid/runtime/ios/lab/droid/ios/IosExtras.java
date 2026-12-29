@@ -35,7 +35,7 @@ public final class IosExtras implements Extras {
         GlHolder.set(x.gl);
     }
 
-    final IosBackend be; final IosGl gl = new IosGl();
+    final IosBackend be; final Gl gl = IosAngle.ON ? new IosGlM() : new IosGl();   // IosGlM: through Metal (IosAngle)
     /** UIKit only holds delegates weakly: keep them while their screen is up */
     private final Set<Object> keep = Collections.synchronizedSet(new HashSet<Object>());
     IosExtras(IosBackend be) { this.be = be; }
@@ -484,6 +484,7 @@ public final class IosExtras implements Extras {
 
     // ---- OpenGL ES ----
     public Object glContext(int version, Object share) {
+        if (IosAngle.ON) return IosAngle.context(version, share);
         try {
             EAGLRenderingAPI api = version >= 3 ? EAGLRenderingAPI.OpenGLES3 : version == 2 ? EAGLRenderingAPI.OpenGLES2 : EAGLRenderingAPI.OpenGLES1;
             EAGLContext c = share instanceof EAGLContext ? new EAGLContext(api, ((EAGLContext) share).getSharegroup()) : new EAGLContext(api);
@@ -491,6 +492,7 @@ public final class IosExtras implements Extras {
         } catch (Throwable t) { return null; }
     }
     public void glDestroyContext(Object context) {
+        if (IosAngle.ON) { IosAngle.destroy(context); return; }
         if (context != null && EAGLContext.getCurrentContext() == context) EAGLContext.setCurrentContext(null);
     }
     /** a view whose backing layer is a CAEAGLLayer, laid over the Android view's own UIView and sized with it */
@@ -511,6 +513,16 @@ public final class IosExtras implements Extras {
         return v;
     }
     public GlSurface glWindow(View owner, int depth, int stencil, int samples) {
+        if (IosAngle.ON) {   // main thread
+            INode n = (INode) owner.nv();
+            IosAngle.MetalView m = new IosAngle.MetalView(n.real().getBounds());
+            m.setAutoresizingMask(UIViewAutoresizing.with(UIViewAutoresizing.FlexibleWidth, UIViewAutoresizing.FlexibleHeight));
+            m.setUserInteractionEnabled(false);   // touches go to the Android view underneath
+            m.setContentScaleFactor(be.density);
+            m.getLayer().setOpaque(true);
+            n.real().addSubview(m);
+            return new IosAngle.Surface(this, m, m.getLayer().getHandle(), 0, 0, depth, stencil, samples);
+        }
         GlView v = overlay(owner);
         if (samples > 0) Droid.missing("GL multisampling (drawn without it)");
         return new IosGlSurface(this, v, (CAEAGLLayer) v.getLayer(), 0, 0, depth, stencil);
@@ -534,8 +546,12 @@ public final class IosExtras implements Extras {
         }
         return v.getLayer().getHandle();
     }
-    public GlSurface glOffscreen(int w, int h, int depth, int stencil) { return new IosGlSurface(this, null, null, w, h, depth, stencil); }
+    public GlSurface glOffscreen(int w, int h, int depth, int stencil) {
+        if (IosAngle.ON) return new IosAngle.Surface(this, null, 0, w, h, depth, stencil, 0);
+        return new IosGlSurface(this, null, null, w, h, depth, stencil);
+    }
     public boolean glMakeCurrent(Object context, GlSurface surface) {
+        if (IosAngle.ON) return IosAngle.makeCurrent(context, surface);
         EAGLContext c = (EAGLContext) context;
         if (!EAGLContext.setCurrentContext(c)) return false;
         IosGl.DEFAULT_FBO.remove();
