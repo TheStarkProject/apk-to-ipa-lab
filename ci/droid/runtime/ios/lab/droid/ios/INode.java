@@ -316,6 +316,7 @@ final class INode extends Node {
     @Override protected void onChildAdded(Node c) {
         AXGEN++;
         INode k = (INode) c;
+        k.rebuild();
         if (!FLAT) { content.addSubview(k.view); return; }
         if (flat) unflatten(0);   // a parent is never flat
         k.moves = 0;
@@ -328,6 +329,7 @@ final class INode extends Node {
     }
     @Override protected void onChildInserted(Node c, Node before) {
         if (FLAT) { onChildAdded(c); return; }   // flat: onChildAdded already places it by Android's order
+        ((INode) c).rebuild();
         UIView b = ((INode) before).view;
         if (b.getSuperview() == content) content.insertSubviewBelow(((INode) c).view, b); else content.addSubview(((INode) c).view);
     }
@@ -336,6 +338,41 @@ final class INode extends Node {
         INode k = (INode) c;
         if (k.flat) { k.flat = false; if (live && k.lw > 0 && k.lh > 0) { float d = d(); view.setNeedsDisplay(new CGRect(k.lx / d, k.ly / d, k.lw / d, k.lh / d)); } k.lw = k.lh = 0; return; }
         k.view.removeFromSuperview();
+        k.releaseLater();
+    }
+    // ---- views taken off screen for good ----
+    // A UIView made by Java is kept by MobiVM for as long as UIKit holds it, and with it its node, the Android view and
+    // that view's activity. A subtree taken out of the window still holds its own subviews, so a closed screen, a
+    // dismissed dialog or a replaced fragment never left memory (Life Check, Dec 29: 800 closed screens and 480,000
+    // views after 45 minutes, 2.9 GB). Two seconds after a node leaves its parent, if it is still out, its subtree lets
+    // go of its subviews; put back later, it gets them again in Android's order.
+    private boolean released, releaseQueued;
+    private void releaseLater() {
+        if (releaseQueued) return; releaseQueued = true;
+        org.robovm.apple.dispatch.DispatchQueue.getMainQueue().after(2, java.util.concurrent.TimeUnit.SECONDS, new Runnable() { public void run() {
+            releaseQueued = false;
+            if (parent == null && !released && this_() != be.root) release();
+        } });
+    }
+    private INode this_() { return this; }
+    private void release() {
+        released = true;
+        for (int i = 0; i < kids.size(); i++) {
+            INode k = (INode) kids.get(i);
+            k.release();
+            if (!k.flat && k.view.getSuperview() == content) k.view.removeFromSuperview();
+        }
+    }
+    /** a released subtree back in a parent: its subviews again, in Android's order */
+    private void rebuild() {
+        if (!released) return;
+        released = false;
+        for (int i = 0; i < kids.size(); i++) {
+            INode k = (INode) kids.get(i);
+            k.rebuild();
+            if (!k.flat && k.live && k.view.getSuperview() != content) content.addSubview(k.view);
+        }
+        if (live) view.setNeedsDisplay();
     }
     @Override protected void onLook() {
         if (flat && AXOFF && (text != null && !text.isEmpty() || hint != null)) { unflatten(5); return; }   // text came later: it must be readable
