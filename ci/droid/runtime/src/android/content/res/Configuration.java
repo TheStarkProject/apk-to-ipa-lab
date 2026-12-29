@@ -21,7 +21,7 @@ public final class Configuration implements Comparable<Configuration> {
     public void setToDefaults() {}
     public void setLocale(Locale l) { locale = l; }
     public void setLocales(android.os.LocaleList l) { if (l != null && l.size() > 0) locale = l.get(0); }
-    public android.os.LocaleList getLocales() { return new android.os.LocaleList(locale); }
+    public android.os.LocaleList getLocales() { android.os.LocaleList d = android.os.LocaleList.getDefault(); return d.size() > 0 && d.get(0).equals(locale) ? d : new android.os.LocaleList(locale); }
     public void setLayoutDirection(Locale l) {}
     public int getLayoutDirection() { return (screenLayout & SCREENLAYOUT_LAYOUTDIR_MASK) == SCREENLAYOUT_LAYOUTDIR_RTL ? 1 : 0; }
     public boolean isScreenWideColorGamut() { return (colorMode & 3) == 2; }

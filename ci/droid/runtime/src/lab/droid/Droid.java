@@ -130,9 +130,15 @@ public final class Droid {
         String lang = p[0].toLowerCase(java.util.Locale.ROOT);
         java.util.Locale loc = new java.util.Locale(lang, region);   // (MobiVM's Locale has no script part)
         try { java.util.Locale.setDefault(loc); } catch (Throwable t) { log("droid: default locale not set: " + t); }
+        java.util.List<java.util.Locale> all = new java.util.ArrayList<java.util.Locale>(); all.add(loc);
+        for (int i = 1; i < pref.size(); i++) { String[] q = pref.get(i).replace('_', '-').split("-"); String rg = ""; for (int k = 1; k < q.length; k++) if (q[k].length() == 2) rg = q[k].toUpperCase(java.util.Locale.ROOT);
+            java.util.Locale x = new java.util.Locale(q[0].toLowerCase(java.util.Locale.ROOT), rg); if (!all.contains(x)) all.add(x); }
+        locales = all;
         rtl = rtlAllowed && rtlLanguage(lang);
         log("droid: locale " + java.util.Locale.getDefault() + (rtl ? ", screens right to left" : rtlLanguage(lang) ? " (written right to left; the app doesn't mirror its screens)" : ""));
     }
+    /** the phone's languages as locales, in its order (LocaleList.getDefault, Configuration.getLocales) */
+    public static java.util.List<java.util.Locale> locales;
     public static boolean rtlLanguage(String lang) {
         return lang != null && java.util.Arrays.asList("ar", "fa", "he", "iw", "ur", "ps", "sd", "ug", "yi", "ji", "dv", "ckb", "ks").contains(lang.toLowerCase(java.util.Locale.ROOT));
     }
