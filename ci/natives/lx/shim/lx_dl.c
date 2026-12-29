@@ -177,7 +177,13 @@ static const char *base_name(const char *n) { const char *b = strrchr(n, '/'); r
 // looks up org.conscrypt.NativeCrypto, and a lookup at start sets that class up before its native methods are
 // registered: its static set-up calls one and the class stays broken (Signal). Where the app has left the class out
 // (the runtime stands in for Conscrypt with the platform's TLS) it would end the app (FatalError; Nextcloud Talk, Dec 29).
-static int waits_for_load(const char *name) { return !strcmp(base_name(name), "libconscrypt_jni.so"); }
+// Fresco's image libraries are the same: their JNI_OnLoad sets up classes whose static set-up loads the library through
+// SoLoader's NativeLoader, which the app hasn't initialized yet at start (Wikimedia Commons, Dec 29).
+static int waits_for_load(const char *name) {
+  static const char *const w[] = { "libconscrypt_jni.so", "libimagepipeline.so", "libnative-filters.so", "libnative-imagetranscoder.so", NULL };
+  for (int i = 0; w[i]; i++) if (!strcmp(base_name(name), w[i])) return 1;
+  return 0;
+}
 // Apps that load their libraries through Facebook's SoLoader (React Native, Fresco) need SoLoader.init to have run
 // before any JNI_OnLoad: fbjni's starts Java classes whose static set-up asks SoLoader's NativeLoader, and a class
 // whose set-up failed stays broken for good ("NativeLoader has not been initialized", Horus Dec 28). There each
