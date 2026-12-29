@@ -499,8 +499,9 @@ ios() {
   # IosGlM: the Java side's GL calls to ANGLE (Frameworks/libLabGL.dylib, OpenGL ES through Metal): IosGl and IosGlBase
   # again, bound to that library instead of Apple's OpenGLES (lab.droid.ios.IosAngle picks one when the app starts)
   GLM="$W/glm/lab/droid/ios"; rm -rf "$W/glm"; mkdir -p "$GLM"; IG="$HERE/runtime/ios/lab/droid/ios"
-  sed 's/\bIosGlBase\b/IosGlBaseM/g; s/@Library("OpenGLES")/@Library("LabGL")/' "$IG/IosGlBase.java" > "$GLM/IosGlBaseM.java"
-  sed 's/\bIosGlBase\b/IosGlBaseM/g; s/\bIosGl\b/IosGlM/g; s/@Library("OpenGLES")/@Library("LabGL")/' "$IG/IosGl.java" > "$GLM/IosGlM.java"
+  # (perl, not sed: the Mac's sed has no \b, so the copies kept their old class names and build=mac stopped, Dec 29)
+  perl -pe 's/\bIosGlBase\b/IosGlBaseM/g; s/\@Library\("OpenGLES"\)/\@Library("LabGL")/g' "$IG/IosGlBase.java" > "$GLM/IosGlBaseM.java"
+  perl -pe 's/\bIosGlBase\b/IosGlBaseM/g; s/\bIosGl\b/IosGlM/g; s/\@Library\("OpenGLES"\)/\@Library("LabGL")/g' "$IG/IosGl.java" > "$GLM/IosGlM.java"
   jc -source 8 -target 8 -bootclasspath "$RL/robovm-rt.jar" -cp "$RL/robovm-objc.jar:$RL/robovm-cocoatouch.jar" -d "$B/classes" \
      $(find "$HERE/runtime/src" "$HERE/runtime/ios" "$W/glm" -name '*.java') $(ads_src)
   [ -f "$B/classes/lab/droid/ios/Main.class" ] || { say "runtime didn't compile"; exit 1; }
