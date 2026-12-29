@@ -8,6 +8,8 @@ public class PackageInfo {
     public ApplicationInfo applicationInfo;
     public ActivityInfo[] activities;
     public String[] requestedPermissions;
+    public int[] requestedPermissionsFlags;
+    public static final int REQUESTED_PERMISSION_REQUIRED = 1, REQUESTED_PERMISSION_GRANTED = 2, REQUESTED_PERMISSION_NEVER_FOR_LOCATION = 0x10000;
     public Signature[] signatures;
     public SigningInfo signingInfo = new SigningInfo();
     public long getLongVersionCode() { return versionCode; }
