@@ -57,6 +57,8 @@ public class MainActivity extends Activity {
         button(col, "Ask notifications", new View.OnClickListener() { public void onClick(View v) { ask("android.permission.POST_NOTIFICATIONS", 1); } });
         button(col, "Ask camera", new View.OnClickListener() { public void onClick(View v) { ask("android.permission.CAMERA", 2); } });
         button(col, "Notify", new View.OnClickListener() { public void onClick(View v) { notifyNow(); } });
+        // posts 3 s later, so the banner comes while another app is in front
+        button(col, "Notify soon", new View.OnClickListener() { public void onClick(View v) { log("notification in 3 s"); h.postDelayed(new Runnable() { public void run() { notifyNow(); } }, 3000); } });
         button(col, "Start churn", new View.OnClickListener() { public void onClick(View v) { startChurn(); } });
         ScrollView sv = new ScrollView(this); sv.addView(col); setContentView(sv);
         checkSaved();
@@ -158,11 +160,11 @@ public class MainActivity extends Activity {
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i); setIntent(i);
         log("new intent" + (fromNotification(i) ? " from the notification" : ""));
-        if (fromNotification(i)) opened.setText("Opened from notification: yes");
+        if (fromNotification(i)) opened.setText("Opened from notification: yes, " + (++fromTaps) + (fromTaps == 1 ? " time" : " times"));
     }
 
     // ---- the long run: screens opened and closed, pictures drawn, files and rows written, all thrown away ----
-    static int rounds; static boolean running, stopping;
+    static int rounds, fromTaps; static boolean running, stopping;
     void startChurn() {
         if (running) return; running = true; log("churn started");
         h.post(new Runnable() { public void run() {
