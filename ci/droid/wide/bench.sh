@@ -46,7 +46,7 @@ PY
   kv engine "$ENGINE"
   # native libraries it ships (the native-code thread uses these counts too)
   unzip -Z1 "$T/dl/$NAME/$NAME.apk" 'lib/*' 2>/dev/null | awk -F/ '{print $3}' | sort -u > "$R/native-libs.txt" || true
-  if [ "$ENGINE" = native ] || [ "$ENGINE" = native-compose ]; then
+  if [ "$ENGINE" = native ] || [ "$ENGINE" = native-compose ] || [ "$ENGINE" = libgdx ]; then   # libGDX: its desktop natives run on the bench
     if timeout $((PREP_MIN * 60)) "$ROOT/ci/droid/build.sh" "$T/dl/$NAME/$NAME.apk" "$NAME" "$T/out" prep > "$R/prep.log" 2>&1; then
       kv prep success
       # the usual launch steps, then a look past the first screen: up to 8 taps on its buttons, rows and tabs
