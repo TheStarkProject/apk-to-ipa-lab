@@ -205,6 +205,8 @@ public final class Droid {
             return;
         }
         if (cls.startsWith(".")) cls = res.pkg + cls;
+        // an activity-alias starts the activity it names
+        { java.util.Map<String, Object> al = android.content.pm.PackageManager.lab$component(cls); String t = al == null ? null : Res.str(al.get("targetActivity")); if (t != null && !t.isEmpty()) cls = t; }
         final String name = cls;
         // as Android, startActivity only queues the start: the caller's onCreate/onResume finish first, so a splash
         // screen that starts the next screen and finishes is fully created before it is taken down

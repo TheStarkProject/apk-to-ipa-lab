@@ -170,7 +170,7 @@ public class PackageManager {
         return lab$appInfo();
     }
     public ActivityInfo getActivityInfo(ComponentName c, int flags) throws NameNotFoundException {
-        if (lab$component(c.getClassName()) != null) { ActivityInfo a = lab$fill(new ActivityInfo(), c, null, flags); a.configChanges = ActivityInfo.lab$configChanges(Res.str(lab$component(c.getClassName()).get("configChanges"))); return a; }
+        if (lab$component(c.getClassName()) != null) { ActivityInfo a = lab$fill(new ActivityInfo(), c, null, flags); a.configChanges = ActivityInfo.lab$configChanges(Res.str(lab$component(c.getClassName()).get("configChanges"))); a.targetActivity = Res.str(lab$component(c.getClassName()).get("targetActivity")); return a; }
         ActivityInfo a = new ActivityInfo(); a.name = c.getClassName(); a.packageName = c.getPackageName(); a.applicationInfo = lab$appInfo(); return a;
     }
     public ActivityInfo getActivityInfo(ComponentName c, ComponentInfoFlags flags) throws NameNotFoundException { return getActivityInfo(c, (int) flags.v); }
