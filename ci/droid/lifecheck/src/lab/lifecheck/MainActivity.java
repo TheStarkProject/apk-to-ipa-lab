@@ -63,6 +63,8 @@ public class MainActivity extends Activity {
         opened.setText("Opened from notification: " + (fromNotification(getIntent()) ? "yes" : "no"));
         showPerms(); showLife(); showTrim();
         churn.setText("Churn: not started");
+        // the lab's quick memory look starts the long run by itself (the Simulator sometimes refuses every tap)
+        try { if (System.getenv("LAB_CHURN") != null) h.postDelayed(new Runnable() { public void run() { startChurn(); } }, 3000); } catch (Throwable t) { }
     }
     TextView line(LinearLayout col) { TextView t = new TextView(this); t.setTextSize(16); t.setPadding(0, 6, 0, 6); col.addView(t); return t; }
     void button(LinearLayout col, String label, View.OnClickListener l) { Button b = new Button(this); b.setText(label); b.setAllCaps(false); b.setOnClickListener(l); col.addView(b); }
