@@ -66,5 +66,10 @@ for check in $CHECKS; do
     xcrun simctl uninstall booted "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")" > /dev/null 2>&1   # a fresh start in the next check
   done
   echo >> "$SUM"
+  # what is done so far, on the results branch (DC_PUSH: a remote that takes it, DC_BRANCH: the branch)
+  if [ -n "${DC_PUSH:-}" ] && [ -n "${DC_BRANCH:-}" ]; then
+    ( cd "$OUT" && { [ -d .git ] || { git init -q && git checkout -q -b "$DC_BRANCH"; }; } && git add -A \
+      && git -c user.name=lab -c user.email=lab@users.noreply.github.com commit -qm "after $check" && git push -qf "$DC_PUSH" HEAD:"refs/heads/$DC_BRANCH" ) > /dev/null 2>&1 || true
+  fi
 done
 cat "$SUM"
