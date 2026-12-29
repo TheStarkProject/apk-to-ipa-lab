@@ -309,7 +309,8 @@ public class Window {
     public void addFlags(int flags) { setFlags(flags, flags); }
     public void clearFlags(int flags) { setFlags(0, flags); }
     public void addPrivateFlags(int f) {}
-    void lab$applyAttrs() {}
+    void lab$applyAttrs() { if (mAttrs.screenBrightness != lab$brightness) { lab$brightness = mAttrs.screenBrightness; lab.droid.Features.brightness(lab$brightness); } }
+    private float lab$brightness = -1;
     public void setLayout(int width, int height) { mAttrs.width = width; mAttrs.height = height; lab$applyAttrs(); }
     public void setGravity(int gravity) { mAttrs.gravity = gravity; lab$applyAttrs(); }
     public void setType(int type) { mAttrs.type = type; }

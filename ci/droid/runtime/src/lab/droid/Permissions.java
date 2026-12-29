@@ -12,7 +12,8 @@ public final class Permissions {
         String n = p.substring(p.lastIndexOf('.') + 1);
         Extras x = Extras.Holder.extras;
         if (isLocation(n) && x != null && x.locationPermission() < 0) return false;   // the person said no in iPhone's prompt
-        if (n.equals("SEND_SMS") || n.equals("READ_SMS") || n.equals("RECEIVE_SMS") || n.equals("READ_CALL_LOG") || n.equals("WRITE_CALL_LOG") || n.equals("CALL_PHONE") || n.equals("READ_PHONE_STATE")
+        // SEND_SMS: allowed, as every text goes through the Messages sheet the person sends themselves
+        if (n.equals("READ_SMS") || n.equals("RECEIVE_SMS") || n.equals("READ_CALL_LOG") || n.equals("WRITE_CALL_LOG") || n.equals("CALL_PHONE") || n.equals("READ_PHONE_STATE")
                 || n.equals("READ_PHONE_NUMBERS") || n.equals("SYSTEM_ALERT_WINDOW") || n.equals("REQUEST_INSTALL_PACKAGES") || n.equals("WRITE_SETTINGS") || n.equals("BIND_ACCESSIBILITY_SERVICE")
                 || n.equals("QUERY_ALL_PACKAGES") || n.equals("PACKAGE_USAGE_STATS") || n.equals("MANAGE_EXTERNAL_STORAGE") && false || n.equals("READ_PRIVILEGED_PHONE_STATE")) return false;
         return true;

@@ -31,6 +31,8 @@ public interface NWeb {
     void loadHtml(String html, String baseUrl);
     void loadUrl(String url, Map<String, String> headers);
     void evaluate(String js, Value cb);
+    /** the print sheet for the page as it is (WebView.createPrintDocumentAdapter); false where there is none */
+    boolean print(String jobName);
     /** make window.<name> forward method calls to the app's Java object, returning its result, from the next page on */
     void bridgeObject(String name);
     void setJavaScript(boolean on);

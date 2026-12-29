@@ -152,4 +152,11 @@ final class IWeb implements NWeb {
         UIScrollView s = web.getScrollView(); CGPoint o = s.getContentOffset(); float d = be.density();
         s.setContentOffset(new CGPoint(o.getX() + dx / d, Math.max(0, o.getY() + dy / d)), true);
     }
+    public boolean print(final String jobName) {
+        UIPrintInteractionController pc = UIPrintInteractionController.getSharedPrintController();
+        UIPrintInfo info = new UIPrintInfo(new NSDictionary<NSString, NSObject>()); info.setJobName(jobName == null ? "Document" : jobName); info.setOutputType(UIPrintInfoOutputType.General);
+        pc.setPrintInfo(info); pc.setPrintFormatter(web.getViewPrintFormatter());
+        pc.present(true, null);
+        return true;
+    }
 }

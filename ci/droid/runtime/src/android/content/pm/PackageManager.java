@@ -331,6 +331,8 @@ public class PackageManager {
         // every iPhone screen takes five or more fingers: games pick their touch controls from the multitouch features
         // (Pixel Wheels said "Player #1: Disconnected" without them, Dec 15)
         if (name.startsWith("android.hardware.vulkan.")) return lab$vulkan();
+        // Face ID / Touch ID answer Android's biometric prompt (lab.droid.Features)
+        if (name.equals("android.hardware.fingerprint") || name.equals("android.hardware.biometrics.face")) return lab.droid.Features.platform.biometrics(false) != 12;
         return name.startsWith(FEATURE_TOUCHSCREEN) || name.startsWith("android.hardware.faketouch") || name.equals("android.hardware.screen.landscape")
                 || name.startsWith("android.hardware.camera") || name.startsWith("android.hardware.location") || name.equals(FEATURE_MICROPHONE)
                 || name.equals(FEATURE_WIFI) || name.equals(FEATURE_BLUETOOTH) || name.startsWith("android.hardware.sensor.") || name.equals("android.hardware.faketouch") || name.equals("android.hardware.screen.portrait");
