@@ -53,6 +53,14 @@ func vlog(_ s: String) { NSLog("droid-vpn: %@", s) }
     return Int32(list.count)
 }
 
+/// this process's memory as iOS counts it against an extension's limit (phys_footprint), in bytes; -1 if unknown
+@_cdecl("lab_vpn_footprint") public func labVpnFootprint() -> Int64 {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let r = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) } }
+    return r == KERN_SUCCESS ? Int64(info.phys_footprint) : -1
+}
+
 let paidHint = "An iPhone VPN only switches on when the app is signed with a paid Apple developer account that has the Network Extensions capability. Free Apple IDs (SideStore, AltStore) can't give it."
 func describe(_ e: Error) -> String {
     let n = e as NSError

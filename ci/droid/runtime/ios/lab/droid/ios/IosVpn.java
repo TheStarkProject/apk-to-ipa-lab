@@ -37,6 +37,7 @@ public final class IosVpn {
         @Bridge(symbol = "lab_vpn_close", optional = true) static native void close(int fd);
         @Bridge(symbol = "lab_vpn_test_flow", optional = true) static native void testFlow();
         @Bridge(symbol = "lab_vpn_dns", optional = true) static native int dns(BytePtr out, int size);
+        @Bridge(symbol = "lab_vpn_footprint", optional = true) static native long footprint();
     }
 
     /** the library, beside the extension's program or in the app's Frameworks */
@@ -118,9 +119,24 @@ public final class IosVpn {
         try { lab.natives.Lx.start(); } catch (Throwable t) { Droid.log("droid-vpn: native libraries: " + t); }
         Droid.boot(new TunnelBackend());
         Droid.log("perf: VPN extension: the app started in " + (System.nanoTime() - t0) / 1000000 + " ms");
-        DispatchQueue.getMainQueue().after(1500, java.util.concurrent.TimeUnit.MILLISECONDS, new Runnable() { public void run() { System.gc(); } });   // start-up's garbage, before iOS counts the extension's memory
+        DispatchQueue.getMainQueue().after(1500, java.util.concurrent.TimeUnit.MILLISECONDS, new Runnable() { public void run() { System.gc(); memory("started"); } });   // start-up's garbage, before iOS counts the extension's memory
+        // iOS stops a packet tunnel past about 50 MB: its memory is logged, and garbage collected early when it nears that
+        Thread t = new Thread(new Runnable() { public void run() {
+            for (int n = 0; ; n++) {
+                try { Thread.sleep(10000); } catch (InterruptedException e) { return; }
+                long f = footprint();
+                if (f > 40L << 20) System.gc();
+                if (n % 30 == 0 || f > 40L << 20) memory(f > 40L << 20 ? "near the limit, collected" : "now");
+            }
+        } }, "lab-vpn-memory");
+        t.setDaemon(true); t.start();
     }
 
+    static long footprint() { try { return Lib.footprint(); } catch (Throwable t) { return -1; } }
+    static void memory(String when) {
+        Runtime r = Runtime.getRuntime();
+        Droid.log("perf: VPN extension memory " + when + ": " + (footprint() >> 20) + " MB as iOS counts it (limit about 50), Java heap " + ((r.totalMemory() - r.freeMemory()) >> 20) + " of " + (r.totalMemory() >> 20) + " MB");
+    }
     /** the Simulator check of the extension's own path: -LabVpnTunnel YES starts the app as its VPN extension would (no screen) */
     static boolean tunnelOnly() {
         try { return NSUserDefaults.getStandardUserDefaults().getBoolean("LabVpnTunnel"); } catch (Throwable t) { return false; }
