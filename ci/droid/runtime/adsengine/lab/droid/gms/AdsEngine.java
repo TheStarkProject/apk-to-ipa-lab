@@ -128,8 +128,8 @@ public final class AdsEngine {
 
     /** Google's AdRequestParcel: only the settings the iPhone kit takes at start (7 child-directed, 20 under age, 21 rating) */
     static void request(Parcel in) {
-        SafeParcel.R r;
-        try { r = SafeParcel.readIn(in); } catch (Throwable t) { return; }
+        SafeParcel.R r; int at = in.dataPosition();
+        try { r = SafeParcel.readIn(in); } catch (Throwable t) { note("couldn't read an ad request at " + at + ": " + t); return; }
         if (r == null || AdsCore.ready()) return;
         if (r.has(7) && AdsCore.child < 0) AdsCore.child = r.i(7, -1);
         if (r.has(20) && AdsCore.underAge < 0) AdsCore.underAge = r.i(20, -1);
@@ -156,11 +156,16 @@ public final class AdsEngine {
     /** com.google.android.gms.ads.internal.client.IClientApi, called by the runtime's ClientApi */
     public static boolean clientApi(int code, Parcel in, Parcel out) {
         switch (code) {
-            case 13: case 2: case 1: {   // banner, interstitial, app open ad managers (context, AdSizeParcel, unit, adapters, version)
+            case 1: case 2: case 13: {   // banner, interstitial, app open ad managers (context, AdSizeParcel, unit, adapters, version)
                 Context c = context(in);
                 SafeParcel.R size = null; try { size = SafeParcel.readIn(in); } catch (Throwable t) { /* none */ }
                 String unit = in.readString();
-                ok(out, new Manager(code == 13 ? Manager.BANNER : code == 2 ? Manager.INTERSTITIAL : Manager.APP_OPEN, c, size, unit));
+                // the AdSizeParcel's format names the kind ("interstitial_mb", "app_open"/"app_open_ad", else a banner size);
+                // the call number is the fallback (1 banner, 2 interstitial, 13 app open)
+                String f = size == null ? null : size.s(2);
+                int kind = f != null && f.startsWith("interstitial") ? Manager.INTERSTITIAL : f != null && f.startsWith("app_open") ? Manager.APP_OPEN
+                         : f != null && f.length() > 0 ? Manager.BANNER : code == 2 ? Manager.INTERSTITIAL : code == 13 ? Manager.APP_OPEN : Manager.BANNER;
+                ok(out, new Manager(kind, c, size, unit));
                 return true;
             }
             case 3: { Context c = context(in); String unit = in.readString(); ok(out, new LoaderBuilder(c, unit)); return true; }   // AdLoader
@@ -293,7 +298,9 @@ public final class AdsEngine {
                 case 40: appOpenCb = listener(in); ok(out); return true;                              // app open load callback
                 case 41: ok(out, info); return true;                                                  // response info
                 case 42: paid = listener(in); ok(out); return true;
-                case 43: request(in); loadCb = listener(in); ok(out); load(); return true;           // loadAd with a callback
+                case 43: request(in); loadCb = listener(in); ok(out); load();                        // loadAd with a callback
+                    if (loadCb == null) note("IAdManager loadAd came with no load callback (request read to " + in.dataPosition() + " of " + in.dataSize() + ")");
+                    return true;
                 case 44: unwrap(in.readStrongBinder()); ok(out); show(); return true;                 // show (activity)
                 case 45: fullCb = listener(in); ok(out); return true;
                 case 9: ok(out); show(); return true;                                                 // show (old)
@@ -338,6 +345,7 @@ public final class AdsEngine {
             switch (what) {
                 case 10:
                     loading = false; loaded = true; info.id = text;
+                    if (adListener == null && loadCb == null && appOpenCb == null) note("an ad loaded with nobody in the app to tell");
                     if (view != null) { if (a > 0) view.wDp = (float) a; if (b > 0) view.hDp = (float) b; view.requestLayout(); }
                     send(adListener, AD_LISTENER, 4);
                     send(loadCb, LOAD_CB, 1);
