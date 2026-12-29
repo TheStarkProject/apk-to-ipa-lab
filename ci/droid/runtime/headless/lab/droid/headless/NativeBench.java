@@ -86,7 +86,18 @@ public final class NativeBench {
         }
         return new int[] { ok, no };
     }
-    private static int overload(String s) { for (int i = 1; i + 1 < s.length(); i++) if (s.charAt(i) == '_' && s.charAt(i + 1) == '_') return i; return -1; }
+    // "__" starts the argument types, unless the second "_" begins an escape: Native__1getPointer is Native._getPointer (JNA)
+    private static int overload(String s) {
+        for (int i = 1; i + 1 < s.length(); i++) {
+            if (s.charAt(i) != '_') continue;
+            char n = s.charAt(i + 1);
+            if (n >= '0' && n <= '3') { i++; continue; }   // an escape: _1 _2 _3 _0xxxx
+            if (n != '_') continue;
+            char t = i + 2 < s.length() ? s.charAt(i + 2) : 0;   // types never start with '_', ';' or an escaped char; "___3" is "__" then "["
+            if (t != '0' && t != '1' && t != '2') return i;
+        }
+        return -1;
+    }
     private static String unescape(String s) {
         StringBuilder o = new StringBuilder();
         for (int i = 0; i < s.length(); i++) {

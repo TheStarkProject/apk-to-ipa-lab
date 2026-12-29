@@ -1,0 +1,57 @@
+diff --git a/src/libANGLE/renderer/metal/TextureMtl.mm b/src/libANGLE/renderer/metal/TextureMtl.mm
+index e60b91e..55f905d 100644
+--- a/src/libANGLE/renderer/metal/TextureMtl.mm
++++ b/src/libANGLE/renderer/metal/TextureMtl.mm
+@@ -549,7 +549,36 @@ angle::Result UploadTextureContentsWithStagingBuffer(ContextMtl *contextMtl,
+                                                      const mtl::TextureRef &texture)
+ {
+     ASSERT(texture && texture->valid());
+-    ASSERT(!textureAngleFormat.isBlock);
++
++    if (textureAngleFormat.isBlock)
++    {
++        // Compressed formats (staged in the iOS Simulator, which stages every upload): the source rows are rows of
++        // blocks, so copy that many, each bytesPerRow long, and let the blit take them as blocks. The pixel-row copy
++        // below reads up to the block height times past the data (apk-to-ipa lab, Dec 29 2026).
++        const gl::InternalFormat &info = gl::GetSizedInternalFormatInfo(textureAngleFormat.glInternalFormat);
++        const size_t blockHeight       = std::max<size_t>(1, info.compressedBlockHeight);
++        const size_t blockRows         = (region.size.height + blockHeight - 1) / blockHeight;
++        const size_t rowPitch          = bytesPerRow;
++        const size_t imageSize         = rowPitch * blockRows;
++        const size_t srcImage          = bytesPer2DImage ? bytesPer2DImage : imageSize;
++        mtl::BufferRef stagingBuffer;
++        ANGLE_TRY(mtl::Buffer::MakeBuffer(contextMtl, imageSize * region.size.depth, &stagingBuffer));
++        uint8_t *pdst = stagingBuffer->map(contextMtl).data();
++        for (size_t z = 0; z < region.size.depth; ++z)
++        {
++            for (size_t r = 0; r < blockRows; ++r)
++            {
++                memcpy(pdst + z * imageSize + r * rowPitch, data + z * srcImage + r * bytesPerRow, rowPitch);
++            }
++        }
++        stagingBuffer->unmap(contextMtl);
++        mtl::BlitCommandEncoder *blockEncoder =
++            GetBlitCommandEncoderForResources(contextMtl, {stagingBuffer.get(), texture.get()});
++        CopyBufferToOriginalTextureIfDstIsAView(contextMtl, blockEncoder, stagingBuffer, 0, rowPitch,
++                                                imageSize, region.size, texture, slice, mipmapLevel,
++                                                region.origin, MTLBlitOptionNone);
++        return angle::Result::Continue;
++    }
+ 
+     angle::FormatID stagingBufferFormatID   = textureAngleFormat.id;
+     const angle::Format &angleStagingFormat = angle::Format::Get(stagingBufferFormatID);
+diff --git a/src/libANGLE/renderer/metal/mtl_common.h b/src/libANGLE/renderer/metal/mtl_common.h
+index 6045eb5..93f46dd 100644
+--- a/src/libANGLE/renderer/metal/mtl_common.h
++++ b/src/libANGLE/renderer/metal/mtl_common.h
+@@ -131,7 +131,9 @@ constexpr uint32_t kMaxRenderPassesPerCommandBuffer = 16;
+ 
+ constexpr uint32_t kVertexAttribBufferStrideAlignment = 4;
+ // Alignment requirement for offset passed to setVertex|FragmentBuffer
+-#if TARGET_OS_OSX || TARGET_OS_MACCATALYST
++// (the iOS Simulator draws with the Mac's GPU, which needs the Mac's alignment: with 4, its Metal host process ends at
++// the first draw that sets a uniform buffer at an offset not a multiple of 256: apk-to-ipa lab, Dec 29 2026)
++#if TARGET_OS_OSX || TARGET_OS_MACCATALYST || TARGET_OS_SIMULATOR
+ constexpr uint32_t kUniformBufferSettingOffsetMinAlignment = 256;
+ #else
+ constexpr uint32_t kUniformBufferSettingOffsetMinAlignment = 4;

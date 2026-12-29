@@ -33,9 +33,21 @@ public class ParcelFileDescriptor implements Parcelable, Closeable {
         try { return lab.droid.FdFiles.note(new RandomAccessFile(mFile, "r").getFD(), mFile); } catch (IOException e) { return null; }
     }
     public long getStatSize() { return mFile.length(); }
-    public int getFd() { return -1; }
-    public int detachFd() { return -1; }
-    public void close() {}
+    private RandomAccessFile mOpen;   // a real descriptor, once the app asks for its number (native code: DataStore's shared counter)
+    public synchronized int getFd() {
+        if (mOpen == null) {
+            try { mOpen = new RandomAccessFile(mFile, "rw"); } catch (IOException e) { try { mOpen = new RandomAccessFile(mFile, "r"); } catch (IOException e2) { return -1; } }
+            try { lab.droid.FdFiles.note(mOpen.getFD(), mFile); } catch (IOException e) {}
+        }
+        try { return number(mOpen.getFD()); } catch (IOException e) { return -1; }
+    }
+    /** a FileDescriptor's number: its field "descriptor" (Android's libcore, MobiVM), "fd" (OpenJDK, the Linux bench) */
+    static int number(FileDescriptor d) {
+        for (String n : new String[] { "descriptor", "fd" }) try { java.lang.reflect.Field f = FileDescriptor.class.getDeclaredField(n); f.setAccessible(true); return f.getInt(d); } catch (Throwable t) {}
+        return -1;
+    }
+    public synchronized int detachFd() { int n = getFd(); mOpen = null; return n; }   // the app owns it now
+    public synchronized void close() { if (mOpen != null) { try { mOpen.close(); } catch (IOException e) {} mOpen = null; } }
     public File lab$file() { return mFile; }
     public int describeContents() { return 0; }
     public void writeToParcel(Parcel p, int f) { p.lab$put(this); }

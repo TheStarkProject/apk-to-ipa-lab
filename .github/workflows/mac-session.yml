@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       minutes: { default: "50", description: "how long it stays on (at most 100)" }
+      runners: { default: '["macos-26", "xcode-27", "macos-15"]', description: "kinds of Mac to ask for at once (a JSON list; one kind asks for one Mac only)" }
 permissions:
   contents: write
   actions: read
@@ -13,7 +14,7 @@ env:
   GH_TOKEN: ${{ github.token }}
 jobs:
   mac:
-    strategy: { fail-fast: false, matrix: { runner: [macos-26, xcode-27, macos-15] } }
+    strategy: { fail-fast: false, matrix: { runner: "${{ fromJSON(inputs.runners || '[\"macos-26\", \"xcode-27\", \"macos-15\"]') }}" } }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 110
     steps:
