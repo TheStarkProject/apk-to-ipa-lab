@@ -1,0 +1,23 @@
+# Fossify Clock (F-Droid org.fossify.clock) for everyday use: its alarm on/off switches are drawn, a sideways swipe that
+# starts on the alarm list moves to the next page, and the dialog that opens when an alarm is switched on draws its
+# title inside its box.
+wait 3000
+shot 01-launch
+tap text:Alarm
+wait 1500
+shot 02-alarm-tab
+swipe 90% 40% 10% 40% 300
+wait 1500
+shot 03-swiped-to-stopwatch
+dump 03-swiped-to-stopwatch
+swipe 10% 40% 90% 40% 300
+wait 1500
+shot 04-swiped-back
+tap id:alarm_switch
+wait 1500
+shot 05-dialog
+dump 05-dialog
+trytap text:OK
+wait 1000
+shot 06-alarm-on
+dump 06-alarm-on

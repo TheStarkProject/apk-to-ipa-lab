@@ -38,9 +38,21 @@ public abstract class CompoundButton extends Button implements Checkable {
     }
     /** the user flipped the native control */
     protected void lab$userSet(boolean c) { setChecked(c); }
+    /** androidx's switches (SwitchCompat, Material's SwitchMaterial and MaterialSwitch) draw their own thumb and track,
+     *  which the runtime doesn't run for buttons: they are shown as the native switch, as android.widget.Switch is
+     *  (Fossify Clock's alarm switches were not drawn at all, Dec 29) */
+    private static boolean lab$isSwitch(Class<?> c) {
+        for (; c != null && c != CompoundButton.class; c = c.getSuperclass()) {
+            String n = c.getName();
+            if (n.endsWith(".SwitchCompat") || n.endsWith(".SwitchMaterial") || n.endsWith(".MaterialSwitch")) return true;
+        }
+        return false;
+    }
+    @Override protected String lab$kind() { return lab$isSwitch(getClass()) ? "switch" : super.lab$kind(); }
     /** the native box takes this much room before the text */
-    protected int lab$boxWidth() { return Math.round(40 * Droid.res.density()); }
+    protected int lab$boxWidth() { return lab$isSwitch(getClass()) ? 0 : Math.round(40 * Droid.res.density()); }
     @Override public int getPaddingLeft() { return super.getPaddingLeft() + lab$boxWidth(); }
+    @Override public int getPaddingRight() { return super.getPaddingRight() + (lab$isSwitch(getClass()) ? Math.round(60 * Droid.res.density()) : 0); }
     @Override protected void onMeasure(int w, int h) {
         super.onMeasure(w, h);
         if (getText().length() == 0 && MeasureSpec.getMode(w) != MeasureSpec.EXACTLY)

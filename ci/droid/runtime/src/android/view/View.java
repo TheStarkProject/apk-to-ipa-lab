@@ -234,6 +234,42 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
         lab$pushBackground();
         lab$wireTouch();
     }
+    // Android hands a touch down from the window, and every group on the way may take the gesture over
+    // (onInterceptTouchEvent: a ViewPager takes a sideways drag that began on the list in its page). Here the platform
+    // finds the touched view itself, so the app's groups above it are asked first, outermost first, as Android's
+    // dispatch would; a child that asked them not to (requestDisallowInterceptTouchEvent) keeps the gesture.
+    // (Until Dec 29 Fossify Clock's pages never moved for a swipe that started on its alarm list.)
+    private static final Map<Class<?>, Boolean> INTERCEPTS = new HashMap<Class<?>, Boolean>();
+    final boolean lab$deliver(MotionEvent e, ViewGroup[] grab) {
+        int a = e.getActionMasked();
+        boolean end = a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL;
+        if (a == MotionEvent.ACTION_DOWN) { grab[0] = null; for (ViewParent p = mParent; p instanceof ViewGroup; p = p.getParent()) ((ViewGroup) p).lab$disallow = false; }
+        if (grab[0] != null) { ViewGroup g = grab[0]; if (end) grab[0] = null; return g.dispatchTouchEvent(lab$inAncestor(e, g)); }
+        java.util.ArrayList<ViewGroup> up = null;
+        for (ViewParent p = mParent; p instanceof ViewGroup; p = p.getParent()) {
+            ViewGroup g = (ViewGroup) p;
+            if (!g.lab$nativeScroll() && overrides(INTERCEPTS, g.getClass(), "onInterceptTouchEvent", MotionEvent.class)) { if (up == null) up = new java.util.ArrayList<ViewGroup>(); up.add(g); }
+        }
+        if (up != null) for (int i = up.size() - 1; i >= 0; i--) {
+            ViewGroup g = up.get(i);
+            if (g.lab$disallow) continue;
+            if (g.onInterceptTouchEvent(lab$inAncestor(e, g))) {
+                if (!end) grab[0] = g;
+                MotionEvent c = MotionEvent.obtain(e); c.setAction(MotionEvent.ACTION_CANCEL); dispatchTouchEvent(c);
+                return true;
+            }
+        }
+        return dispatchTouchEvent(e);
+    }
+    /** the event as group g, somewhere above this view, sees it */
+    private MotionEvent lab$inAncestor(MotionEvent e, ViewGroup g) {
+        float dx = 0, dy = 0;
+        for (View v = this; v != g && v.mParent instanceof ViewGroup; v = (View) v.mParent) {
+            ViewGroup p = (ViewGroup) v.mParent;
+            dx += v.mLeft + v.mTx - p.lab$childScrollX(); dy += v.mTop + v.mTy - p.lab$childScrollY();
+        }
+        MotionEvent c = MotionEvent.obtain(e); c.offsetLocation(dx, dy); return c;
+    }
     /** lab: a runtime view that needs raw touches though the app didn't override onTouchEvent (a TextView with links) */
     protected boolean lab$wantsTouch() { return false; }
     protected final void lab$wireTouch() {
@@ -243,9 +279,10 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
         if (mOnLongClick != null) lab$native.setOnLongPress(new Runnable() { public void run() { if (mEnabled) performLongClick(); } });
         if (lab$touches() || lab$wantsTouch() || "canvas".equals(lab$kind())) lab$native.setTouchSink(new lab.droid.Fingers.Sink() {
             private long down;   // when the gesture's first finger landed, in every event of it (as Android's getDownTime)
+            private final ViewGroup[] grab = new ViewGroup[1];   // a group above that took this gesture over
             private boolean send(final MotionEvent e) {
                 final boolean[] res = new boolean[1];
-                Droid.guard("touch", new Runnable() { public void run() { res[0] = dispatchTouchEvent(e); } });
+                Droid.guard("touch", new Runnable() { public void run() { res[0] = lab$deliver(e, grab); } });
                 return res[0];
             }
             private long now(int action) { long t = android.os.SystemClock.uptimeMillis(); if (action == MotionEvent.ACTION_DOWN || down == 0) down = t; return t; }

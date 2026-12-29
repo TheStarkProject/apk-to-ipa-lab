@@ -55,6 +55,7 @@ public final class Painter {
         int on = n.enabled ? n.tint : alpha(n.tint, 0x61), off = n.enabled ? 0x8A000000 : 0x42000000;
         if (n.kind.equals("switch")) {
             float tw = 34 * d, th = 14 * d, tx = w - n.padR() + (60 * d - tw) / 2, ty = (h - th) / 2f, r = 10 * d, cy = h / 2f;
+            if (n.text == null || n.text.isEmpty()) tx = (w - tw) / 2f;   // a switch with no text of its own (androidx's, in a list row): in the middle of its box
             c.rect(tx, ty, tx + tw, ty + th, th / 2, n.checked ? alpha(n.tint, 0x80) : 0x61000000, 0, 0);
             float cx = n.checked ? tx + tw - r + 3 * d : tx + r - 3 * d;
             c.oval(cx - r, cy - r + d, cx + r, cy + r + d, 0x33000000, 0, 0);

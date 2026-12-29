@@ -241,7 +241,8 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
     public View focusSearch(View focused, int direction) { return null; }
     public void childDrawableStateChanged(View child) {}
     public void requestTransparentRegion(View child) {}
-    public void requestDisallowInterceptTouchEvent(boolean d) {}
+    boolean lab$disallow;   // for this gesture: a child asked this group and those above not to take it over (View.lab$deliver)
+    public void requestDisallowInterceptTouchEvent(boolean d) { lab$disallow = d; if (mParent != null) mParent.requestDisallowInterceptTouchEvent(d); }
     public boolean requestChildRectangleOnScreen(View child, android.graphics.Rect r, boolean immediate) { return false; }
     public void recomputeViewAttributes(View child) {}
     public void bringChildToFront(View c, boolean x) { bringChildToFront(c); }
