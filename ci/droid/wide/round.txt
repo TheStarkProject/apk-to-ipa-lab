@@ -1,4 +1,4 @@
-round: 33 (the five never-seen apps that hit errors, kept as probes to fix them)
+round: 34 (the five never-seen apps after their fixes, and a sample of apps that already ran clean)
 branch: r-droid-fresh3
-only: Grocy OpenTasks PFRuler SecondScreen Taskbar
-probe: Grocy OpenTasks PFRuler SecondScreen Taskbar
+only: Grocy OpenTasks PFRuler SecondScreen Taskbar Jerboa Mastodon FossifyClock EscapePod AntennaPod Catima Kvaesitso Notepad Forecastie ImagePipe
+probe:
