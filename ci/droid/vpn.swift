@@ -308,7 +308,7 @@ final class Tunnel {
     }
     func stats() {
         let s = Date().timeIntervalSince(started)
-        vlog(String(format: "moved %d packets in (%d KB), %d out (%d KB), %d dropped, in %.0f s", inPackets, inBytes / 1024, outPackets, outBytes / 1024, dropped, s))
+        vlog(String(format: "moved %ld packets in (%ld KB), %ld out (%ld KB), %ld dropped, in %.0f s", inPackets, inBytes / 1024, outPackets, outBytes / 1024, dropped, s))
     }
 }
 
@@ -422,7 +422,7 @@ final class TestFlow: LabFlow {
                 wait(8) { self.answers[1] != nil && self.answers[2] != nil }
                 for (id, name) in [(UInt16(1), "example.com"), (UInt16(2), "doubleclick.net")] {
                     let (a, s0) = q.sync { (self.answers[id], self.sent[id]) }
-                    if let (at, rc, an) = a, let s0 = s0 { vlog(String(format: "test: DNS %@ answered in %.0f ms (rcode %d, %d answers)", name, at.timeIntervalSince(s0) * 1000, rc, an)) }
+                    if let a = a, let s0 = s0 { vlog(String(format: "test: DNS %@ answered in %.0f ms (rcode %ld, %ld answers)", name, a.0.timeIntervalSince(s0) * 1000, a.1, a.2)) }
                     else { vlog("test: DNS \(name): no answer in 8 s") }
                 }
                 // many at once: how many a second go through the app's tunnel and back
@@ -431,7 +431,7 @@ final class TestFlow: LabFlow {
                 wait(15) { (100..<300).allSatisfy { self.answers[UInt16($0)] != nil } }
                 let times = q.sync { (100..<300).compactMap { self.answers[UInt16($0)]?.0 } }
                 let last = times.max() ?? Date()
-                vlog(String(format: "test: %d of 200 DNS queries at once answered in %.0f ms", times.count, last.timeIntervalSince(t0) * 1000))
+                vlog(String(format: "test: %ld of 200 DNS queries at once answered in %.0f ms", times.count, last.timeIntervalSince(t0) * 1000))
             } else { vlog("test: the tunnel has no IPv4 DNS server, no DNS sent") }
             // pings to the VPN's DNS server (or its own address's neighbour): a VPN that answers them shows the tunnel's speed
             let target = dst != [0, 0, 0, 0] ? dst : [src[0], src[1], src[2], src[3] &+ 1]
@@ -440,7 +440,7 @@ final class TestFlow: LabFlow {
             for i in 0..<2000 { batch.append(echo(target, UInt16(i), 1400)); if batch.count == 50 { inject(batch); batch = []; Thread.sleep(forTimeInterval: 0.002) } }
             wait(10) { self.pings >= 2000 }
             let secs = Date().timeIntervalSince(t1)
-            q.sync { vlog(String(format: "test: %d of 2000 pings (1400 bytes) answered in %.0f ms: %.1f MB/s through the app's tunnel", pings, secs * 1000, Double(pingBytes) / 1048576 / max(secs, 0.001))) }
+            q.sync { vlog(String(format: "test: %ld of 2000 pings (1400 bytes) answered in %.0f ms: %.1f MB/s through the app's tunnel", pings, secs * 1000, Double(pingBytes) / 1048576 / max(secs, 0.001))) }
             Tunnel.shared.stats()
             vlog("test: done")
         }
@@ -453,19 +453,28 @@ final class TestFlow: LabFlow {
         var dns: [UInt8] = [UInt8(id >> 8), UInt8(id & 255), 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]
         for l in name.split(separator: ".") { dns.append(UInt8(l.utf8.count)); dns += Array(l.utf8) }
         dns += [0, 0, 1, 0, 1]
-        var udp: [UInt8] = [0xC3, 0x50, 0, 53, UInt8((8 + dns.count) >> 8), UInt8((8 + dns.count) & 255), 0, 0] + dns
-        udp[6] = 0; udp[7] = 0   // (no UDP checksum: allowed over IPv4)
+        let n = 8 + dns.count
+        var udp: [UInt8] = [0xC3, 0x50, 0, 53]   // from port 50000 to 53
+        udp.append(UInt8(n >> 8)); udp.append(UInt8(n & 255))
+        udp += [0, 0]   // (no UDP checksum: allowed over IPv4)
+        udp += dns
         q.sync { sent[id] = Date() }
         inject([ip(17, dst, udp)])
     }
     func echo(_ to: [UInt8], _ seq: UInt16, _ size: Int) -> Data {
-        var icmp: [UInt8] = [8, 0, 0, 0, 0x4C, 0x41, UInt8(seq >> 8), UInt8(seq & 255)] + [UInt8](repeating: 0x61, count: max(0, size - 28))
+        var icmp: [UInt8] = [8, 0, 0, 0, 0x4C, 0x41]
+        icmp.append(UInt8(seq >> 8)); icmp.append(UInt8(seq & 255))
+        icmp += [UInt8](repeating: 0x61, count: max(0, size - 28))
         let c = sum(icmp); icmp[2] = UInt8(c >> 8); icmp[3] = UInt8(c & 255)
         return ip(1, to, icmp)
     }
     func ip(_ proto: UInt8, _ to: [UInt8], _ payload: [UInt8]) -> Data {
         let len = 20 + payload.count
-        var h: [UInt8] = [0x45, 0, UInt8(len >> 8), UInt8(len & 255), 0, 0, 0x40, 0, 64, proto, 0, 0] + src + to
+        var h: [UInt8] = [0x45, 0]
+        h.append(UInt8(len >> 8)); h.append(UInt8(len & 255))
+        h += [0, 0, 0x40, 0, 64]
+        h.append(proto); h += [0, 0]
+        h += src; h += to
         let c = sum(h); h[10] = UInt8(c >> 8); h[11] = UInt8(c & 255)
         return Data(h + payload)
     }
