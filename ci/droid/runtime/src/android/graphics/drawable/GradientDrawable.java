@@ -50,17 +50,27 @@ public class GradientDrawable extends Drawable {
     private final Paint mPaint = new Paint(Paint.ANTI_ALIAS_FLAG); private final RectF mRectF = new RectF();   // reused every frame
     public void draw(Canvas c) {
         Rect b = getBounds(); Paint p = mPaint; RectF r = mRectF;
-        int col = lab$tint != 0 ? lab$tint : mColor;
+        int col = lab$tinted(mColor);
         if ((col >>> 24) != 0) { p.setStyle(Paint.Style.FILL); p.setColor(col); r.set(b); if (mShape == OVAL) c.drawOval(r, p); else c.drawRoundRect(r, mRadius, mRadius, p); }
-        if (mStrokeWidth > 0) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(mStrokeWidth); p.setColor(mStrokeColor); r.set(b); r.inset(mStrokeWidth / 2, mStrokeWidth / 2); if (mShape == OVAL) c.drawOval(r, p); else if (mShape == LINE) c.drawLine(b.left, b.centerY(), b.right, b.centerY(), p); else c.drawRoundRect(r, mRadius, mRadius, p); }
+        if (mStrokeWidth > 0) { p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(mStrokeWidth); p.setColor(lab$tinted(mStrokeColor)); r.set(b); r.inset(mStrokeWidth / 2, mStrokeWidth / 2); if (mShape == OVAL) c.drawOval(r, p); else if (mShape == LINE) c.drawLine(b.left, b.centerY(), b.right, b.centerY(), p); else c.drawRoundRect(r, mRadius, mRadius, p); }
     }
     public void setAlpha(int a) { mColor = (mColor & 0xFFFFFF) | ((((mColor >>> 24) * a) / 255) << 24); lab$alpha(a); }
     public void setColorFilter(ColorFilter cf) {}
     public int getOpacity() { return PixelFormat.TRANSLUCENT; }
+    /** a tint or colour filter colours what the shape draws, as Android's SRC_IN does: a stroke-only ring stays a ring
+     *  (Fossify Clock's unpicked weekdays were solid circles, their letters lost in them, Dec 29) */
+    private int lab$tinted(int c) {
+        if (lab$tint == 0) return c;
+        // shortcut: a shape with no fill and no stroke still takes the tint as its fill (one whose colour came from a
+        // theme attribute the runtime couldn't resolve showed so before); only a ring keeps its hole
+        if ((c >>> 24) == 0 && c == mColor && mStrokeWidth <= 0) return lab$tint;
+        int a = (c >>> 24) * (lab$tint >>> 24) / 255;
+        return a == 0 ? 0 : (a << 24) | (lab$tint & 0xFFFFFF);
+    }
     @Override public Bg lab$bg() {
-        Bg g = new Bg(lab$tint != 0 ? lab$tint : mColor);
-        if (mShape == LINE) { g.color = mStrokeColor; return g; }
-        g.radius = mRadius; g.strokeWidth = mStrokeWidth; g.strokeColor = mStrokeColor; g.oval = mShape == OVAL;
+        Bg g = new Bg(lab$tinted(mColor));
+        if (mShape == LINE) { g.color = lab$tinted(mStrokeColor); return g; }
+        g.radius = mRadius; g.strokeWidth = mStrokeWidth; g.strokeColor = lab$tinted(mStrokeColor); g.oval = mShape == OVAL;
         return g;
     }
     static final class LinearGradientMid { static int mid(int[] c) { return c.length % 2 == 1 ? c[c.length / 2] : c[c.length / 2 - 1]; } }

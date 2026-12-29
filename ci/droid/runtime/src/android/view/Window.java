@@ -328,8 +328,16 @@ public class Window {
     public void setStatusBarContrastEnforced(boolean e) {}
     public void setNavigationBarContrastEnforced(boolean e) {}
     public void setDecorFitsSystemWindows(boolean f) {}
-    public void setBackgroundDrawable(Drawable d) { mBgByApp = true; mDecor.setBackground(d); }
-    public void setBackgroundDrawableResource(int resId) { mBgByApp = true; mDecor.setBackground(resId == 0 ? null : mContext.getResources().getDrawable(resId)); }
+    public void setBackgroundDrawable(Drawable d) { mBgByApp = true; mDecor.setBackground(d); lab$bgPadding(d); }
+    public void setBackgroundDrawableResource(int resId) { setBackgroundDrawable(resId == 0 ? null : mContext.getResources().getDrawable(resId)); }
+    // as Android's window: a background with padding of its own (Material 3 dialogs draw their box inset in the window)
+    // keeps the content inside it (Fossify Clock's dialog text ran out over the box's edge, Dec 29)
+    private boolean lab$bgPadded;
+    private void lab$bgPadding(Drawable d) {
+        android.graphics.Rect r = new android.graphics.Rect();
+        if (d != null && d.getPadding(r) && (r.left | r.top | r.right | r.bottom) != 0) { mDecor.setPadding(r.left, r.top, r.right, r.bottom); lab$bgPadded = true; }
+        else if (lab$bgPadded) { mDecor.setPadding(0, 0, 0, 0); lab$bgPadded = false; }
+    }
     public void setLocalFocus(boolean has, boolean inTouch) {}
     public void takeKeyEvents(boolean get) {}
     /** the window's own surface for native code (Android's NativeActivity); null gives it back. The runtime's NativeActivity

@@ -34,3 +34,10 @@ tap text:7:00 am
 wait 1500
 shot 08-edit-alarm
 dump 08-edit-alarm
+back
+wait 1000
+# a dialog with a title of its own: sort the alarms
+tap id:sort
+wait 1500
+shot 09-sort-dialog
+dump 09-sort-dialog
