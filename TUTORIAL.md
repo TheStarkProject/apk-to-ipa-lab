@@ -11,7 +11,7 @@ What converts today:
 - **Native Android apps** (Java or Kotlin, with normal Android screens or Jetpack Compose) run their own code on the
   lab's Android-lite runtime. The run's report says which Android parts an app uses that the runtime doesn't have yet.
 - **Web apps** (Cordova, Capacitor, HTML5) are put in an iPhone web-view shell.
-- **Godot, GameMaker and LÖVE games** are converted in the same run.
+- **Flutter, React Native and libGDX apps**, and **Godot, GameMaker and LÖVE games**, are converted in the same run.
 - **Anything else** (Unity, Unreal and so on) is detected, and the run tells you which of the lab's other routes
   handles it. Unity and Unreal are still being tested and aren't in the one-tap converter yet.
 
