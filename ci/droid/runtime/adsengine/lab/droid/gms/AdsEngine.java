@@ -299,7 +299,7 @@ public final class AdsEngine {
                 case 41: ok(out, info); return true;                                                  // response info
                 case 42: paid = listener(in); ok(out); return true;
                 case 43: request(in); loadCb = listener(in); ok(out); load();                        // loadAd with a callback
-                    if (loadCb == null) note("IAdManager loadAd came with no load callback (request read to " + in.dataPosition() + " of " + in.dataSize() + ")");
+                    if (loadCb == null) note("IAdManager loadAd came with no load callback (request read to " + in.dataPosition() + " of " + in.dataSize() + ", kind " + kind + " " + unit + ")");
                     return true;
                 case 44: unwrap(in.readStrongBinder()); ok(out); show(); return true;                 // show (activity)
                 case 45: fullCb = listener(in); ok(out); return true;
