@@ -10,7 +10,10 @@ package lab.droid.gms;
  * 11 failed to load (text = message, a = the iPhone kit's error code), 12 impression, 13 click, 14 opened, 15 closed,
  * 16 failed to show (text, a = code), 17 reward earned (text = type, a = amount), 18 paid (text = currency, a = micros, b = precision),
  * 30 consent info updated, 31 consent info update failed (text, a = code), 32 consent form dismissed (text = error or null),
- * 33 consent form loaded, 34 consent form failed to load (text, a = code)
+ * 33 consent form loaded, 34 consent form failed to load (text, a = code).
+ * Native ads: on the loader's id 20 one ad loaded (a = the ad's own id, used from then on), 21 the loader is done, 11 failed;
+ * on an ad's id 12 impression, 13 click, 14 opened, 15 closed, 18 paid, 26 video started, 22 played, 23 paused, 24 ended,
+ * 25 muted (a = 1) or unmuted (a = 0).
  */
 public interface AdsHost {
     interface Sink { void event(int id, int what, String text, double a, double b); }
@@ -34,6 +37,28 @@ public interface AdsHost {
     /** 0 consent status (iPhone numbering: 0 unknown, 1 required, 2 not required, 3 obtained), 1 can request ads,
      *  2 privacy options (0 unknown, 1 required, 2 not required), 3 form available */
     int state(int what);
+
+    // ---- native ads (the app's own layout, Google's kit underneath it) ----
+    /** load up to count native ads for a loader id. mediaAspect: Android's NATIVE_MEDIA_ASPECT_RATIO_*, adChoices:
+     *  Android's ADCHOICES_* corner, -1 to leave either */
+    void nativeLoad(int id, String unit, int count, int mediaAspect, int adChoices, boolean startMuted, boolean customControls,
+                    boolean clickToExpand, boolean multipleImages);
+    /** a text asset: 0 headline, 1 body, 2 call to action, 3 advertiser, 4 store, 5 price, 6 response id, 7 adapter class,
+     *  8 AdChoices text, 100 + i the web address of image i (-1 icon, -2 main image), or null */
+    String nativeText(int ad, int what);
+    /** a number: 0 star rating (-1 none), 1 media aspect ratio, 2 has video (1/0), 3 video length (s), 4 video position (s),
+     *  5 image count, 6 has icon (1/0), 7 video playback (Android's PLAYBACK_STATE_*), 8 video muted (1/0),
+     *  100 + i an image's scale, 200 + i its width, 300 + i its height (i: -1 icon, -2 main image, 0.. images) */
+    double nativeNum(int ad, int what);
+    /** an image as PNG or JPEG bytes: -1 icon, -2 main image, 0.. the images; null when there is none */
+    byte[] nativeImage(int ad, int which);
+    /** register the ad over the app's own views. overlay is an android.view.View spanning the app's ad view; rects are
+     *  11 x (x, y, w, h) in dp relative to it, w <= 0 for a view the app didn't give: headline, call to action, icon, body,
+     *  advertiser, store, price, image, star rating, media, AdChoices */
+    void nativeShow(Object overlay, int ad, float[] rects);
+    /** the app's video calls: 0 play, 1 pause, 2 stop, 3 mute, 4 unmute */
+    void nativeVideo(int ad, int op);
+    void nativeFree(int ad);
 
     final class Holder { public static AdsHost host; private Holder() {} }
 }

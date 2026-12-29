@@ -10,7 +10,7 @@ The ADS setting is the developer's own iPhone codes from their AdMob account, se
   devices=ID1+ID2 (test devices, from the iPhone kit's log)
 With no app code, Google's iPhone test ads are used (they earn nothing) and the report says so. The app's Android
 codes are never sent to the iPhone kit: Google ties each ad unit to one app on one platform.
-Writes OUT_PROPERTIES only when the app uses Google's ads and its ads classes kept their names.
+Writes OUT_PROPERTIES when the app uses Google's ads (shrunk=1 when its shrinker renamed them: Google's engine seam then).
 """
 import re, sys, zipfile
 
@@ -27,14 +27,12 @@ def main():
     names = set(zipfile.ZipFile(jar).namelist())
     uses = [n for n in USES if n in names]
     inside = any(n.startswith(("com/google/android/gms/internal/ads/", "com/google/android/gms/ads/internal/")) for n in names)
-    if not uses:
-        if inside:
-            print("ads: Google's ads kit is in the app but its classes were renamed by the app's shrinker (R8), so it can't be "
-                  "swapped for the iPhone kit: the app's ads won't show. Keep com.google.android.gms.ads.** in the app's ProGuard rules to fix this.")
+    if not uses and not inside:
         return
-    # a shrunk app (R8) keeps a few names (classes in layouts and the manifest) and renames the rest: its calls to the
-    # renamed ones can't be pointed at the iPhone kit
-    shrunk = inside and "com/google/android/gms/ads/AdRequest.class" not in names and "com/google/android/gms/ads/AdRequest$Builder.class" not in names
+    # a shrunk app (R8) keeps a few names (classes in layouts and the manifest) and renames and inlines the rest, so its ad
+    # calls can't be pointed at the runtime's copies of Google's classes: they go through Google's own engine seam
+    # (com.google.android.gms.ads.internal.ClientApi, found by name, numbered calls) to the iPhone kit instead
+    shrunk = not uses or (inside and "com/google/android/gms/ads/AdRequest.class" not in names and "com/google/android/gms/ads/AdRequest$Builder.class" not in names)
     android_app = ""
     try:
         m = open(manifest, encoding="utf-8", errors="replace").read()
@@ -72,7 +70,8 @@ def main():
         p["app"] = TEST_APP; p["test"] = "1"
         for k in [k for k in p if k.startswith("map.") or k in FORMATS]:
             del p[k]
-    if any(n.startswith("com/google/android/ump/") for n in names):
+    # the app's own consent message (Google's consent kit, renamed or not): it asks, the iPhone kit reads its answer
+    if any(n.startswith(("com/google/android/ump/", "com/google/android/gms/internal/consent_sdk/")) for n in names):
         p["ump"] = "1"
     if shrunk:
         p["shrunk"] = "1"
@@ -80,7 +79,11 @@ def main():
         for k in sorted(p):
             f.write(f"{k}={p[k]}\n")
     what = [n.rsplit("/", 1)[1][:-6] for n in uses]
-    print(f"ads: the app uses Google's ads ({', '.join(what)}): swapped for Google's iPhone ads kit")
+    if shrunk:
+        print("ads: the app uses Google's ads, shrunk (R8) so most of its classes were renamed: its ads go through Google's own "
+              "engine calls, answered with Google's iPhone ads kit")
+    else:
+        print(f"ads: the app uses Google's ads ({', '.join(what)}): swapped for Google's iPhone ads kit")
     if p.get("test"):
         print("ads: no iPhone ad codes were given (the converter's ads setting), so Google's test ads show; they earn nothing. "
               "Add the iPhone app's codes from AdMob: app=ca-app-pub-...~... banner=ca-app-pub-.../... (see TUTORIAL.md)")
@@ -91,10 +94,9 @@ def main():
         print(f"ads: the Android app's AdMob code is {android_app} (not used on iPhone)")
     if bad:
         print("ads: parts of the ads setting not understood, left out: " + " ".join(bad))
-    if shrunk:
-        print("ads: the app was shrunk (R8), which renamed most of Google's ads classes, so its ad calls can't reach the iPhone kit and "
-              "its ads won't show. Convert a build whose ProGuard rules keep them: -keep class com.google.android.gms.ads.** { *; }")
-    if p.get("ump"):
+    if p.get("ump") and shrunk:
+        print("ads: the app asks for consent itself (Google's consent kit, renamed): its own message runs, and its answer goes to the iPhone kit")
+    elif p.get("ump"):
         print("ads: the app asks for consent itself (Google's consent kit): that goes to the iPhone consent kit too")
 
 main()

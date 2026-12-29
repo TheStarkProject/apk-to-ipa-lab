@@ -29,3 +29,10 @@ wait 5
 shot after-rewarded
 ui end
 expect Coins: 10
+# a native ad (Google's iPhone test native ad) in the app's own layout
+tapon Native
+wait 25
+shot native
+ui native
+expect Native: Test
+expect Native impression
