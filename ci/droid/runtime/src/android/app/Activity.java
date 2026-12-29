@@ -32,7 +32,7 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     private final Map<Integer, Dialog> mManagedDialogs = new HashMap<Integer, Dialog>();
     FragmentManager mFragments;
 
-    public Activity() { super(); }
+    public Activity() { super(); lab.droid.Leaks.track(this, "Activity"); }
 
     // ---- runtime entry points ----
     public final void attach(Application app, Intent intent, Activity caller, int requestCode) {

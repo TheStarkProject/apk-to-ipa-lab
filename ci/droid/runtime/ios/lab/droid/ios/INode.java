@@ -20,6 +20,7 @@ final class INode extends Node {
     INode(IosBackend be, String kind, View owner) {
         super(kind, owner);
         this.be = be;
+        lab.droid.Leaks.track(this, "iPhone view");
         if (isScroll()) { Scroll s = new Scroll(this); view = s; content = s; } else { view = new Paint(this); content = view; }
         if (!FLAT) setupView();   // flat views: set up only when the node first goes on screen as a view of its own
         if (kind.equals("web")) web = new IWeb(be, real());   // a WKWebView fills the view: always a view of its own

@@ -1,0 +1,11 @@
+# Life Check (ci/droid/lifecheck) on the Linux bench: the long run's memory. Screens are opened and closed every
+# second; the class counts after a full collection show whether finished screens, views or pictures stay behind.
+wait 1500
+shot 01-start
+histo 0-start
+tap text:Start churn
+wait 60000
+histo 1-after-1min
+wait 240000
+histo 2-after-5min
+shot 02-after

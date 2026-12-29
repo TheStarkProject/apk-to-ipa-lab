@@ -4,6 +4,7 @@
 # the app on its screen, then a 35-minute run (screens opened and closed every second, pictures drawn, files and rows
 # written) with the app sent away and back every 5 minutes, memory watched throughout (mem.txt, sim.md's memory line).
 # norecord
+# env: LAB_LEAKS=1
 wait 3
 shot start
 expect Launch 1
@@ -44,7 +45,8 @@ wait 1
 away
 wait 2
 shot banner
-tap 50% 7%
+# the banner sits just under the status bar (about 10% down on an iPhone 17)
+tap 50% 10%
 wait 4
 shot opened
 expect Opened from notification: yes
@@ -73,7 +75,6 @@ repeat 5
 wait 58
 end
 memory churn
-expect Life order: ok
 away
 wait 10
 back

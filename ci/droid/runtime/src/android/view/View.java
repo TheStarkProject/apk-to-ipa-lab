@@ -130,13 +130,13 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     private boolean lab$layoutNeeded = true;
     private NView lab$native;
 
-    public View(Context context) { mContext = context; }
+    public View(Context context) { mContext = context; lab.droid.Leaks.track(this, "View"); }
     public View(Context context, AttributeSet attrs) { this(context, attrs, 0); }
     /** attributes from the widget's default style when it was made in code (no layout element) */
     protected Attrs lab$defAttrs;
     public View(Context context, AttributeSet attrs, int defStyleAttr) { this(context, attrs, defStyleAttr, 0); }
     public View(Context context, AttributeSet attrs, int defStyleAttr, int defStyleRes) {
-        mContext = context;
+        mContext = context; lab.droid.Leaks.track(this, "View");
         Attrs at = Attrs.of(attrs);
         if (at != null) at = at.forView(this);   // not another view's default style (made from the same element's attributes)
         if (defStyleAttr != 0 || defStyleRes != 0) {

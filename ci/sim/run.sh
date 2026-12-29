@@ -70,7 +70,7 @@ export SIMCTL_CHILD_LAB_THREADS=1   # Android-lite apps log every Java thread's 
 # "# env: LX_NAME=value" lines in the steps file reach the app (debug switches of the translated-code layer)
 if [ -n "$STEPS" ] && [ -f "$STEPS" ]; then
   while IFS= read -r kv; do k="${kv%%=*}"; export "SIMCTL_CHILD_$k=${kv#*=}"; echo "env for the app: $kv" >> "$OUT/sim.md"
-  done < <(grep -oE '^# env: (LX|DROID)_[A-Z_]+=[^ ]*' "$STEPS" | cut -c8-)
+  done < <(grep -oE '^# env: (LX|DROID|LAB)_[A-Z_]+=[^ ]*' "$STEPS" | cut -c8-)
 fi
 # let the home screen finish starting, or the first launch is refused too (not needed if it booted long ago)
 since=15; [ "$PREPBOOT" = 1 ] && since=$(( $(date +%s) - $(cat "$PREP/boot.done") ))

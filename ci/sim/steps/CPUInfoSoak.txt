@@ -1,6 +1,7 @@
 # CPU Info (Compose, reads the processor through its native library) left open for about 35 minutes on its live screen,
 # away and back every 5 minutes, memory watched throughout; then a restart and an update over the top.
 # norecord
+# env: LAB_LEAKS=1
 wait 15
 shot start
 memory start

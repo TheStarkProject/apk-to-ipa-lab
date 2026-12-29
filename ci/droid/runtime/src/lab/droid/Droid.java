@@ -293,6 +293,7 @@ public final class Droid {
         boolean wasTop = idx == stack.size() - 1;
         stack.remove(idx);
         guard("destroy", new Runnable() { public void run() { a.performDestroy(); } });
+        Leaks.finished(a);
         if (!wasTop) return;
         final Activity under = top();
         if (under == null && onLastClosed != null) { onLastClosed.run(); return; }   // a share sheet: its activity closing ends the share

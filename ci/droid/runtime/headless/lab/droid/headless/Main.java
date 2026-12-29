@@ -82,6 +82,7 @@ public final class Main {
                 else if (cmd.equals("keys")) { res = keys(be, s.length() > 5 ? s.substring(5) : ""); if (!res.startsWith("ok")) ok = false; be.run(300); }
                 else if (cmd.equals("push")) { res = HeadlessExtras.testPush(s.substring(5)) ? "ok" : "FAIL (the app never registered for push)"; if (!res.equals("ok")) ok = false; be.run(400); }
                 else if (cmd.equals("back")) { be.back(); be.run(400); res = "ok"; }
+                else if (cmd.equals("histo")) { res = histo(new File(out, "histo-" + p[1] + ".txt")); }   // what holds memory (a long run's leak hunt)
                 else if (cmd.equals("rotate")) { be.setOrientation(p[1]); Droid.requestLayout(); be.run(200); res = "ok"; }
                 else if (cmd.equals("shot")) { be.run(50); be.screenshot(new File(out, p[1] + ".png")); res = "saved " + p[1] + ".png"; NativeBench.stuck(); }
                 else if (cmd.equals("dump")) {
@@ -137,6 +138,19 @@ public final class Main {
         write(new File(out, "headless.md"), head.toString());
         System.out.println(head.substring(0, Math.min(head.length(), 4000)));
         System.exit(0);
+    }
+    /** after two full collections, the classes with the most live objects (jcmd GC.class_histogram), for leak hunts */
+    static String histo(File f) {
+        try {
+            for (int i = 0; i < 2; i++) { System.gc(); Thread.sleep(200); }
+            String pid = String.valueOf(ProcessHandle.current().pid());
+            Process pr = new ProcessBuilder("jcmd", pid, "GC.class_histogram").redirectErrorStream(true).redirectOutput(f).start();
+            pr.waitFor(); Runtime rt = Runtime.getRuntime();
+            int acts = 0; java.util.List<String> lines = java.nio.file.Files.readAllLines(f.toPath());
+            StringBuilder top = new StringBuilder();
+            for (String l : lines) if (l.contains("lab.lifecheck") || l.contains("android.app.Activity ")) top.append(l.trim().replaceAll("\\s+", " ")).append("; ");
+            return "saved " + f.getName() + ", heap " + (rt.totalMemory() - rt.freeMemory()) / 1048576 + " MB in use" + (top.length() > 0 ? "; " + top : "");
+        } catch (Throwable t) { return "FAIL " + t; }
     }
     static boolean isError(String l) { return l.startsWith("droid-crash") || l.startsWith("E/ComposeInternal: Error was captured"); }
     static int exploreMark = -1;

@@ -2,6 +2,7 @@
 # and scrolling, away and back every round, memory watched throughout (mem.txt and sim.md's memory line); then a
 # restart and an update over the top: the subscription and the downloaded episode must still be there.
 # norecord
+# env: LAB_LEAKS=1
 serve fixtures/podcast 8765
 wait 12
 trytap Allow

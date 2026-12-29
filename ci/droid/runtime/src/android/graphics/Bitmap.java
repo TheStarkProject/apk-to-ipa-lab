@@ -21,8 +21,8 @@ public final class Bitmap implements android.os.Parcelable {
     Config mConfig = Config.ARGB_8888;
     boolean mRecycled, mMutable, mHasAlpha = true;
 
-    Bitmap(String path, int w, int h) { mPath = path; mWidth = w; mHeight = h; mRec = null; mSrcR = 1; mSrcB = 1; }
-    Bitmap(int w, int h, Config c) { mPath = null; mWidth = w; mHeight = h; mRec = new Recorder(); mConfig = c == null ? Config.ARGB_8888 : c; mMutable = true; mSrcR = 1; mSrcB = 1; }
+    Bitmap(String path, int w, int h) { lab.droid.Leaks.track(this, "Bitmap"); mPath = path; mWidth = w; mHeight = h; mRec = null; mSrcR = 1; mSrcB = 1; }
+    Bitmap(int w, int h, Config c) { lab.droid.Leaks.track(this, "Bitmap"); mPath = null; mWidth = w; mHeight = h; mRec = new Recorder(); mConfig = c == null ? Config.ARGB_8888 : c; mMutable = true; mSrcR = 1; mSrcB = 1; }
     public static Bitmap lab$file(String path, int w, int h) { return new Bitmap(path, w, h); }
     public String lab$path() { return mPath; }
     public Recorder lab$recording() { return mRec; }
