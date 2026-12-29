@@ -634,8 +634,12 @@ def main():
         # the BSS symbols are often stripped (only the instructions and data ones are exported): then the stored
         # distance is the header word that leads from the image's start into the writable segment
         rw_lo = min((p["vaddr"] for p in e.loads if p["flags"] & PF_W), default=None)
-        for kind in ("Vm", "Isolate"):
-            ins, bss = dsyms.get(f"_kDart{kind}SnapshotInstructions"), dsyms.get(f"_kDart{kind}SnapshotBss")
+        # Newer Dart (Kakuro, Dec 29) writes one snapshot for the VM and the isolate together: _kDartSnapshotText (its
+        # instructions) and _kDartSnapshotData, with the same BSS distance in the text image's header.
+        for kind, ins_name, bss_name in (("Vm", "_kDartVmSnapshotInstructions", "_kDartVmSnapshotBss"),
+                                         ("Isolate", "_kDartIsolateSnapshotInstructions", "_kDartIsolateSnapshotBss"),
+                                         ("one-image", "_kDartSnapshotText", "_kDartSnapshotBss")):
+            ins, bss = dsyms.get(ins_name), dsyms.get(bss_name)
             if not ins:
                 continue
             hits = []
