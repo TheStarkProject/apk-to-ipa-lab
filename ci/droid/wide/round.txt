@@ -1,4 +1,4 @@
-round: 32 (fresh 50 top-up: 22 more never-seen apps, as 15 first picks had no download)
-branch: r-droid-fresh2
-only: AxetAudioRecorder AxetBookReader PermissionManagerX ExodusPrivacy WoWeather GPSCockpit Goodtime TermuxAPI Coffee JustNotes Tuner Crossword PFPasswordGen PFBreakReminder PF2048 PFMinesweeper PFNetMonitor QuickWeather WaveUp Iceraven AFotoFinder SimpleAlarm 
-probe:
+round: 33 (the five never-seen apps that hit errors, kept as probes to fix them)
+branch: r-droid-fresh3
+only: Grocy OpenTasks PFRuler SecondScreen Taskbar
+probe: Grocy OpenTasks PFRuler SecondScreen Taskbar
