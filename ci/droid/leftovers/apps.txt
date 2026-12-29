@@ -1,0 +1,2 @@
+# apps benched by droid-leftovers.yml (names from ci/droid/wide/apps.txt); a push that changes this file starts a run
+TrailSense MaterialFiles Antimine Etar
