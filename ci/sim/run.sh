@@ -113,7 +113,7 @@ for try in 1 2 3; do
     echo "launched (try $try)" | tee -a "$OUT/sim.md"; break
   fi
   # a heavy app (Unity) can keep the launch command waiting past the time limit while it is in fact up
-  if xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BID"; then
+  if timeout 60 xcrun simctl spawn "$UDID" launchctl list 2>/dev/null | grep -q "UIKitApplication:$BID"; then
     echo "launched (try $try; the launch command was slow, but the app is running)" | tee -a "$OUT/sim.md"; break
   fi
   echo "launch refused (try $try)" | tee -a "$OUT/sim.md"; sleep 10
@@ -202,7 +202,7 @@ PYREP
     read -r SW SH < <(python3 "$HERE/ui.py" size "$OUT/ui-start.json" || echo "0 0")
     # raw portrait points for AXe 1.6.0, or when the tree timed out (LÖVE): from a screenshot (2x below 1000 pixels wide, else 3x)
     # also when the tree's size isn't the screen's: an app without a UIScene (GameMaker) gave 390x844 on an iPhone SE (375x667)
-    xcrun simctl io "$UDID" screenshot /tmp/simsize.png > /dev/null 2>&1
+    timeout 60 xcrun simctl io "$UDID" screenshot /tmp/simsize.png > /dev/null 2>&1
     read -r PW PH < <(python3 -c "import struct,sys;d=open('/tmp/simsize.png','rb').read(24);w,h=struct.unpack('>II',d[16:24]);k=2 if w<1000 else 3;print(w//k,h//k)" 2>/dev/null || echo "0 0")
     if [ -n "${SIM_AXE_VERSION:-}" ] || [ "$SW" = 0 ] || { [ "$PW" != 0 ] && [ "$SW $SH" != "$PW $PH" ] && [ "$SW $SH" != "$PH $PW" ]; }; then
       SW=$PW; SH=$PH
@@ -281,7 +281,7 @@ PYREP
       # gone part way, and no later step starts it again: the rest is left out
       case "$cmd" in tap|swipe|hold|tapon|trytap|type|softtype|key|wait|moving|expect|uiat|ui|sample|rotate)
         if [ -z "$GONE" ] && ! ALIVE; then GONE=steps; echo "the app is gone (before: $line)" >> "$OUT/sim.md"
-          xcrun simctl io "$UDID" screenshot "$OUT/sim-gone.png" > /dev/null 2>&1; fi
+          timeout 60 xcrun simctl io "$UDID" screenshot "$OUT/sim-gone.png" > /dev/null 2>&1; fi
         if [ "$GONE" = steps ] && ! grep -qE '^(relaunch|update)' "$STEPS"; then echo "the steps from \"$line\" on are skipped" >> "$OUT/sim.md"; SF=$((SF+1)); break; fi;; esac
       case "$cmd" in
         tap) RUN "tap $a $b" axe tap -x "$(X "$a" "$b")" -y "$(Y "$a" "$b")" --udid "$UDID"
@@ -388,9 +388,9 @@ PYREP
           for k in CFBundleVersion CFBundleShortVersionString; do v=$(/usr/libexec/PlistBuddy -c "Print :$k" "$U/Info.plist" 2>/dev/null || echo 1)
             /usr/libexec/PlistBuddy -c "Set :$k $v.1" "$U/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Add :$k string $v.1" "$U/Info.plist"; done
           codesign --force --sign - --timestamp=none --preserve-metadata=entitlements "$U" > /dev/null 2>&1
-          dc=$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)
+          dc=$(timeout 30 xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)
           RUN "update (version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$U/Info.plist") installed over the running app)" xcrun simctl install "$UDID" "$U"
-          dn=$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)
+          dn=$(timeout 30 xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)
           echo "  update: data folder $([ "$dc" = "$dn" ] && echo "kept (${dn##*/})" || echo "MOVED: ${dc##*/} -> ${dn##*/}")" >> "$OUT/sim.md"
           sleep 2; LAUNCH2 "start after the update"; GONE="";;
         logexpect)   # the app's output (since it last started) has this text: PASS/FAIL, retried for up to ~10 s
@@ -407,7 +407,7 @@ PYREP
             nomatch) RUN "face nomatch" xcrun simctl spawn "$UDID" notifyutil -p com.apple.BiometricKit_Sim.pearl.nomatch;;
           esac;;
         simlocation) RUN "simlocation $a,$b" xcrun simctl location "$UDID" set "$a,$b";;   # where the Simulator says it is (it has no fix otherwise)
-        shot) xcrun simctl io "$UDID" screenshot "$OUT/sim-$a.png" > /dev/null 2>&1 && echo "shot $a" >> "$OUT/sim.md";;
+        shot) timeout 60 xcrun simctl io "$UDID" screenshot "$OUT/sim-$a.png" > /dev/null 2>&1 && echo "shot $a" >> "$OUT/sim.md";;
         sample)   # where the app's threads spend their time for SECONDS (macOS sample; simulator apps are Mac processes):
           # sample-NAME.txt in full, and the busiest stack tops in sim.md
           spid=$(pgrep -nx "$EXE"); if [ -n "$spid" ]; then
@@ -423,13 +423,13 @@ PYREP
           echo "uiat $a $b: $(python3 "$HERE/ui.py" labels "$OUT/ui-at.json")" >> "$OUT/sim.md";;
         ui) UI "$OUT/ui-$a.json"; echo "ui $a: $(python3 "$HERE/ui.py" labels "$OUT/ui-$a.json")" >> "$OUT/sim.md";;
         health)   # the phone check of a HEALTH=1 build (droid/runtime/ios Health.java): asked for by file, as nobody can press the screenshot buttons here
-          HD="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/Documents"; mkdir -p "$HD"; touch "$HD/lab-health.show"
-          for i in $(seq 1 14); do sleep 1; [ -f "$HD/lab-health.show" ] || break; done; sleep 2; xcrun simctl io "$UDID" screenshot "$OUT/sim-health.png" > /dev/null 2>&1
+          HD="$(timeout 30 xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/Documents"; mkdir -p "$HD"; touch "$HD/lab-health.show"
+          for i in $(seq 1 14); do sleep 1; [ -f "$HD/lab-health.show" ] || break; done; sleep 2; timeout 60 xcrun simctl io "$UDID" screenshot "$OUT/sim-health.png" > /dev/null 2>&1
           if [ -f "$HD/lab-health.txt" ] && [ ! -f "$HD/lab-health.show" ]; then cp "$HD/lab-health.txt" "$OUT/"; EP=$((EP+1)); echo "health: PASS the phone check answers: $(sed -n '2,20p' "$HD/lab-health.txt" | grep -v '^$' | head -8 | tr '\n' ';')" >> "$OUT/sim.md"
           else EF=$((EF+1)); echo "health: FAIL no phone check in this app, or it didn't answer" >> "$OUT/sim.md"; fi;;
         moving)   # "moving [SECONDS] [LEAST %]": the picture must change by itself or after the last tap: a game stuck on its logo runs and never crashes
           if WAITFOR pil.done 60 && [ -x "$PREP/pil/bin/python" ]; then MP="$PREP/pil/bin/python"; else MP=python3; fi
-          xcrun simctl io "$UDID" screenshot /tmp/mv1.png > /dev/null 2>&1; sleep "${a:-4}"; xcrun simctl io "$UDID" screenshot /tmp/mv2.png > /dev/null 2>&1
+          timeout 60 xcrun simctl io "$UDID" screenshot /tmp/mv1.png > /dev/null 2>&1; sleep "${a:-4}"; timeout 60 xcrun simctl io "$UDID" screenshot /tmp/mv2.png > /dev/null 2>&1
           mv_=$("$MP" - /tmp/mv1.png /tmp/mv2.png <<'PM' 2>/dev/null
 import sys
 from PIL import Image, ImageChops
@@ -483,7 +483,7 @@ PM
               pth=$(ps -o command= -p "$mp" 2>/dev/null | cut -c1-200); fp=$(footprint -p "$mp" 2>/dev/null | grep -m1 -iE "^ *(phys_footprint|Footprint):|footprint" | tr -s ' ')
               echo "  pid $mp ${pth##*/Bundle/Application/} : ${fp:-$(ps -o rss= -p "$mp" | awk '{printf "rss %d MB", $1/1024}')}"; done | sort -u; } >> "$OUT/sim.md";;
         groupfiles)   # the pictures the app drew for its iPhone widgets (droid-widgets/ in its app group, or its own folder without one)
-          gdir=$(xcrun simctl get_app_container "$UDID" "$BID" "group.$BID" 2>/dev/null); [ -d "$gdir/droid-widgets" ] || gdir="$(xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/Documents/.."
+          gdir=$(timeout 30 xcrun simctl get_app_container "$UDID" "$BID" "group.$BID" 2>/dev/null); [ -d "$gdir/droid-widgets" ] || gdir="$(timeout 30 xcrun simctl get_app_container "$UDID" "$BID" data 2>/dev/null)/Documents/.."
           n=0; for f in "$gdir"/droid-widgets/*.png; do [ -f "$f" ] && cp "$f" "$OUT/widget-$a-$(basename "$f")" && n=$((n+1)); done
           echo "groupfiles $a: $n widget picture(s) from $(echo "$gdir" | sed 's#.*/Containers/#Containers/#'); $(cat "$gdir"/droid-widgets/*.json 2>/dev/null | head -c 400)" >> "$OUT/sim.md";;
         extlog)   # the extensions' own log lines (they don't write to the app's console): droid lines from the system log
@@ -502,7 +502,7 @@ PM
     else ENDED=gone; echo "after the steps: NOT running" >> "$OUT/sim.md"; fi
     # the app has shown what it does: stopped now, because a game drawing on a Mac without a graphics chip takes every
     # core, and turning the recording into a GIF beside it took 5 minutes (Beltz, Dec 22) instead of seconds
-    [ "$ENDED" = running ] && { xcrun simctl io "$UDID" screenshot "$OUT/sim-end.png" > /dev/null 2>&1; timeout 60 xcrun simctl terminate "$UDID" "$BID" > /dev/null 2>&1; }
+    [ "$ENDED" = running ] && { timeout 60 xcrun simctl io "$UDID" screenshot "$OUT/sim-end.png" > /dev/null 2>&1; timeout 60 xcrun simctl terminate "$UDID" "$BID" > /dev/null 2>&1; }
     # recording -> frames (AVFoundation, through a small Swift script: no ffmpeg on GitHub's Macs) -> GIF + contact sheet.
     # The full-size .mov is too big to keep (180 MB for a few minutes): a small .mp4 copy is kept instead.
     rm -rf /tmp/simframes; mkdir -p /tmp/simframes
