@@ -1,0 +1,672 @@
+{
+ "app": {
+  "package": "app.organicmaps",
+  "label": "Organic Maps",
+  "version": "2026.12.26-2-Google",
+  "version_code": "26122602",
+  "min_sdk": "29",
+  "target_sdk": "36",
+  "name": "OrganicMaps"
+ },
+ "when": "2026-12-30 14:44 UTC",
+ "run": "https://github.com/TheStarkProject/apk-to-ipa-lab/actions/runs/52772167569",
+ "commit": "eb1626cbfd",
+ "route": "droid (Android-lite)",
+ "coverage_percent": 99.8,
+ "called_missing": [],
+ "called_missing_before_ai": null,
+ "ai_filled_called": [],
+ "reached_not_called": [
+  {
+   "member": "android.location.GpsStatus.getSatellites()",
+   "desc": "()Ljava/lang/Iterable;",
+   "callers": [
+    "d20.<init>",
+    "d20.a",
+    "d20.b"
+   ]
+  },
+  {
+   "member": "android.graphics.Paint.isElegantTextHeight()",
+   "desc": "()Z",
+   "callers": [
+    "km0.hashCode",
+    "km0.toString"
+   ]
+  },
+  {
+   "member": "android.view.KeyEvent.getKeyData()",
+   "desc": "(Landroid/view/KeyCharacterMap$KeyData;)Z",
+   "callers": [
+    "ze0.g",
+    "ze0.h"
+   ]
+  },
+  {
+   "member": "android.view.ViewParent.requestSendAccessibilityEvent()",
+   "desc": "(Landroid/view/View;Landroid/view/accessibility/AccessibilityEvent;)Z",
+   "callers": [
+    "ca.c",
+    "ca.f"
+   ]
+  },
+  {
+   "member": "android.widget.TextView.getTextClassifier()",
+   "desc": "()Landroid/view/textclassifier/TextClassifier;",
+   "callers": [
+    "z5.getTextClassifier",
+    "androidx.appcompat.widget.AppCompatTextView.getTextClassifier"
+   ]
+  },
+  {
+   "member": "android.widget.TextView.setTextClassifier()",
+   "desc": "(Landroid/view/textclassifier/TextClassifier;)V",
+   "callers": [
+    "z5.setTextClassifier",
+    "androidx.appcompat.widget.AppCompatTextView.setTextClassifier"
+   ]
+  },
+  {
+   "member": "android.accessibilityservice.AccessibilityServiceInfo.getSettingsActivityName()",
+   "desc": "()Ljava/lang/String;",
+   "callers": [
+    "od0.c"
+   ]
+  },
+  {
+   "member": "android.app.Activity.onMultiWindowModeChanged()",
+   "desc": "(ZLandroid/content/res/Configuration;)V",
+   "callers": [
+    "ej.onMultiWindowModeChanged"
+   ]
+  },
+  {
+   "member": "android.app.Activity.requestDragAndDropPermissions()",
+   "desc": "(Landroid/view/DragEvent;)Landroid/view/DragAndDropPermissions;",
+   "callers": [
+    "g6.a"
+   ]
+  },
+  {
+   "member": "android.app.ApplicationExitInfo.getReason()",
+   "desc": "()I",
+   "callers": [
+    "xy.a"
+   ]
+  },
+  {
+   "member": "android.app.ApplicationExitInfo.getTimestamp()",
+   "desc": "()J",
+   "callers": [
+    "xy.a"
+   ]
+  },
+  {
+   "member": "android.app.Notification$Builder.setShortCriticalText()",
+   "desc": "(Ljava/lang/String;)Landroid/app/Notification$Builder;",
+   "callers": [
+    "l0.f"
+   ]
+  },
+  {
+   "member": "android.app.Presentation.<init>",
+   "desc": "(Landroid/content/Context;Landroid/view/Display;)V",
+   "callers": [
+    "app.organicmaps.sdk.car.renderer.CarPresentation.<init>"
+   ]
+  },
+  {
+   "member": "android.app.Service.dump()",
+   "desc": "(Ljava/io/FileDescriptor;Ljava/io/PrintWriter;[Ljava/lang/String;)V",
+   "callers": [
+    "androidx.car.app.CarAppService.dump"
+   ]
+  },
+  {
+   "member": "android.app.job.JobInfo$Builder.setTraceTag()",
+   "desc": "(Ljava/lang/String;)Landroid/app/job/JobInfo$Builder;",
+   "callers": [
+    "q01.a"
+   ]
+  },
+  {
+   "member": "android.content.Context.bindService()",
+   "desc": "(Landroid/content/Intent;ILjava/util/concurrent/Executor;Landroid/content/ServiceConnection;)Z",
+   "callers": [
+    "yj.b"
+   ]
+  },
+  {
+   "member": "android.content.res.Resources.parseBundleExtra()",
+   "desc": "(Ljava/lang/String;Landroid/util/AttributeSet;Landroid/os/Bundle;)V",
+   "callers": [
+    "an0.d"
+   ]
+  },
+  {
+   "member": "android.drm.DrmManagerClient.release()",
+   "desc": "()V",
+   "callers": [
+    "ok0.m"
+   ]
+  },
+  {
+   "member": "android.graphics.Bitmap.createBitmap()",
+   "desc": "(Landroid/graphics/Picture;)Landroid/graphics/Bitmap;",
+   "callers": [
+    "p41.a"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.AnimatedStateListDrawable.addTransition()",
+   "desc": "(IILandroid/graphics/drawable/Drawable;Z)V",
+   "callers": [
+    "ce0.a"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.ColorStateListDrawable.getColorStateList()",
+   "desc": "()Landroid/content/res/ColorStateList;",
+   "callers": [
+    "t7.c"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.Drawable.createFromXmlInner()",
+   "desc": "(Landroid/content/res/Resources;Lorg/xmlpull/v1/XmlPullParser;Landroid/util/AttributeSet;Landroid/content/res/Resources$Theme;)Landroid/graphics/drawable/Drawable;",
+   "callers": [
+    "pi.a"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.DrawableContainer$DrawableContainerState.getChild()",
+   "desc": "(I)Landroid/graphics/drawable/Drawable;",
+   "callers": [
+    "ad1.f"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.DrawableContainer$DrawableContainerState.getChildCount()",
+   "desc": "()I",
+   "callers": [
+    "ad1.f"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.Icon.createWithAdaptiveBitmapContentUri()",
+   "desc": "(Landroid/net/Uri;)Landroid/graphics/drawable/Icon;",
+   "callers": [
+    "i0.a"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.Icon.getResPackage()",
+   "desc": "()Ljava/lang/String;",
+   "callers": [
+    "l4.k"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.Icon.getUri()",
+   "desc": "()Landroid/net/Uri;",
+   "callers": [
+    "l4.t"
+   ]
+  },
+  {
+   "member": "android.graphics.drawable.Icon.setTintMode()",
+   "desc": "(Landroid/graphics/PorterDuff$Mode;)Landroid/graphics/drawable/Icon;",
+   "callers": [
+    "x1.A"
+   ]
+  },
+  {
+   "member": "android.graphics.text.PositionedGlyphs.getFont()",
+   "desc": "(I)Landroid/graphics/fonts/Font;",
+   "callers": [
+    "c51.d"
+   ]
+  },
+  {
+   "member": "android.graphics.text.PositionedGlyphs.glyphCount()",
+   "desc": "()I",
+   "callers": [
+    "c51.d"
+   ]
+  },
+  {
+   "member": "android.graphics.text.TextRunShaper.shapeTextRun()",
+   "desc": "(Ljava/lang/CharSequence;IIIIFFZLandroid/graphics/Paint;)Landroid/graphics/text/PositionedGlyphs;",
+   "callers": [
+    "c51.d"
+   ]
+  },
+  {
+   "member": "android.location.GnssStatus.getSatelliteCount()",
+   "desc": "()I",
+   "callers": [
+    "t10.a"
+   ]
+  },
+  {
+   "member": "android.location.GnssStatus.usedInFix()",
+   "desc": "(I)Z",
+   "callers": [
+    "t10.b"
+   ]
+  },
+  {
+   "member": "android.location.GpsSatellite.usedInFix()",
+   "desc": "()Z",
+   "callers": [
+    "d20.b"
+   ]
+  },
+  {
+   "member": "android.location.GpsStatus.getTimeToFirstFix()",
+   "desc": "()I",
+   "callers": [
+    "ob0.onGpsStatusChanged"
+   ]
+  },
+  {
+   "member": "android.location.LocationManager.addGpsStatusListener()",
+   "desc": "(Landroid/location/GpsStatus$Listener;)Z",
+   "callers": [
+    "jb0.call"
+   ]
+  },
+  {
+   "member": "android.location.LocationManager.getGpsStatus()",
+   "desc": "(Landroid/location/GpsStatus;)Landroid/location/GpsStatus;",
+   "callers": [
+    "ob0.onGpsStatusChanged"
+   ]
+  },
+  {
+   "member": "android.location.LocationManager.registerGnssStatusCallback()",
+   "desc": "(Ljava/util/concurrent/Executor;Landroid/location/GnssStatus$Callback;)Z",
+   "callers": [
+    "i0.d"
+   ]
+  },
+  {
+   "member": "android.location.LocationManager.registerGnssStatusCallback()",
+   "desc": "(Landroid/location/GnssStatus$Callback;Landroid/os/Handler;)Z",
+   "callers": [
+    "xa.o"
+   ]
+  },
+  {
+   "member": "android.location.LocationManager.removeGpsStatusListener()",
+   "desc": "(Landroid/location/GpsStatus$Listener;)V",
+   "callers": [
+    "app.organicmaps.sdk.location.LocationHelper.unsubscribeFromGnssStatusUpdates"
+   ]
+  },
+  {
+   "member": "android.location.LocationManager.unregisterGnssStatusCallback()",
+   "desc": "(Landroid/location/GnssStatus$Callback;)V",
+   "callers": [
+    "xa.r"
+   ]
+  },
+  {
+   "member": "android.media.AudioManager.getCommunicationDevice()",
+   "desc": "()Landroid/media/AudioDeviceInfo;",
+   "callers": [
+    "app.organicmaps.sdk.sound.AudioFocusManager$ImplApi31.isBluetoothScoOn"
+   ]
+  },
+  {
+   "member": "android.media.AudioManager.isBluetoothScoAvailableOffCall()",
+   "desc": "()Z",
+   "callers": [
+    "app.organicmaps.sdk.sound.AudioFocusManager.isBluetoothScoDeviceUsed"
+   ]
+  },
+  {
+   "member": "android.media.MediaDrm.release()",
+   "desc": "()V",
+   "callers": [
+    "ok0.m"
+   ]
+  },
+  {
+   "member": "android.net.MailTo.getBody()",
+   "desc": "()Ljava/lang/String;",
+   "callers": [
+    "app.organicmaps.WebContainerDelegate$1.shouldOverrideUrlLoading"
+   ]
+  },
+  {
+   "member": "android.net.MailTo.getCc()",
+   "desc": "()Ljava/lang/String;",
+   "callers": [
+    "app.organicmaps.WebContainerDelegate$1.shouldOverrideUrlLoading"
+   ]
+  },
+  {
+   "member": "android.net.MailTo.getSubject()",
+   "desc": "()Ljava/lang/String;",
+   "callers": [
+    "app.organicmaps.WebContainerDelegate$1.shouldOverrideUrlLoading"
+   ]
+  },
+  {
+   "member": "android.net.MailTo.getTo()",
+   "desc": "()Ljava/lang/String;",
+   "callers": [
+    "app.organicmaps.WebContainerDelegate$1.shouldOverrideUrlLoading"
+   ]
+  },
+  {
+   "member": "android.net.MailTo.isMailTo()",
+   "desc": "(Ljava/lang/String;)Z",
+   "callers": [
+    "app.organicmaps.WebContainerDelegate$1.shouldOverrideUrlLoading"
+   ]
+  },
+  {
+   "member": "android.net.MailTo.parse()",
+   "desc": "(Ljava/lang/String;)Landroid/net/MailTo;",
+   "callers": [
+    "app.organicmaps.WebContainerDelegate$1.shouldOverrideUrlLoading"
+   ]
+  },
+  {
+   "member": "android.net.ssl.EchConfigList.fromBytes()",
+   "desc": "([B)Landroid/net/ssl/EchConfigList;",
+   "callers": [
+    "h3.c"
+   ]
+  },
+  {
+   "member": "android.net.ssl.EchConfigList.toBytes()",
+   "desc": "()[B",
+   "callers": [
+    "f3.f"
+   ]
+  },
+  {
+   "member": "android.net.ssl.EchConfigMismatchException.getPublicHostname()",
+   "desc": "()Ljava/lang/String;",
+   "callers": [
+    "f3.f"
+   ]
+  },
+  {
+   "member": "android.net.ssl.EchConfigMismatchException.getRetryConfigList()",
+   "desc": "()Landroid/net/ssl/EchConfigList;",
+   "callers": [
+    "f3.f"
+   ]
+  },
+  {
+   "member": "android.net.ssl.SSLSockets.setEchConfigList()",
+   "desc": "(Ljavax/net/ssl/SSLSocket;Landroid/net/ssl/EchConfigList;)V",
+   "callers": [
+    "h3.c"
+   ]
+  },
+  {
+   "member": "android.text.method.MetaKeyKeyListener.adjustMetaAfterKeypress()",
+   "desc": "(Landroid/text/Spannable;)V",
+   "callers": [
+    "fu.onKeyDown"
+   ]
+  },
+  {
+   "member": "android.view.MenuItem.setAlphabeticShortcut()",
+   "desc": "(CI)Landroid/view/MenuItem;",
+   "callers": [
+    "n60.r"
+   ]
+  },
+  {
+   "member": "android.view.MenuItem.setNumericShortcut()",
+   "desc": "(CI)Landroid/view/MenuItem;",
+   "callers": [
+    "n60.B"
+   ]
+  },
+  {
+   "member": "android.view.RoundedCorner.getRadius()",
+   "desc": "()I",
+   "callers": [
+    "com.google.android.material.bottomsheet.BottomSheetBehavior.x"
+   ]
+  },
+  {
+   "member": "android.view.ScrollFeedbackProvider.createProvider()",
+   "desc": "(Landroid/view/View;)Landroid/view/ScrollFeedbackProvider;",
+   "callers": [
+    "cu0.<init>"
+   ]
+  },
+  {
+   "member": "android.view.ScrollFeedbackProvider.onScrollLimit()",
+   "desc": "(IIIZ)V",
+   "callers": [
+    "cu0.onScrollLimit"
+   ]
+  },
+  {
+   "member": "android.view.ScrollFeedbackProvider.onScrollProgress()",
+   "desc": "(IIII)V",
+   "callers": [
+    "cu0.onScrollProgress"
+   ]
+  },
+  {
+   "member": "android.view.SoundEffectConstants.getContantForFocusDirection()",
+   "desc": "(I)I",
+   "callers": [
+    "androidx.viewpager.widget.ViewPager.b"
+   ]
+  },
+  {
+   "member": "android.view.View.addTouchables()",
+   "desc": "(Ljava/util/ArrayList;)V",
+   "callers": [
+    "androidx.viewpager.widget.ViewPager.addTouchables"
+   ]
+  },
+  {
+   "member": "android.view.View.dispatchProvideAutofillStructure()",
+   "desc": "(Landroid/view/ViewStructure;I)V",
+   "callers": [
+    "com.google.android.material.textfield.TextInputLayout.dispatchProvideAutofillStructure"
+   ]
+  },
+  {
+   "member": "android.view.View.onProvideAutofillStructure()",
+   "desc": "(Landroid/view/ViewStructure;I)V",
+   "callers": [
+    "com.google.android.material.textfield.TextInputLayout.dispatchProvideAutofillStructure"
+   ]
+  },
+  {
+   "member": "android.view.View.onProvideAutofillVirtualStructure()",
+   "desc": "(Landroid/view/ViewStructure;I)V",
+   "callers": [
+    "com.google.android.material.textfield.TextInputLayout.dispatchProvideAutofillStructure"
+   ]
+  },
+  {
+   "member": "android.view.View.onVisibilityAggregated()",
+   "desc": "(Z)V",
+   "callers": [
+    "ea.onVisibilityAggregated"
+   ]
+  },
+  {
+   "member": "android.view.ViewGroup.dispatchProvideAutofillStructure()",
+   "desc": "(Landroid/view/ViewStructure;I)V",
+   "callers": [
+    "com.google.android.material.textfield.TextInputLayout.dispatchProvideAutofillStructure"
+   ]
+  },
+  {
+   "member": "android.view.ViewGroup.startActionModeForChild()",
+   "desc": "(Landroid/view/View;Landroid/view/ActionMode$Callback;I)Landroid/view/ActionMode;",
+   "callers": [
+    "androidx.appcompat.widget.ActionBarContainer.startActionModeForChild"
+   ]
+  },
+  {
+   "member": "android.view.Window$Callback.onPointerCaptureChanged()",
+   "desc": "(Z)V",
+   "callers": [
+    "p91.a"
+   ]
+  },
+  {
+   "member": "android.view.Window$Callback.onProvideKeyboardShortcuts()",
+   "desc": "(Ljava/util/List;Landroid/view/Menu;I)V",
+   "callers": [
+    "o91.a"
+   ]
+  },
+  {
+   "member": "android.view.WindowInsets.getRoundedCorner()",
+   "desc": "(I)Landroid/view/RoundedCorner;",
+   "callers": [
+    "com.google.android.material.bottomsheet.BottomSheetBehavior.x"
+   ]
+  },
+  {
+   "member": "android.view.accessibility.AccessibilityNodeInfo.getExpandedState()",
+   "desc": "()I",
+   "callers": [
+    "l0.b"
+   ]
+  },
+  {
+   "member": "android.view.accessibility.AccessibilityNodeInfo.getSupplementalDescription()",
+   "desc": "()Ljava/lang/CharSequence;",
+   "callers": [
+    "l0.c"
+   ]
+  },
+  {
+   "member": "android.view.textclassifier.TextClassificationManager.getTextClassifier()",
+   "desc": "()Landroid/view/textclassifier/TextClassifier;",
+   "callers": [
+    "u6.a"
+   ]
+  },
+  {
+   "member": "android.widget.AbsListView.layoutChildren()",
+   "desc": "()V",
+   "callers": [
+    "ks.b"
+   ]
+  },
+  {
+   "member": "android.widget.EditText.onTextContextMenuItem()",
+   "desc": "(I)Z",
+   "callers": [
+    "z5.onTextContextMenuItem"
+   ]
+  },
+  {
+   "member": "android.widget.ImageView.getImageTintMode()",
+   "desc": "()Landroid/graphics/PorterDuff$Mode;",
+   "callers": [
+    "b6.a"
+   ]
+  },
+  {
+   "member": "android.widget.PopupWindow.setEnterTransition()",
+   "desc": "(Landroid/transition/Transition;)V",
+   "callers": [
+    "mf0.a"
+   ]
+  },
+  {
+   "member": "android.widget.PopupWindow.setExitTransition()",
+   "desc": "(Landroid/transition/Transition;)V",
+   "callers": [
+    "mf0.b"
+   ]
+  },
+  {
+   "member": "android.widget.TextView.onDragEvent()",
+   "desc": "(Landroid/view/DragEvent;)Z",
+   "callers": [
+    "z5.onDragEvent"
+   ]
+  }
+ ],
+ "missing_classes": [
+  "android.net.MailTo (6)",
+  "android.location.GnssStatus (4)",
+  "android.location.GpsStatus (4)",
+  "android.view.ScrollFeedbackProvider (3)",
+  "android.accessibilityservice.AccessibilityServiceInfo (2)",
+  "android.app.ApplicationExitInfo (2)",
+  "android.app.Presentation (2)",
+  "android.graphics.drawable.AnimatedStateListDrawable (2)",
+  "android.graphics.drawable.DrawableContainer$DrawableContainerState (2)",
+  "android.graphics.text.PositionedGlyphs (2)",
+  "android.location.GnssStatus$Callback (2)",
+  "android.net.ssl.EchConfigList (2)",
+  "android.net.ssl.EchConfigMismatchException (2)",
+  "android.view.RoundedCorner (2)",
+  "android.app.AppComponentFactory (1)",
+  "android.drm.DrmManagerClient (1)",
+  "android.graphics.drawable.ColorStateListDrawable (1)",
+  "android.graphics.text.TextRunShaper (1)",
+  "android.location.GpsSatellite (1)",
+  "android.media.MediaDrm (1)",
+  "android.os.ParcelFormatException (1)",
+  "android.view.SoundEffectConstants (1)",
+  "android.view.textclassifier.TextClassificationManager (1)",
+  "android.view.textclassifier.TextClassifier (1)"
+ ],
+ "java_gaps": [],
+ "java_used_at_run_time": [],
+ "play_services": [
+  "| Fused location | works: Core Location | nothing (the location prompt sentence is added) |",
+  "| Google Sign-In | works as Sign in with Apple: the account's ID token is Apple's | Sign in with Apple capability; your server checks the token with Apple (audience = bundle id), not Google |"
+ ],
+ "native_libraries": [
+  "liborganicmaps.so"
+ ],
+ "native_translation": [
+  "liborganicmaps.so: code 15964 KB, data 339 KB, 26745 pointers, 3113 exports, ADRP re-aimed 19067, canary loads 0, thread pointer stubs 8818, unwind table fixes 108",
+  "  note: lookup tables of distances into the writable data (switches that pick a pointer): 2 re-aimed",
+  "  note: x18 (cleared by Apple's kernel): 2 instructions moved to stubs that keep it per thread",
+  "  note: Java functions called the Android way (stack arguments in 8-byte slots, small return values widened): 96",
+  "imports: 319 bound (204 shim), 0 missing"
+ ],
+ "native_methods_hit": [],
+ "errors_caught": [
+  {
+   "error": "Application.onCreate: java.lang.UnsatisfiedLinkError: no organicmaps in java.library.path: /usr/java/packages/lib:/usr/lib64:/lib64:/lib:/usr/lib",
+   "times": 3
+  },
+  {
+   "error": "start app.organicmaps.SplashActivity: java.lang.NullPointerException: Cannot invoke \"app.organicmaps.sdk.display.DisplayManager.isCarDisplayUsed()\" because the return value of \"app.organicmaps.MwmApplication.getDisplayMa",
+   "times": 3
+  }
+ ],
+ "first_error": "Application.onCreate: java.lang.UnsatisfiedLinkError: no organicmaps in java.library.path: /usr/java/packages/lib:/usr/lib64:/lib64:/lib:/usr/lib",
+ "hung": [],
+ "bytecode_problems": [],
+ "ai": {
+  "enabled": false,
+  "status": "off"
+ },
+ "ai_classes": [],
+ "ios": null,
+ "became_iphone_parts": [
+  "Home screen widgets: iPhone widgets (small, medium, large). They show what the app last drew, refreshed when the app draws again or every 15 minutes; a tap opens the app at what was tapped (a button that works quietly on Android, like 'add one', opens the app too). Moving parts (lists that scroll, flipping pages, clocks that tick) show as a still picture. Needs a Mac build (the widget part is Swift).",
+  "Share target: an entry in the iPhone share sheet, which runs the app's sharing screen. Work it starts after the sheet closes (a long upload) may be stopped by iPhone. It carries its own copy of the app's program (about 45 MB more in the IPA)."
+ ],
+ "iphone_keeps_to_apple": [],
+ "summary": "0 Android parts called but not translated; 6 errors caught; 1 native libraries; 99.8% of Android uses covered",
+ "verdict": "Stopped by: native code (organicmaps) that the Linux test run can't load. Fixable: yes on iPhone where the native-code translation covers that library.",
+ "feedback": "APK2IPA missing-parts feedback v1\napp: Organic Maps | package app.organicmaps | version 2026.12.26-2-Google | sdk 29-36\nconverter: eb1626cbfd | 2026-12-30 14:44 UTC | https://github.com/TheStarkProject/apk-to-ipa-lab/actions/runs/52772167569\nsummary: 0 Android parts called but not translated; 6 errors caught; 1 native libraries; 99.8% of Android uses covered\nverdict: Stopped by: native code (organicmaps) that the Linux test run can't load. Fixable: yes on iPhone where the native-code translation covers that library.\nerrors:\n  Application.onCreate: java.lang.UnsatisfiedLinkError: no organicmaps in java.library.path: /usr/java/packages/lib:/usr/lib64:/lib64:/lib:/usr/lib x3\n  start app.organicmaps.SplashActivity: java.lang.NullPointerException: Cannot invoke \"app.organicmaps.sdk.display.DisplayManager.isCarDisplayUsed()\" because the return value of \"app.organicmaps.MwmApplication.getDisplayMa x3\nreached-not-called:\n  android.location.GpsStatus.getSatellites()\n  android.graphics.Paint.isElegantTextHeight()\n  android.view.KeyEvent.getKeyData()\n  android.view.ViewParent.requestSendAccessibilityEvent()\n  android.widget.TextView.getTextClassifier()\n  android.widget.TextView.setTextClassifier()\n  android.accessibilityservice.AccessibilityServiceInfo.getSettingsActivityName()\n  android.app.Activity.onMultiWindowModeChanged()\n  android.app.Activity.requestDragAndDropPermissions()\n  android.app.ApplicationExitInfo.getReason()\n  android.app.ApplicationExitInfo.getTimestamp()\n  android.app.Notification$Builder.setShortCriticalText()\n  android.app.Presentation.<init>\n  android.app.Service.dump()\n  android.app.job.JobInfo$Builder.setTraceTag()\n  android.content.Context.bindService()\n  android.content.res.Resources.parseBundleExtra()\n  android.drm.DrmManagerClient.release()\n  android.graphics.Bitmap.createBitmap()\n  android.graphics.drawable.AnimatedStateListDrawable.addTransition()\n  android.graphics.drawable.ColorStateListDrawable.getColorStateList()\n  android.graphics.drawable.Drawable.createFromXmlInner()\n  android.graphics.drawable.DrawableContainer$DrawableContainerState.getChild()\n  android.graphics.drawable.DrawableContainer$DrawableContainerState.getChildCount()\n  android.graphics.drawable.Icon.createWithAdaptiveBitmapContentUri()\n  android.graphics.drawable.Icon.getResPackage()\n  android.graphics.drawable.Icon.getUri()\n  android.graphics.drawable.Icon.setTintMode()\n  android.graphics.text.PositionedGlyphs.getFont()\n  android.graphics.text.PositionedGlyphs.glyphCount()\n  android.graphics.text.TextRunShaper.shapeTextRun()\n  android.location.GnssStatus.getSatelliteCount()\n  android.location.GnssStatus.usedInFix()\n  android.location.GpsSatellite.usedInFix()\n  android.location.GpsStatus.getTimeToFirstFix()\n  android.location.LocationManager.addGpsStatusListener()\n  android.location.LocationManager.getGpsStatus()\n  android.location.LocationManager.registerGnssStatusCallback()\n  android.location.LocationManager.registerGnssStatusCallback()\n  android.location.LocationManager.removeGpsStatusListener()\n  ... and 42 more\nmissing-classes:\n  android.net.MailTo (6)\n  android.location.GnssStatus (4)\n  android.location.GpsStatus (4)\n  android.view.ScrollFeedbackProvider (3)\n  android.accessibilityservice.AccessibilityServiceInfo (2)\n  android.app.ApplicationExitInfo (2)\n  android.app.Presentation (2)\n  android.graphics.drawable.AnimatedStateListDrawable (2)\n  android.graphics.drawable.DrawableContainer$DrawableContainerState (2)\n  android.graphics.text.PositionedGlyphs (2)\n  android.location.GnssStatus$Callback (2)\n  android.net.ssl.EchConfigList (2)\n  android.net.ssl.EchConfigMismatchException (2)\n  android.view.RoundedCorner (2)\n  android.app.AppComponentFactory (1)\n  android.drm.DrmManagerClient (1)\n  android.graphics.drawable.ColorStateListDrawable (1)\n  android.graphics.text.TextRunShaper (1)\n  android.location.GpsSatellite (1)\n  android.media.MediaDrm (1)\n  android.os.ParcelFormatException (1)\n  android.view.SoundEffectConstants (1)\n  android.view.textclassifier.TextClassificationManager (1)\n  android.view.textclassifier.TextClassifier (1)\nnative:\n  liborganicmaps.so\niphone-parts:\n  Home screen widgets\n  Share target\nend"
+}

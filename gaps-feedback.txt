@@ -1,0 +1,81 @@
+APK2IPA missing-parts feedback v1
+app: Organic Maps | package app.organicmaps | version 2026.12.26-2-Google | sdk 29-36
+converter: eb1626cbfd | 2026-12-30 14:44 UTC | https://github.com/TheStarkProject/apk-to-ipa-lab/actions/runs/52772167569
+summary: 0 Android parts called but not translated; 6 errors caught; 1 native libraries; 99.8% of Android uses covered
+verdict: Stopped by: native code (organicmaps) that the Linux test run can't load. Fixable: yes on iPhone where the native-code translation covers that library.
+errors:
+  Application.onCreate: java.lang.UnsatisfiedLinkError: no organicmaps in java.library.path: /usr/java/packages/lib:/usr/lib64:/lib64:/lib:/usr/lib x3
+  start app.organicmaps.SplashActivity: java.lang.NullPointerException: Cannot invoke "app.organicmaps.sdk.display.DisplayManager.isCarDisplayUsed()" because the return value of "app.organicmaps.MwmApplication.getDisplayMa x3
+reached-not-called:
+  android.location.GpsStatus.getSatellites()
+  android.graphics.Paint.isElegantTextHeight()
+  android.view.KeyEvent.getKeyData()
+  android.view.ViewParent.requestSendAccessibilityEvent()
+  android.widget.TextView.getTextClassifier()
+  android.widget.TextView.setTextClassifier()
+  android.accessibilityservice.AccessibilityServiceInfo.getSettingsActivityName()
+  android.app.Activity.onMultiWindowModeChanged()
+  android.app.Activity.requestDragAndDropPermissions()
+  android.app.ApplicationExitInfo.getReason()
+  android.app.ApplicationExitInfo.getTimestamp()
+  android.app.Notification$Builder.setShortCriticalText()
+  android.app.Presentation.<init>
+  android.app.Service.dump()
+  android.app.job.JobInfo$Builder.setTraceTag()
+  android.content.Context.bindService()
+  android.content.res.Resources.parseBundleExtra()
+  android.drm.DrmManagerClient.release()
+  android.graphics.Bitmap.createBitmap()
+  android.graphics.drawable.AnimatedStateListDrawable.addTransition()
+  android.graphics.drawable.ColorStateListDrawable.getColorStateList()
+  android.graphics.drawable.Drawable.createFromXmlInner()
+  android.graphics.drawable.DrawableContainer$DrawableContainerState.getChild()
+  android.graphics.drawable.DrawableContainer$DrawableContainerState.getChildCount()
+  android.graphics.drawable.Icon.createWithAdaptiveBitmapContentUri()
+  android.graphics.drawable.Icon.getResPackage()
+  android.graphics.drawable.Icon.getUri()
+  android.graphics.drawable.Icon.setTintMode()
+  android.graphics.text.PositionedGlyphs.getFont()
+  android.graphics.text.PositionedGlyphs.glyphCount()
+  android.graphics.text.TextRunShaper.shapeTextRun()
+  android.location.GnssStatus.getSatelliteCount()
+  android.location.GnssStatus.usedInFix()
+  android.location.GpsSatellite.usedInFix()
+  android.location.GpsStatus.getTimeToFirstFix()
+  android.location.LocationManager.addGpsStatusListener()
+  android.location.LocationManager.getGpsStatus()
+  android.location.LocationManager.registerGnssStatusCallback()
+  android.location.LocationManager.registerGnssStatusCallback()
+  android.location.LocationManager.removeGpsStatusListener()
+  ... and 42 more
+missing-classes:
+  android.net.MailTo (6)
+  android.location.GnssStatus (4)
+  android.location.GpsStatus (4)
+  android.view.ScrollFeedbackProvider (3)
+  android.accessibilityservice.AccessibilityServiceInfo (2)
+  android.app.ApplicationExitInfo (2)
+  android.app.Presentation (2)
+  android.graphics.drawable.AnimatedStateListDrawable (2)
+  android.graphics.drawable.DrawableContainer$DrawableContainerState (2)
+  android.graphics.text.PositionedGlyphs (2)
+  android.location.GnssStatus$Callback (2)
+  android.net.ssl.EchConfigList (2)
+  android.net.ssl.EchConfigMismatchException (2)
+  android.view.RoundedCorner (2)
+  android.app.AppComponentFactory (1)
+  android.drm.DrmManagerClient (1)
+  android.graphics.drawable.ColorStateListDrawable (1)
+  android.graphics.text.TextRunShaper (1)
+  android.location.GpsSatellite (1)
+  android.media.MediaDrm (1)
+  android.os.ParcelFormatException (1)
+  android.view.SoundEffectConstants (1)
+  android.view.textclassifier.TextClassificationManager (1)
+  android.view.textclassifier.TextClassifier (1)
+native:
+  liborganicmaps.so
+iphone-parts:
+  Home screen widgets
+  Share target
+end
