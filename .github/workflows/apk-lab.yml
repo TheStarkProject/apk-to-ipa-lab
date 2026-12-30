@@ -4,7 +4,8 @@ run-name: "APK to IPA: ${{ inputs.name || inputs.apk || 'newest inbox file' }}"
 #   1. detect: fetch the APK (or APKM/XAPK), store it in the "inbox" release, and work out what it is built with.
 #   2. the matching route runs inside this run: native Java/Kotlin apps go through route-droid (the app's own code on
 #      the Android-lite runtime, compiled for iPhone with MobiVM); web apps (Cordova, Capacitor, HTML5) go through
-#      route-web-fast. No AI is involved in the conversion unless the "ai" input turns on the optional AI fill-in
+#      route-web-fast; Flutter, React Native, libGDX, Unity and Unreal go through route-droid too, their native code
+#      translated by ci/natives/lx; Godot, GameMaker and LOVE go through their fast routes. No AI is involved in the conversion unless the "ai" input turns on the optional AI fill-in
 #      (native apps only): then a model of your choice, with your own key in the secret AI_API_KEY, writes the Android
 #      parts the translator lacks, and the report marks that code as AI-generated.
 #   3. deliver: the unsigned IPA is attached to this run (Artifacts) and released as NAME-ipa-RUN, with the link
@@ -127,6 +128,7 @@ jobs:
             flutter) ROUTE=droid; MAC=arm ;;         # Flutter: its engine and the app's compiled Dart, translated by ci/natives/lx, on the same runtime
             rn) ROUTE=droid; MAC=arm ;;              # React Native: Hermes/JSC and its native libraries, translated the same way (Dec 28: 4 of 5 test apps run in the Simulator)
             libgdx) ROUTE=droid; MAC=arm ;;          # libGDX (Antimine, Pixel Wheels): the app's Java on the same runtime, libGDX's native code translated by lx
+            unity|unreal) ROUTE=droid; MAC=arm ;;    # Unity (il2cpp, and 32-bit games through ci/natives/a32) and Unreal (Vulkan on MoltenVK): the engine's native code translated by lx, as natives-batch tested them
             web-cordova|web-capacitor|web-html5) ROUTE=web ;;
             godot) ROUTE=godot ;;          # Godot: recover the project, export the .pck, swap it into a prebuilt Godot shell
             gamemaker) ROUTE=gamemaker ;;  # GameMaker: the data file on the open-source Butterscotch runner
@@ -296,7 +298,7 @@ jobs:
                 echo "# No IPA for $N yet"
                 echo
                 echo "It is built with **$ENGINE**. The one-tap converter builds native Java/Kotlin apps, web apps"
-                echo "(Cordova, Capacitor, HTML5), Flutter and React Native apps, Godot, GameMaker and LOVE games so far; the route for this engine is named above."
+                echo "(Cordova, Capacitor, HTML5), Flutter, React Native and libGDX apps, Unity, Unreal, Godot, GameMaker and LOVE games so far; the route for this engine is named above."
               else
                 echo "# ❌ $N: the IPA was not made"
                 echo
