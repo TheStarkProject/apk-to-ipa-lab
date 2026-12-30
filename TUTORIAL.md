@@ -180,6 +180,12 @@ To sign it with a paid account:
 Signing apps that sideload with a paid account (Sideloadly, ESign and the like) may or may not keep that capability;
 if the VPN doesn't switch on, check that the installed profile lists it.
 
+Tested so far in the iPhone Simulator only (Dec 30, 2026), where the VPN runs inside the app with a stand-in for
+iPhone's side: the lab's VPN Check, **AdAway** (DNS answers in about 50 ms, ad domains blocked) and
+**personalDNSfilter**. Not yet on a real iPhone. iPhone stops a VPN extension that uses more than about 50 MB of
+memory, and apps with very large block lists may pass that; the extension logs its own memory use
+(`perf: VPN extension memory`).
+
 What to expect:
 
 - Every app's traffic goes through the VPN. "Only these apps" (Android's per-app VPN) needs a managed iPhone (MDM).
