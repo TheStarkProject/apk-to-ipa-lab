@@ -7,7 +7,7 @@ name: route-droid
 on:
   workflow_dispatch:
     inputs:
-      apk: { default: "testapp", description: "APK URL, a release asset as tag/file, fdroid:PACKAGE, 'testapp', 'mediacheck', 'homecheck', 'lifecheck' or 'featcheck' (built from ci/droid)" }
+      apk: { default: "testapp", description: "APK URL, a release asset as tag/file, fdroid:PACKAGE, 'testapp', 'mediacheck', 'homecheck', 'lifecheck', 'vpncheck' or 'featcheck' (built from ci/droid)" }
       name: { default: "LabCheck" }
       ios: { default: "true", description: "also build the IPA on a Mac (false = Linux checks only)" }
       wait: { default: "30", description: "seconds to watch the app in the Simulator" }
@@ -80,6 +80,7 @@ jobs:
             mediacheck) ci/droid/mediacheck/build-apk.sh in/app.apk ;;
             homecheck) ci/droid/homecheck/build-apk.sh in/app.apk ;;
             lifecheck) ci/droid/lifecheck/build-apk.sh in/app.apk ;;
+            vpncheck) ci/droid/vpncheck/build-apk.sh in/app.apk ;;
             http*) curl -sSfL -o in/app.apk "$APK_IN" ;;
             fdroid:*) P="${APK_IN#fdroid:}"   # F-Droid's suggested version of a package (as apk-lab takes it)
                   V=$(curl -sSfL "https://f-droid.org/api/v1/packages/$P" | python3 -c "import json,sys; print(json.load(sys.stdin)['suggestedVersionCode'])")

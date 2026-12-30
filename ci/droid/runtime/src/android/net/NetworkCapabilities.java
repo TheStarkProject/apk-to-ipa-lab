@@ -12,6 +12,8 @@ public final class NetworkCapabilities {
     public NetworkCapabilities(NetworkCapabilities o) { this(o.mTransport, o.mCaps); }
     static NetworkCapabilities online() { return new NetworkCapabilities(TRANSPORT_WIFI, NET_CAPABILITY_INTERNET, NET_CAPABILITY_VALIDATED, NET_CAPABILITY_NOT_METERED,
         NET_CAPABILITY_NOT_RESTRICTED, NET_CAPABILITY_TRUSTED, NET_CAPABILITY_NOT_VPN, NET_CAPABILITY_NOT_ROAMING, NET_CAPABILITY_FOREGROUND, NET_CAPABILITY_NOT_CONGESTED, NET_CAPABILITY_NOT_SUSPENDED); }
+    static NetworkCapabilities vpn() { return new NetworkCapabilities(TRANSPORT_VPN, NET_CAPABILITY_INTERNET, NET_CAPABILITY_VALIDATED, NET_CAPABILITY_NOT_METERED,
+        NET_CAPABILITY_NOT_RESTRICTED, NET_CAPABILITY_TRUSTED, NET_CAPABILITY_NOT_ROAMING, NET_CAPABILITY_FOREGROUND, NET_CAPABILITY_NOT_CONGESTED, NET_CAPABILITY_NOT_SUSPENDED); }
     public boolean hasCapability(int c) { for (int x : mCaps) if (x == c) return true; return false; }
     public int[] getCapabilities() { return mCaps.clone(); }
     public boolean hasTransport(int t) { return t == mTransport; }

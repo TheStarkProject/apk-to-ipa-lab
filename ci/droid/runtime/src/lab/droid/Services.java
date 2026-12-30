@@ -37,6 +37,7 @@ public final class Services {
         }
         final String cls = name(intent);
         if (cls == null) { Droid.missing("implicit service intent " + intent.getAction()); return null; }
+        if (Vpn.start(cls, intent)) return intent.getComponent();   // the VPN service runs in the app's VPN extension
         Droid.runOnMain(new Runnable() { public void run() {
             final Service s = get(cls); if (s == null) return;
             final int id = ++sStartId;
@@ -44,11 +45,14 @@ public final class Services {
         }});
         return intent.getComponent();
     }
-    public static boolean stop(Intent intent) { String cls = name(intent); return cls != null && stopNamed(cls); }
+    public static boolean stop(Intent intent) { String cls = name(intent); return cls != null && (Vpn.stop(cls) || stopNamed(cls)); }
+    /** the services running now */
+    public static synchronized List<Service> running() { return new ArrayList<Service>(sRunning.values()); }
     public static void stopSelf(Service s) { for (Map.Entry<String, Service> e : new HashMap<String, Service>(sRunning).entrySet()) if (e.getValue() == s) stopNamed(e.getKey()); }
     static boolean stopNamed(String cls) {
         final Service s = sRunning.remove(cls); if (s == null) return false;
         Droid.guard("Service.onDestroy", new Runnable() { public void run() { s.onDestroy(); s.lab$stopped(); } });
+        Vpn.stopped(s);
         return true;
     }
     public static boolean bind(Context c, final Intent intent, final ServiceConnection conn) {
@@ -61,6 +65,9 @@ public final class Services {
             sBound.put(conn, new Object[] { null, intent });
             Droid.be.post(new Runnable() { public void run() { Droid.guard("onServiceConnected", new Runnable() { public void run() { conn.onServiceConnected(cn, ext); } }); } }, 0);
             return true;
+        }
+        if (Vpn.host != null && Vpn.host.remote() && Vpn.isVpn(cls)) {   // it runs in another process (the VPN extension): no binder reaches it
+            Droid.missing("bindService to the VPN service from the app (on iPhone it runs in the VPN extension)"); return false;
         }
         Droid.be.post(new Runnable() { public void run() {
             final Service s = get(cls); if (s == null) return;

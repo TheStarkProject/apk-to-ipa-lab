@@ -34,12 +34,16 @@ public class ConnectivityManager {
 
     // with the converter's offline setting, as Android in airplane mode: no network at all (lab.droid.Offline)
     public Network getActiveNetwork() { return Offline.on() ? null : Network.DEFAULT; }
-    public Network[] getAllNetworks() { return Offline.on() ? new Network[0] : new Network[] { Network.DEFAULT }; }
+    public Network[] getAllNetworks() { return Offline.on() ? new Network[0] : lab.droid.Vpn.up ? new Network[] { Network.DEFAULT, Network.VPN } : new Network[] { Network.DEFAULT }; }
     @Deprecated public NetworkInfo getActiveNetworkInfo() { return Offline.on() ? null : new NetworkInfo(TYPE_WIFI, 0, "WIFI", ""); }
     @Deprecated public NetworkInfo getNetworkInfo(int type) { return type == TYPE_WIFI ? getActiveNetworkInfo() : null; }
     @Deprecated public NetworkInfo getNetworkInfo(Network n) { return getActiveNetworkInfo(); }
     @Deprecated public NetworkInfo[] getAllNetworkInfo() { return Offline.on() ? new NetworkInfo[0] : new NetworkInfo[] { getActiveNetworkInfo() }; }
-    public NetworkCapabilities getNetworkCapabilities(Network n) { return n == null || Offline.on() ? null : NetworkCapabilities.online(); }
+    public NetworkCapabilities getNetworkCapabilities(Network n) {
+        if (n == null || Offline.on()) return null;
+        if (Network.VPN.equals(n)) return lab.droid.Vpn.up ? NetworkCapabilities.vpn() : null;
+        return NetworkCapabilities.online();
+    }
     public LinkProperties getLinkProperties(Network n) { return new LinkProperties(); }
     public boolean isActiveNetworkMetered() { return false; }
     public int getRestrictBackgroundStatus() { return RESTRICT_BACKGROUND_STATUS_DISABLED; }

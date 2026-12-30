@@ -1,0 +1,12 @@
+# personalDNSfilter (F-Droid): a DNS-filtering VPN app that starts its VPN when it opens. The iPhone Simulator runs no VPNs,
+# so its VPN service runs in the app and the test flow (ci/droid/vpn.swift) sends DNS queries and pings through the app's
+# own tunnel once it is up (no screen reading: it stalls on the Intel Simulator, Dec 29).
+# Its first start downloads and indexes a 430,000-name block list for about a minute, so the test runs again on a second start
+wait 70
+shot first-start
+memory in-app
+relaunch
+wait 45
+shot second-start
+memory second-start
+vpnlog

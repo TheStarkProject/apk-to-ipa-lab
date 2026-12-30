@@ -272,6 +272,7 @@ public final class Droid {
     public static void launch(final Intent intent, final int requestCode, final Activity from) {
         String cls = intent.getComponent() == null ? null : intent.getComponent().getClassName();
         if (cls == null) {
+            if (Vpn.PREPARE.equals(intent.getAction())) { Vpn.ask(requestCode, from); return; }   // VpnService.prepare's: iOS asks to add the VPN
             if (Extensions.intent(intent, requestCode, from)) return;   // links to other apps, pickers, camera (lab.droid.links)
             String act = intent.getAction();
             // the app's own activity whose intent-filter names this action (apps often start their screens this way)

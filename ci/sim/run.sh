@@ -274,7 +274,7 @@ PYREP
     RL=0   # restarts of the app by relaunch or update: each writes its output to sim-console-N.log
     LOGNOW() { [ "$RL" = 0 ] && echo "$OUT/sim-console.log" || echo "$OUT/sim-console-$RL.log"; }
     LAUNCH2() {   # start the app again, its output kept (sim-console-N.log)
-      RL=$((RL+1)); RUN "$1" xcrun simctl launch --stdout="$OUT/sim-console-$RL.log" --stderr="$OUT/sim-console-$RL.log" "$UDID" "$BID" ${SIM_APP_ARGS:-}; }
+      local w="$1"; shift; RL=$((RL+1)); RUN "$w" xcrun simctl launch --stdout="$OUT/sim-console-$RL.log" --stderr="$OUT/sim-console-$RL.log" "$UDID" "$BID" ${SIM_APP_ARGS:-} "$@"; }
     while IFS= read -r line <&3 || [ -n "$line" ]; do
       line="${line%$'\r'}"; cmd="${line%% *}"; arg="${line#"$cmd"}"; arg="${arg# }"
       read -r a b c d <<< "$arg"
@@ -374,8 +374,8 @@ PYREP
         serve)   # serve a folder of ci/sim (test fixtures, e.g. a podcast feed) on 127.0.0.1:PORT; the Simulator shares the Mac's network
           python3 -m http.server "${b:-8765}" --bind 127.0.0.1 --directory "$HERE/$a" > "$OUT/serve.log" 2>&1 & SRV=$!
           sleep 1; echo "serve $a on port ${b:-8765}" >> "$OUT/sim.md";;
-        relaunch) timeout 60 xcrun simctl terminate "$UDID" "$BID" > /dev/null 2>&1; sleep 2   # quit and start again: do saves survive?
-          LAUNCH2 "relaunch"; GONE="";;
+        relaunch) timeout 60 xcrun simctl terminate "$UDID" "$BID" > /dev/null 2>&1; sleep 2   # quit and start again: do saves survive? ("relaunch ARGS": with launch arguments, e.g. -LabVpnTunnel YES)
+          LAUNCH2 "relaunch${arg:+ $arg}" $arg; GONE="";;
         away)   # another app to the front (Settings), as pressing Home or switching apps does: this one goes to the background
           RUN "away (Settings to the front)" xcrun simctl launch "$UDID" com.apple.Preferences;;
         back)   # this app to the front again (no restart: the same process, if iOS kept it)
@@ -397,6 +397,8 @@ PYREP
           ok_=""; for t in 1 2 3 4 5; do grep -aqF -- "$arg" "$(LOGNOW)" 2>/dev/null && { ok_=1; break; }; sleep 2; done
           if [ -n "$ok_" ]; then echo "logexpect \"$arg\": PASS" >> "$OUT/sim.md"; EP=$((EP+1))
           else echo "logexpect \"$arg\": FAIL (not in $(basename "$(LOGNOW)"))" >> "$OUT/sim.md"; EF=$((EF+1)); fi;;
+        vpnlog)   # what the app's VPN did (the droid-vpn lines: tunnel up, the test flow's times, packets moved) in both launches
+          { echo "vpnlog:"; cat "$OUT"/sim-console*.log 2>/dev/null | grep -a "droid-vpn\|VPN extension\|droid-crash" | sed 's/.*droid-vpn: /  vpn: /; s/.*perf: /  perf: /' | cut -c1-400 | head -60; } >> "$OUT/sim.md";;
         grant)   # answer an iOS permission ahead (location, photos, contacts, microphone...): its alert then never shows. Quits the app if running
           RUN "grant $a" xcrun simctl privacy "$UDID" grant "$a" "$BID";;
         face)   # "face enroll" sets up Face ID on the Simulator, "face match" / "face nomatch" answers the Face ID sheet showing now
@@ -479,7 +481,7 @@ PM
           if [ "$got" = "$arg" ]; then echo "typed \"$arg\": PASS" >> "$OUT/sim.md"; EP=$((EP+1))
           else echo "typed \"$arg\": FAIL (the text box holds \"$got\")" >> "$OUT/sim.md"; EF=$((EF+1)); fi;;
         memory)   # memory of the app and of its extensions (a keyboard has about 48-70 MB before iOS stops it): macOS footprint
-          { echo "memory $a:"; for mp in $(pgrep -f "/$EXE\$" ; pgrep -f "\.appex/$EXE"); do
+          { echo "memory $a:"; for mp in $(pgrep -f "/$EXE( |\$)" ; pgrep -f "\.appex/$EXE"); do
               pth=$(ps -o command= -p "$mp" 2>/dev/null | cut -c1-200); fp=$(footprint -p "$mp" 2>/dev/null | grep -m1 -iE "^ *(phys_footprint|Footprint):|footprint" | tr -s ' ')
               echo "  pid $mp ${pth##*/Bundle/Application/} : ${fp:-$(ps -o rss= -p "$mp" | awk '{printf "rss %d MB", $1/1024}')}"; done | sort -u; } >> "$OUT/sim.md";;
         groupfiles)   # the pictures the app drew for its iPhone widgets (droid-widgets/ in its app group, or its own folder without one)

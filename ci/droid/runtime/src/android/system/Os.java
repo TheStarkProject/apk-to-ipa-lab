@@ -113,16 +113,26 @@ public final class Os {
     }
     public static void fsync(FileDescriptor fd) throws ErrnoException { try { fd.sync(); } catch (Exception e) { throw new ErrnoException("fsync", EINVAL, e); } }
     public static void fdatasync(FileDescriptor fd) throws ErrnoException { fsync(fd); }
-    public static void close(FileDescriptor fd) throws ErrnoException {}
+    /** a descriptor from a file the app opened through Java stays to Java (its stream closes it); others (pipes, the VPN's) close for real */
+    public static void close(FileDescriptor fd) throws ErrnoException { if (fd != null && lab.droid.FdFiles.of(fd) == null && lab.droid.Posix.impl != null) lab.droid.Posix.impl.close(fd); }
     public static void posix_fallocate(FileDescriptor fd, long offset, long length) throws ErrnoException {}
     public static long lseek(FileDescriptor fd, long offset, int whence) throws ErrnoException { throw new ErrnoException("lseek", ENOSYS); }
     public static FileDescriptor open(String path, int flags, int mode) throws ErrnoException { throw new ErrnoException("open", ENOSYS); }
-    public static FileDescriptor dup(FileDescriptor fd) throws ErrnoException { throw new ErrnoException("dup", ENOSYS); }
-    public static FileDescriptor[] pipe() throws ErrnoException { throw new ErrnoException("pipe", ENOSYS); }
-    public static FileDescriptor[] pipe2(int flags) throws ErrnoException { throw new ErrnoException("pipe2", ENOSYS); }
-    public static int fcntlInt(FileDescriptor fd, int cmd, int arg) throws ErrnoException { return 0; }
-    public static int fcntlVoid(FileDescriptor fd, int cmd) throws ErrnoException { return 0; }
-    public static int poll(StructPollfd[] fds, int timeoutMs) throws ErrnoException { throw new ErrnoException("poll", ENOSYS); }
+    public static FileDescriptor dup(FileDescriptor fd) throws ErrnoException { return lab.droid.Posix.get("dup").dup(fd); }
+    public static FileDescriptor[] pipe() throws ErrnoException { return lab.droid.Posix.get("pipe").pipe(); }
+    public static int read(FileDescriptor fd, byte[] b, int off, int n) throws ErrnoException, java.io.InterruptedIOException { return lab.droid.Posix.get("read").read(fd, b, off, n); }
+    public static int read(FileDescriptor fd, java.nio.ByteBuffer b) throws ErrnoException, java.io.InterruptedIOException { return lab.droid.Posix.get("read").read(fd, b); }
+    public static int write(FileDescriptor fd, byte[] b, int off, int n) throws ErrnoException, java.io.InterruptedIOException { return lab.droid.Posix.get("write").write(fd, b, off, n); }
+    public static int write(FileDescriptor fd, java.nio.ByteBuffer b) throws ErrnoException, java.io.InterruptedIOException { return lab.droid.Posix.get("write").write(fd, b); }
+    public static void socketpair(int domain, int type, int protocol, FileDescriptor fd1, FileDescriptor fd2) throws ErrnoException { lab.droid.Posix.get("socketpair").socketpair(domain, type, protocol, fd1, fd2); }
+    public static FileDescriptor[] pipe2(int flags) throws ErrnoException {
+        FileDescriptor[] p = pipe();
+        if ((flags & O_NONBLOCK) != 0) for (FileDescriptor d : p) lab.droid.Posix.impl.fcntl(d, F_SETFL, O_NONBLOCK);
+        return p;
+    }
+    public static int fcntlInt(FileDescriptor fd, int cmd, int arg) throws ErrnoException { return lab.droid.Posix.impl == null || lab.droid.FdFiles.of(fd) != null ? 0 : lab.droid.Posix.impl.fcntl(fd, cmd, arg); }
+    public static int fcntlVoid(FileDescriptor fd, int cmd) throws ErrnoException { return lab.droid.Posix.impl == null || lab.droid.FdFiles.of(fd) != null ? 0 : lab.droid.Posix.impl.fcntl(fd, cmd, 0); }
+    public static int poll(StructPollfd[] fds, int timeoutMs) throws ErrnoException { return lab.droid.Posix.get("poll").poll(fds, timeoutMs); }
     public static FileDescriptor socket(int domain, int type, int protocol) throws ErrnoException { throw new ErrnoException("socket", ENOSYS); }
     public static FileDescriptor eventfd(int initval, int flags) throws ErrnoException { throw new ErrnoException("eventfd", ENOSYS); }
     public static FileDescriptor memfd_create(String name, int flags) throws ErrnoException { throw new ErrnoException("memfd_create", ENOSYS); }

@@ -34,6 +34,7 @@ public final class Broadcasts {
     public static void send(Context c, Intent intent) { send(c, intent, false, null, null, 0, null, null); }
 
     public static void send(final Context c, final Intent intent, final boolean ordered, final BroadcastReceiver finalReceiver, Handler h, int code, String data, Bundle extras) {
+        if (Vpn.inTunnel) Vpn.relay(intent, false);   // sent in the VPN extension: the app hears it too
         String pkg = intent.getPackage() != null ? intent.getPackage() : intent.getComponent() != null ? intent.getComponent().getPackageName() : null;
         if (pkg != null && !pkg.equals(Droid.res.pkg)) {   // another app's receiver
             if (!Extensions.outbound(intent, "broadcast")) Droid.missing("broadcast to " + pkg + " " + intent.getAction());
