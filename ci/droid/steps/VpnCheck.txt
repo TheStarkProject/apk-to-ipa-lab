@@ -1,0 +1,9 @@
+# VPN Check (ci/droid/vpncheck): the Linux test bench has no iPhone VPN, so Connect must end at once with "not allowed"
+# (VpnService.prepare's intent answered RESULT_CANCELED) instead of waiting forever
+wait 1500
+shot 01-app
+expect text:VPN: off
+tap text:Connect
+wait 1000
+shot 02-after-connect
+expect text:VPN: not allowed

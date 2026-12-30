@@ -68,6 +68,10 @@ Where Android uses a Google or system service, the converted app uses Apple's ow
 - **Google ads (AdMob):** swapped for Google's own iPhone ads kit, with your iPhone ad codes. See
   [TUTORIAL.md](TUTORIAL.md#apps-with-google-ads-admob).
 - **Keyboards, home-screen widgets and share targets:** an iPhone keyboard, WidgetKit widgets and the share sheet.
+- **VPN apps:** Android's VPN service becomes an iPhone VPN (a Network Extension packet tunnel, shown in Settings >
+  VPN). **It needs a paid Apple developer account:** iPhone only switches a VPN on when the IPA is signed with a
+  paid account whose profiles have the Network Extensions capability. With a free Apple ID (SideStore, AltStore) the
+  app installs and opens, but its VPN can't be added. See [TUTORIAL.md](TUTORIAL.md#vpn-apps-paid-account-needed).
 - **Camera, video and media players:** camera2, CameraX, VideoView and Media3/ExoPlayer go through Apple's camera
   and video frameworks.
 - **Offline switch:** the app runs as if the phone were in airplane mode, so apps and games with an offline mode use it.

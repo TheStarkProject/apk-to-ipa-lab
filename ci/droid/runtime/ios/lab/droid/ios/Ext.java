@@ -50,6 +50,23 @@ public final class Ext {
         }
         return kb;
     }
+    private static String point;
+    /** the extension's kind (its Info.plist's NSExtensionPointIdentifier), or "" for the app */
+    static String point() {
+        if (point == null) {
+            String p = "";
+            try {
+                if (inExtension()) {
+                    NSObject e = NSBundle.getMainBundle().getInfoDictionary().get(new NSString("NSExtension"));
+                    if (e instanceof NSDictionary) { NSObject x = ((NSDictionary<?, ?>) e).get(new NSString("NSExtensionPointIdentifier")); if (x != null) p = x.toString(); }
+                }
+            } catch (Throwable t) { /* the app */ }
+            point = p;
+        }
+        return point;
+    }
+    /** running as the app's VPN (a Network Extension packet tunnel, lab.droid.ios.IosVpn) */
+    static boolean isTunnel() { return point().equals("com.apple.networkextension.packet-tunnel"); }
     static String group() {
         for (NSBundle b : new NSBundle[] { NSBundle.getMainBundle() }) {
             NSDictionary<?, ?> d = b.getInfoDictionary(); if (d == null) continue;
@@ -156,9 +173,11 @@ public final class Ext {
                 catch (Throwable t) { Foundation.log("droid: extension class " + c + ": " + t); }
             }
         } catch (Throwable t) { Foundation.log("droid: extension classes: " + t); }
+        // the VPN: iOS makes LabTunnel (libLabVpn.dylib, beside the program), whose calls go to IosVpn
+        if (isTunnel()) IosVpn.extensionMain();
         // the view controllers iOS makes by name (LabKeyboard, LabShare) are small Swift classes beside the program:
         // they hand their events to hook() below
-        try {
+        else try {
             Bro.addSearchPath(NSBundle.getMainBundle().getBundlePath());
             Bro.bind(Swift.class);
             Swift.lab_ext_set_hook(org.robovm.rt.VM.getCallbackMethodImpl(Ext.class.getDeclaredMethod("hook", int.class, long.class)));

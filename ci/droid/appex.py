@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The app's iPhone extensions, made from its Android components (build.sh, after MobiVM's builds).
 
-  appex.py kinds    RES_JSON                    -> what the app offers: keyboard (an input method service), widgets
+  appex.py kinds    RES_JSON                    -> what the app offers: keyboard (an input method service), widgets, share, vpn
   appex.py plistfix RES_JSON INFO_PLIST BID     -> the app's own Info.plist: its app group, and the link its widgets open
   appex.py inject   RES_JSON TARGET BID ENT     -> add the extensions to an .app folder (Simulator) or an .ipa file
 
@@ -14,7 +14,13 @@ built with Xcode's swiftc, so only on a Mac). The app draws its widgets as pictu
 (lab.droid.Widgets); the extension shows them, with links to the places to tap. Frameworks/libLabWidgets.dylib lets the
 app ask WidgetKit to show a new picture at once.
 
-ENT is an entitlements file to sign with (the app group), written here; the caller signs where codesign is real.
+An Android VPN app (a VpnService) gets an iPhone VPN: PlugIns/VPN.appex, a Network Extension packet tunnel that runs a
+copy of the app's program (lab.droid.ios.IosVpn starts its VPN service there), with libLabVpn.dylib (ci/droid/vpn.swift)
+beside it and in the app's Frameworks/. iOS only lets such a tunnel run when the IPA is signed with a paid Apple developer
+account whose profiles have the Network Extensions capability (packet-tunnel-provider); free Apple IDs can't.
+
+ENT is an entitlements file to sign with (the app group, and the Network Extension one for a VPN), written here; the caller
+signs where codesign is real.
 """
 import json, os, plistlib, re, shutil, subprocess, sys, tempfile, zipfile
 
@@ -37,6 +43,8 @@ def kinds(m):
         out.append("smsfilter")
     if alarm_clock(m):
         out.append("alarm")
+    if vpn_service(m):
+        out.append("vpn")
     return out
 
 
@@ -98,6 +106,15 @@ def sms_filter(m):
             if "android.provider.Telephony.SMS_RECEIVED" in a and int(f.get("priority") or 0) > 0:
                 return True
     return False
+
+
+def vpn_service(m):
+    """the app's VpnService (needs BIND_VPN_SERVICE, or takes android.net.VpnService), as lab.droid.Vpn finds it"""
+    for cls, c in (m.get("components") or {}).items():
+        if c.get("kind") == "service" and c.get("enabled") != "false" and (
+                c.get("permission") == "android.permission.BIND_VPN_SERVICE" or "android.net.VpnService" in (c.get("actions") or [])):
+            return cls
+    return None
 
 
 def share_targets(m):
@@ -620,8 +637,34 @@ def share_plist(app, bid, label, rule):
     return p
 
 
-def entitlements(bid):
-    return {"com.apple.security.application-groups": [group(bid)]}
+def entitlements(bid, vpn=False):
+    e = {"com.apple.security.application-groups": [group(bid)]}
+    if vpn:   # (granted only in a paid developer account's profiles; a free Apple ID's signing leaves it out)
+        e["com.apple.developer.networking.networkextension"] = ["packet-tunnel-provider"]
+    return e
+
+
+VPN_SWIFT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "vpn.swift")
+
+
+def vpn_dylib(sim, out):
+    """libLabVpn.dylib: the app's side of its iPhone VPN and the extension's packet tunnel (ci/droid/vpn.swift)"""
+    return swiftc(sim, "-emit-library", "-application-extension", "-module-name", "LabVpn", "-Xlinker", "-install_name",
+                  "-Xlinker", "@rpath/libLabVpn.dylib", "-o", out, VPN_SWIFT)
+
+
+def vpn_plist(app, bid, label):
+    p = {k: app[k] for k in COPY if k in app}
+    p.update({
+        "CFBundleDisplayName": label, "CFBundleName": label, "CFBundleExecutable": app["CFBundleExecutable"],
+        "CFBundleIdentifier": bid + ".vpn", "CFBundleInfoDictionaryVersion": "6.0", "CFBundlePackageType": "XPC!",
+        "LabAppGroup": group(bid),
+        "NSExtension": {
+            "NSExtensionPointIdentifier": "com.apple.networkextension.packet-tunnel",
+            "NSExtensionPrincipalClass": "LabTunnel",
+        },
+    })
+    return p
 
 
 def add_to_app(app_dir, m, bid, res=None, sim=False):
@@ -635,7 +678,7 @@ def add_to_app(app_dir, m, bid, res=None, sim=False):
     for k in kinds(m):
         if k == "widgets":
             made += add_widgets(app_dir, info, m, bid, res or {}, label, sim)
-        if k in ("keyboard", "share", "smsfilter") and not shutil.which("xcrun"):
+        if k in ("keyboard", "share", "smsfilter", "vpn") and not shutil.which("xcrun"):
             print(f"appex: the {k} extension needs Xcode's Swift compiler (a Mac): this build has none, so it stays inside the app")
             continue
         if k == "keyboard":
@@ -666,6 +709,14 @@ def add_to_app(app_dir, m, bid, res=None, sim=False):
             e = java_appex(app_dir, info, "Share", share_plist(info, bid, sl, activation_rule(m)), sim)
             if e:
                 made.append(e); print(f"appex: share sheet entry {bid}.share \"{sl}\" added ({mb(e)} MB, a copy of the app's program)")
+        if k == "vpn":
+            fw = os.path.join(app_dir, "Frameworks"); os.makedirs(fw, exist_ok=True)
+            if not vpn_dylib(sim, os.path.join(fw, "libLabVpn.dylib")):
+                print("appex: the VPN library didn't build: the app's VPN can't be switched on"); continue
+            e = java_appex(app_dir, info, "VPN", vpn_plist(info, bid, label), sim, lib="vpn")
+            if e:
+                made.append(e); print(f"appex: VPN extension {bid}.vpn added for {vpn_service(m)} ({mb(e)} MB, a copy of the app's program); "
+                                      "it switches on only with a paid Apple developer account's signing (Network Extensions)")
     return made
 
 
@@ -673,14 +724,21 @@ def mb(d):
     return sum(os.path.getsize(os.path.join(a, x)) for a, _, fs in os.walk(d) for x in fs) // 1048576
 
 
-def java_appex(app_dir, info, name, plist, sim):
+def java_appex(app_dir, info, name, plist, sim, lib="ext"):
     """an extension that runs the app's own program (lab.droid.ios.Ext starts it as the extension)"""
     exe = info["CFBundleExecutable"]
     ext = os.path.join(app_dir, "PlugIns", name + ".appex")
     if os.path.exists(ext):
         shutil.rmtree(ext)
     os.makedirs(ext)
-    if not ext_dylib(sim, os.path.join(ext, "libLabExt.dylib")):
+    if lib == "vpn":
+        made = os.path.join(app_dir, "Frameworks", "libLabVpn.dylib")
+        if os.path.isfile(made):
+            shutil.copy2(made, os.path.join(ext, "libLabVpn.dylib"))
+        elif not vpn_dylib(sim, os.path.join(ext, "libLabVpn.dylib")):
+            shutil.rmtree(ext, ignore_errors=True)
+            return None
+    elif not ext_dylib(sim, os.path.join(ext, "libLabExt.dylib")):
         shutil.rmtree(ext, ignore_errors=True)
         return None
     shutil.copy2(os.path.join(app_dir, exe), os.path.join(ext, exe))
@@ -739,10 +797,10 @@ def inject(res_json, target, bid, ent_path):
     res = json.load(open(res_json, encoding="utf-8"))
     m = res.get("manifest", {})
     if not kinds(m):
-        print("appex: no keyboard, widget, tile, ongoing work, share target or SMS filter in this app")
+        print("appex: no keyboard, widget, tile, ongoing work, share target, SMS filter or VPN in this app")
         return 0
     with open(ent_path, "wb") as f:
-        plistlib.dump(entitlements(bid), f)
+        plistlib.dump(entitlements(bid, "vpn" in kinds(m)), f)
     if os.path.isdir(target):
         add_to_app(target, m, bid, res, sim=True)
         return 0
