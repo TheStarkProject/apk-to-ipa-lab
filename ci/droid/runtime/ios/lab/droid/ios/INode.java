@@ -686,8 +686,10 @@ final class INode extends Node {
         }
         // the box VoiceOver outlines: cut to the parents, as Android cuts a view to its parent (clipChildren) and TalkBack
         // outlines only what shows (AntennaPod's 80 pt tab buttons sit in a 64 pt bar, and ran past the iPhone SE's edge)
+        // @ByVal: without it MobiVM handed the box back as a pointer, and on Intel Simulators (where a CGRect comes back
+        // through a hidden first argument) it read that argument as the view itself, so the first accessibility read ended the app
         @org.robovm.objc.annotation.Method(selector = "accessibilityFrame")
-        public CGRect lab$axFrame() {
+        public @org.robovm.rt.bro.annotation.ByVal CGRect lab$axFrame() {
             CGRect r = getBounds();
             try {
                 for (UIView v = getSuperview(); v != null && !(v instanceof UIScrollView); v = v.getSuperview()) {

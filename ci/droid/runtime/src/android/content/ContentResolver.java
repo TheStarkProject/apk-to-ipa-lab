@@ -18,6 +18,9 @@ public class ContentResolver {
         ContentProvider p = sProviders.get(uri.getAuthority());
         // Android's media index (photos, videos, music, files): the runtime's own, over the app's storage
         if (p == null && "media".equals(uri.getAuthority())) p = lab.droid.MediaProvider.get();
+        // the phone's contacts and calendars (iPhone's Contacts and Calendar)
+        if (p == null && ("com.android.contacts".equals(uri.getAuthority()) || "contacts".equals(uri.getAuthority()))) p = lab.droid.ContactsProvider.get();
+        if (p == null && "com.android.calendar".equals(uri.getAuthority())) p = lab.droid.CalendarProvider.get();
         return p;
     }
     public final ContentProviderClient acquireContentProviderClient(Uri uri) { ContentProvider p = provider(uri); return p == null ? null : new ContentProviderClient(p); }

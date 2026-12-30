@@ -33,6 +33,8 @@ public final class IosExtras implements Extras {
         IosExtras x = new IosExtras((IosBackend) Droid.be);
         Extras.Holder.extras = x;
         GlHolder.set(x.gl);
+        IosHaptics.install(); IosGamepads.install(); IosNsd.install(); IosPip.install(); IosBle.install();
+        IosFeatures.install(x);
     }
 
     final IosBackend be; final Gl gl = IosAngle.ON ? new IosGlM() : new IosGl();   // IosGlM: through Metal (IosAngle)
@@ -40,19 +42,32 @@ public final class IosExtras implements Extras {
     private final Set<Object> keep = Collections.synchronizedSet(new HashSet<Object>());
     IosExtras(IosBackend be) { this.be = be; }
 
-    private UIViewController top() {
+    UIViewController top() {
         UIViewController c = be.vc;
         while (c.getPresentedViewController() != null && !c.getPresentedViewController().isBeingDismissed()) c = c.getPresentedViewController();
         return c;
     }
-    private void present(UIViewController c) {
+    /** Android queues screens started back to back; UIKit drops a sheet asked for while another is still sliding in. */
+    private long busyUntil;
+    void whenFree(final Runnable r) {
+        long wait = busyUntil - System.currentTimeMillis();
+        UIViewController t = top();
+        if (wait <= 0 && (t.isBeingPresented() || t.getTransitionCoordinator() != null)) wait = 150;
+        if (wait > 0) { org.robovm.apple.dispatch.DispatchQueue.getMainQueue().after(wait, TimeUnit.MILLISECONDS, new Runnable() { public void run() { whenFree(r); } }); return; }
+        busyUntil = System.currentTimeMillis() + 600;   // the sheet's slide-in; its completion frees it sooner
+        r.run();
+    }
+    void present(final UIViewController c) {
+        whenFree(new Runnable() { public void run() { presentNow(c); } });
+    }
+    private void presentNow(UIViewController c) {
         UIViewController t = top();
         if (c.getPopoverPresentationController() != null) {   // iPad: anchor popovers in the middle
             c.getPopoverPresentationController().setSourceView(t.getView());
             CGRect b = t.getView().getBounds();
             c.getPopoverPresentationController().setSourceRect(new CGRect(b.getWidth() / 2, b.getHeight() / 2, 1, 1));
         }
-        t.presentViewController(c, true, null);
+        t.presentViewController(c, true, new Runnable() { public void run() { busyUntil = 0; } });
     }
     private File cache(String sub) { File d = new File(new File(be.dataDir(), "cache"), sub); d.mkdirs(); return d; }
     private static void copy(File from, File to) throws IOException {

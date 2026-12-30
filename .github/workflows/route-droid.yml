@@ -7,7 +7,7 @@ name: route-droid
 on:
   workflow_dispatch:
     inputs:
-      apk: { default: "testapp", description: "APK URL, a release asset as tag/file, fdroid:PACKAGE, 'testapp', 'mediacheck', 'homecheck' or 'vpncheck' (built from ci/droid)" }
+      apk: { default: "testapp", description: "APK URL, a release asset as tag/file, fdroid:PACKAGE, 'testapp', 'mediacheck', 'homecheck', 'vpncheck' or 'featcheck' (built from ci/droid)" }
       name: { default: "LabCheck" }
       ios: { default: "true", description: "also build the IPA on a Mac (false = Linux checks only)" }
       wait: { default: "30", description: "seconds to watch the app in the Simulator" }
@@ -68,11 +68,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4   # featcheck: the feature test app is an ordinary Gradle project
+        if: ${{ inputs.apk == 'featcheck' }}
+        with: { gradle-version: "8.11.1" }
       - name: Get the APK
         run: |
           mkdir -p in
           case "$APK_IN" in
             testapp) ci/droid/testapp/build-apk.sh in/app.apk ;;
+            featcheck) gradle -p ci/droid/featcheck --no-daemon -q assembleDebug && cp ci/droid/featcheck/app/build/outputs/apk/debug/app-debug.apk in/app.apk ;;
             mediacheck) ci/droid/mediacheck/build-apk.sh in/app.apk ;;
             homecheck) ci/droid/homecheck/build-apk.sh in/app.apk ;;
             vpncheck) ci/droid/vpncheck/build-apk.sh in/app.apk ;;

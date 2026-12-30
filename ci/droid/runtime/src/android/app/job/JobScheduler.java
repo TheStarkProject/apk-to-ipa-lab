@@ -30,8 +30,8 @@ public abstract class JobScheduler {
             plan(job, job.minLatency, 0); return RESULT_SUCCESS;
         }
         public int enqueue(JobInfo job, JobWorkItem work) { return schedule(job); }
-        public void cancel(int id) { synchronized (sPending) { sPending.remove(id); bump(id); } }
-        public void cancelAll() { synchronized (sPending) { for (Integer id : new ArrayList<Integer>(sPending.keySet())) bump(id); sPending.clear(); } }
+        public void cancel(int id) { synchronized (sPending) { sPending.remove(id); bump(id); } lab.droid.Background.cancel("job " + id); }
+        public void cancelAll() { synchronized (sPending) { for (Integer id : new ArrayList<Integer>(sPending.keySet())) { bump(id); lab.droid.Background.cancel("job " + id); } sPending.clear(); } }
         public List<JobInfo> getAllPendingJobs() { synchronized (sPending) { return new ArrayList<JobInfo>(sPending.values()); } }
         public JobInfo getPendingJob(int id) { synchronized (sPending) { return sPending.get(id); } }
     };
@@ -64,11 +64,13 @@ public abstract class JobScheduler {
     private static void plan(final JobInfo job, long delay, final int attempt) {
         final int gen;
         synchronized (sPending) { sPending.put(job.id, job); gen = bump(job.id); }
-        Droid.be.post(new Runnable() { public void run() {
+        // also run on iPhone's background wakes once the app has left the screen (lab.droid.Background)
+        Runnable r = lab.droid.Background.at("job " + job.id, System.currentTimeMillis() + Math.max(0, delay), new Runnable() { public void run() {
             synchronized (sPending) { Integer g = sGeneration.get(job.id); if (g == null || g != gen) return; if (!job.periodic) sPending.remove(job.id); }
             start(job, attempt);
             if (job.periodic) plan(job, job.interval, 0);
-        }}, Math.max(0, delay));
+        }});
+        Droid.be.post(r, Math.max(0, delay));
     }
     private static void start(final JobInfo job, final int attempt) { startWith(job, attempt, null); }
     private static void startWith(final JobInfo job, final int attempt, final android.net.Uri[] triggered) {

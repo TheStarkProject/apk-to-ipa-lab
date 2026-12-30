@@ -28,6 +28,8 @@ public abstract class Service extends ContextWrapper implements ComponentCallbac
     public final void startForeground(int id, Notification n, int type) { startForeground(id, n); }
     public final void stopForeground(boolean remove) { if (remove) lab$fgRemove(); }
     private int lab$fgId = -1;
+    /** the service stopped: as on Android, its foreground notification goes with it */
+    public final void lab$stopped() { lab$fgRemove(); }
     private void lab$fgRemove() { if (lab$fgId >= 0) new NotificationManager().cancel(lab$fgId); lab$fgId = -1; }
     public static final int STOP_FOREGROUND_LEGACY = 0;
     public final void stopForeground(int flags) { if ((flags & STOP_FOREGROUND_REMOVE) != 0) lab$fgRemove(); }

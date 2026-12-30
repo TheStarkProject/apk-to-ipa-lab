@@ -18,9 +18,10 @@ final class IosWidgets implements Widgets.Renderer {
     IosWidgets(IosBackend be) { this.be = be; }
 
     static void install(IosBackend be) {
-        if (Widgets.providers().isEmpty()) return;
-        Widgets.renderer = new IosWidgets(be);
-        Widgets.reload = new Runnable() { public void run() { Reload.reload(); } };
+        boolean widgets = !Widgets.providers().isEmpty();
+        if (!widgets && lab.droid.Tiles.services().isEmpty()) return;
+        if (widgets) Widgets.renderer = new IosWidgets(be);
+        Widgets.reload = new Runnable() { public void run() { Reload.reload(); } };   // also tells Control Center a tile changed
         // its library is found and bound here, beside the app's start: on the main thread at the first reload it held
         // the screen 1.5 s (AntennaPod on a CI Simulator, Dec 28)
         Thread t = new Thread(new Runnable() { public void run() { Reload.bind(); } }, "widgets-bind");

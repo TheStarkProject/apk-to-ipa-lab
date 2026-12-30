@@ -125,7 +125,7 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
         if (mFinished) return;
         for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityPreResumed(this);
         if (lifeLog()) lab.droid.Droid.log("droid: resume " + getClass().getName());
-        onResume(); mResumed = true;
+        onResume(); mResumed = true; lab.droid.Pip.resumed(this);
         lab.droid.Droid.mark(getClass().getSimpleName() + " resumed");
         for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityResumed(this);
         for (Application.ActivityLifecycleCallbacks c : allCallbacks()) c.onActivityPostResumed(this);
@@ -232,6 +232,8 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) { }
     public void onMultiWindowModeChanged(boolean m) { }
     public void onPictureInPictureModeChanged(boolean m) { }
+    public void onPictureInPictureModeChanged(boolean m, android.content.res.Configuration c) { onPictureInPictureModeChanged(m); }
+    public boolean onPictureInPictureRequested() { return false; }
     public void onTopResumedActivityChanged(boolean top) { }
 
     // ---- content ----
@@ -274,7 +276,7 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     public final Activity getParent() { return null; }
     public boolean isChangingConfigurations() { return false; }
     public boolean isInMultiWindowMode() { return false; }
-    public boolean isInPictureInPictureMode() { return false; }
+    public boolean isInPictureInPictureMode() { return lab.droid.Pip.active(this); }
     public boolean isVoiceInteraction() { return false; }
     public boolean isLocalVoiceInteractionSupported() { return false; }
     public boolean hasWindowFocus() { return mResumed; }
@@ -445,7 +447,11 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     public boolean dispatchKeyShortcutEvent(KeyEvent event) { return false; }
     public boolean dispatchTouchEvent(MotionEvent ev) { return onTouchEvent(ev); }
     public boolean dispatchTrackballEvent(MotionEvent ev) { return false; }
-    public boolean dispatchGenericMotionEvent(MotionEvent ev) { return false; }
+    public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+        onUserInteraction();
+        if (getWindow() != null && getWindow().superDispatchGenericMotionEvent(ev)) return true;
+        return onGenericMotionEvent(ev);
+    }
     public boolean dispatchPopulateAccessibilityEvent(android.view.accessibility.AccessibilityEvent e) { return false; }
     public boolean onTouchEvent(MotionEvent event) { return false; }
     public boolean onTrackballEvent(MotionEvent event) { return false; }
@@ -481,8 +487,8 @@ public class Activity extends ContextThemeWrapper implements LayoutInflater.Fact
     public void triggerSearch(String q, Bundle d) { }
     public void takeKeyEvents(boolean get) { }
     public void dump(String p, java.io.FileDescriptor fd, java.io.PrintWriter w, String[] a) { }
-    public void enterPictureInPictureMode() { }
-    public boolean enterPictureInPictureMode(PictureInPictureParams p) { return false; }
-    public void setPictureInPictureParams(PictureInPictureParams p) { }
+    public void enterPictureInPictureMode() { lab.droid.Pip.enter(this); }
+    public boolean enterPictureInPictureMode(PictureInPictureParams p) { return lab.droid.Pip.enter(this); }
+    public void setPictureInPictureParams(PictureInPictureParams p) { lab.droid.Pip.auto(this); }
     public android.view.WindowInsetsController getInsetsController() { return null; }
 }

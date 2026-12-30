@@ -521,9 +521,11 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     protected int[] onCreateDrawableState(int extra) { return getDrawableState(); }
     protected static int[] mergeDrawableStates(int[] base, int[] add) { int[] r = Arrays.copyOf(base, base.length + add.length); System.arraycopy(add, 0, r, base.length, add.length); return r; }
     public void jumpDrawablesToCurrentState() {}
-    public void setHapticFeedbackEnabled(boolean e) {}
-    public boolean performHapticFeedback(int c) { Droid.be.vibrate(10); return true; }
-    public boolean performHapticFeedback(int c, int flags) { return performHapticFeedback(c); }
+    private boolean lab$haptic = true;
+    public void setHapticFeedbackEnabled(boolean e) { lab$haptic = e; }
+    public boolean isHapticFeedbackEnabled() { return lab$haptic; }
+    public boolean performHapticFeedback(int c) { return isHapticFeedbackEnabled() && lab.droid.Haptics.feedback(c); }
+    public boolean performHapticFeedback(int c, int flags) { return (isHapticFeedbackEnabled() || (flags & 1) != 0) && lab.droid.Haptics.feedback(c); }
     public void setSoundEffectsEnabled(boolean e) {}
     public void playSoundEffect(int s) {}
     public void setKeepScreenOn(boolean k) {}
@@ -598,7 +600,16 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     public void setOnScrollChangeListener(OnScrollChangeListener l) { mScrollListener = l; }
     private OnApplyWindowInsetsListener lab$insetsL;
     public void setOnApplyWindowInsetsListener(OnApplyWindowInsetsListener l) { lab$insetsL = l; }
-    public void setOnGenericMotionListener(OnGenericMotionListener l) {}
+    private OnGenericMotionListener lab$onGeneric;
+    public void setOnGenericMotionListener(OnGenericMotionListener l) { lab$onGeneric = l; }
+    /** a game controller's sticks (SOURCE_JOYSTICK), as Android: the listener first, then onGenericMotionEvent */
+    public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (lab$onGeneric != null && isEnabled() && lab$onGeneric.onGenericMotion(this, e)) return true;
+        return onGenericMotionEvent(e);
+    }
+    public boolean onGenericMotionEvent(MotionEvent e) { return false; }
+    protected boolean dispatchGenericFocusedEvent(MotionEvent e) { return false; }
+    protected boolean dispatchGenericPointerEvent(MotionEvent e) { return false; }
     public void setOnDragListener(OnDragListener l) {}
     public void setOnHoverListener(OnHoverListener l) {}
     public WindowInsets onApplyWindowInsets(WindowInsets i) { return i; }
@@ -944,6 +955,7 @@ public class View implements Drawable.Callback, KeyEvent.Callback {
     public void scrollTo(int x, int y) { int ox = mScrollX, oy = mScrollY; mScrollX = x; mScrollY = y; if (ox != x || oy != y) lab$scrolled(ox, oy); }
     void lab$scrolled(final int ox, final int oy) {
         final View self = this;
+        if (this instanceof ViewGroup && !((ViewGroup) this).lab$nativeScroll()) { ViewGroup g = (ViewGroup) this; for (int i = 0; i < g.getChildCount(); i++) g.getChildAt(i).lab$pushFrame(); }
         Droid.guard("onScrollChanged", new Runnable() { public void run() { onScrollChanged(mScrollX, mScrollY, ox, oy); if (mScrollListener != null) mScrollListener.onScrollChange(self, mScrollX, mScrollY, ox, oy); } });
     }
     /** the user scrolled the native scroll view: record it without pushing it back */

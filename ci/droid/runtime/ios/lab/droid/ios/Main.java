@@ -21,6 +21,7 @@ public final class Main extends UIApplicationDelegateAdapter {
         window.makeKeyAndVisible();
         Droid.mark("window");
         Notifications.setup();
+        IosBackground.register(app);
         INode.warmTextInput(window);
         quickActions(app);
         if (opts != null && opts.getShortcutItem() != null) { lab.droid.Shortcuts.chosen(opts.getShortcutItem().getType()); return false; }
@@ -43,11 +44,11 @@ public final class Main extends UIApplicationDelegateAdapter {
     }
     @Override public void willResignActive(UIApplication app) { Droid.lifecycle("pause"); }
     @Override public void didBecomeActive(UIApplication app) { Droid.lifecycle("resume"); }
-    @Override public void didEnterBackground(UIApplication app) { Droid.lifecycle("stop"); }
-    @Override public void willEnterForeground(UIApplication app) { Droid.lifecycle("start"); }
+    @Override public void didEnterBackground(UIApplication app) { IosBackground.leaving(app); Droid.lifecycle("stop"); }
+    @Override public void willEnterForeground(UIApplication app) { IosBackground.back(app); Droid.lifecycle("start"); }
     @Override public void didReceiveMemoryWarning(UIApplication app) { Droid.lifecycle("lowmemory"); }
     // links into the app (its own URL schemes and https links) and push registration: lab.droid.links and IosExtras
-    @Override public boolean openURL(UIApplication app, NSURL url, UIApplicationOpenURLOptions o) { if (!lab.droid.Widgets.link(url.getAbsoluteString())) lab.droid.links.Links.inbound(url.getAbsoluteString()); return true; }
+    @Override public boolean openURL(UIApplication app, NSURL url, UIApplicationOpenURLOptions o) { String u = url.getAbsoluteString(); if (!lab.droid.Widgets.link(u) && !lab.droid.NotifyHub.link(u) && !lab.droid.Tiles.link(u)) lab.droid.links.Links.inbound(u); return true; }
     @Override public boolean continueUserActivity(UIApplication app, NSUserActivity a, org.robovm.objc.block.VoidBlock1<NSArray<UIResponder>> restore) {
         if (a.getWebpageURL() == null) return false;
         lab.droid.links.Links.inbound(a.getWebpageURL().getAbsoluteString()); return true;

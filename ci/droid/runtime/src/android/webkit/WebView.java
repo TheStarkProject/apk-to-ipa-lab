@@ -361,4 +361,13 @@ public class WebView extends AbsoluteLayout {
         try { while ((n = in.read(b)) > 0) o.write(b, 0, n); } finally { in.close(); }
         return o.toString("UTF-8");
     }
+    /** printing the page: the platform's web view prints itself (its own print layout), else nothing to print */
+    public android.print.PrintDocumentAdapter createPrintDocumentAdapter(String name) { return new LabPrintAdapter(this); }
+    public android.print.PrintDocumentAdapter createPrintDocumentAdapter() { return createPrintDocumentAdapter("Document"); }
+    public static final class LabPrintAdapter extends android.print.PrintDocumentAdapter {
+        private final WebView w; LabPrintAdapter(WebView w) { this.w = w; }
+        public boolean print(String name) { return w.mWeb != null && w.mWeb.print(name); }
+        public void onLayout(android.print.PrintAttributes o, android.print.PrintAttributes n, android.os.CancellationSignal c, LayoutResultCallback cb, android.os.Bundle e) { cb.onLayoutFailed("This page prints from iPhone's print sheet"); }
+        public void onWrite(android.print.PageRange[] p, android.os.ParcelFileDescriptor d, android.os.CancellationSignal c, WriteResultCallback cb) { cb.onWriteFailed("This page prints from iPhone's print sheet"); }
+    }
 }

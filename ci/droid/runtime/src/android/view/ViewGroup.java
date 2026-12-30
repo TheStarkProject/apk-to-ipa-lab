@@ -145,8 +145,11 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
     protected void removeDetachedView(View child, boolean animate) { View f = child.findFocus(); if (f != null) f.lab$loseFocus(); if (lab$focusedChild == child) clearChildFocus(child); if (child.lab$attached) lab$attachTree(child, false); }
     /** where children's native widgets go (ScrollView: its scroll area) */
     protected NView lab$nativeParent() { return nv(); }
-    protected int lab$childScrollX() { return 0; }
-    protected int lab$childScrollY() { return 0; }
+    // as Android: a group's scroll moves its children (ViewPager's pages, NestedScrollView's content); a native scroll
+    // view (ScrollView, lists) moves them itself, so its children keep their own frames
+    protected int lab$childScrollX() { return lab$nativeScroll() ? 0 : mScrollX; }
+    protected int lab$childScrollY() { return lab$nativeScroll() ? 0 : mScrollY; }
+    final boolean lab$nativeScroll() { String k = lab$kind(); return "scroll".equals(k) || "hscroll".equals(k); }
     public void updateViewLayout(View v, LayoutParams p) { v.setLayoutParams(p); }
     // as Android: each remove goes through a private step, never through another overridable remove method, because
     // apps override them and call each other (a ViewGroup whose removeView calls removeViewInLayout looped until the
@@ -204,6 +207,11 @@ public abstract class ViewGroup extends View implements ViewParent, ViewManager 
     }
     private View lab$focusedChild;
     /** as Android: a key goes to the focused view, down the chain of focused children */
+    /** non-pointer motion (a controller's sticks) goes down the focus path, as keys do; a group with nothing focused takes it itself */
+    @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
+        if (!isFocused() && lab$focusedChild != null && lab$focusedChild.dispatchGenericMotionEvent(e)) return true;
+        return super.dispatchGenericMotionEvent(e);
+    }
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (isFocused()) return super.dispatchKeyEvent(e);
         return lab$focusedChild != null && lab$focusedChild.dispatchKeyEvent(e);

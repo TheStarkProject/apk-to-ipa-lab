@@ -48,6 +48,7 @@ public final class SystemServices {
         sByClass.put(android.app.DownloadManager.class, "download");
         sByClass.put(android.hardware.biometrics.BiometricManager.class, "biometric");
         sByClass.put(android.hardware.fingerprint.FingerprintManager.class, "fingerprint");
+        sByClass.put(android.print.PrintManager.class, "print");
         sByClass.put(android.app.AppOpsManager.class, "appops");
         sByClass.put(android.app.SearchManager.class, "search");
         sByClass.put(android.app.usage.UsageStatsManager.class, "usagestats");
@@ -106,6 +107,7 @@ public final class SystemServices {
         else if ("download".equals(name)) o = new android.app.DownloadManager();
         else if ("biometric".equals(name)) o = new android.hardware.biometrics.BiometricManager();
         else if ("fingerprint".equals(name)) o = new android.hardware.fingerprint.FingerprintManager();
+        else if ("print".equals(name)) o = new android.print.PrintManager();
         else if ("appops".equals(name)) o = new android.app.AppOpsManager();
         else if ("search".equals(name)) o = new android.app.SearchManager();
         else if ("usagestats".equals(name)) o = new android.app.usage.UsageStatsManager();
