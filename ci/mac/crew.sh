@@ -28,7 +28,10 @@ check() {   # one app: download, run, publish
   if [ -n "$A" ]; then
     ST=ci/sim/steps/$N.txt; [ -f "$ST" ] || ST=""
     AX=""; [ -n "$ST" ] && AX=$(grep -m1 -oE '^# axe: v[0-9.]+' "$ST" | cut -d' ' -f3)
-    SIM_AXE_VERSION="$AX" ci/sim/run.sh "$A" "$D/sim" "$WAIT" $ST || true
+    # a stuck input tool once held a Mac for 90 minutes with nothing to show: stop the run at 80 and publish what it wrote
+    SIM_AXE_VERSION="$AX" perl -e 'alarm shift; exec @ARGV or exit 127' 4800 ci/sim/run.sh "$A" "$D/sim" "$WAIT" $ST || true
+    if [ "$(( $(date +%s) - t0 ))" -ge 4790 ]; then pkill -x axe 2>/dev/null; pkill -f "ci/sim/ui.py" 2>/dev/null
+      { echo "SUMMARY: FAIL. stopped after 80 minutes (last lines below)"; cat "$D/sim/sim.md" 2>/dev/null; } > "$D/sim/x.md"; mv "$D/sim/x.md" "$D/sim/sim.md"; fi
     S=$(head -1 "$D/sim/sim.md" 2>/dev/null | cut -c1-120)
     xcrun simctl terminate booted "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$A/Info.plist")" 2>/dev/null || true
     xcrun simctl uninstall booted "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$A/Info.plist")" 2>/dev/null || true
