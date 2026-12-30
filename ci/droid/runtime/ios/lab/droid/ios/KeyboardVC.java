@@ -148,7 +148,7 @@ final class KeyboardVC {
          .append(' ').append((int) r.getX()).append(',').append((int) r.getY()).append(' ').append((int) r.getWidth()).append('x').append((int) r.getHeight());
         if (v.isHidden()) b.append(" hidden"); if (v.getAlpha() < 1) b.append(" a=").append(v.getAlpha());
         if (v.getLayer().getContents() != null) b.append(" drawn");
-        if (v instanceof INode.Paint) { INode in = ((INode.Paint) v).n;
+        if (v instanceof INode.Paint) { INode in = ((INode.Paint) v).n();
             b.append(" [").append(in.owner == null ? in.kind : in.owner.getClass().getName().replaceAll(".*\\.", ""));
             if (in.bg != null) b.append(" bg #").append(Integer.toHexString(in.bg.color)).append(in.bg.image != null ? " img" : "");
             b.append(']'); }

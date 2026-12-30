@@ -372,7 +372,6 @@ public final class Droid {
         boolean wasTop = idx == stack.size() - 1;
         stack.remove(idx);
         guard("destroy", new Runnable() { public void run() { a.performDestroy(); } });
-        try { if (a.getWindow() != null) be.forget(a.getWindow().getDecorView().nv()); } catch (Throwable t) { log("droid: forget " + t); }
         Leaks.finished(a);
         for (Activity o : stack) if (o.caller() == a) o.lab$dropCaller();   // a result can't go to a closed screen
         if (!wasTop) { a.lab$dropCaller(); return; }

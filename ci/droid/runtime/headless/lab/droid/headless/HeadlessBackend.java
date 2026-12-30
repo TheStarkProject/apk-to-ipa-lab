@@ -78,7 +78,6 @@ public final class HeadlessBackend implements Backend {
     public File dataDir() { return data; }
     public File bundleDir() { return bundle; }
     public void setOnBack(Runnable r) { back = r; }
-    public void forget(lab.droid.NView root) { }
     public void log(String line) { log.add(line); System.out.println(line); }
     static final Painter.Width AWT = new Painter.Width() {
         public float width(String t, float sizePx, int font) {

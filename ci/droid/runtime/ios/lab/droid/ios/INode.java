@@ -425,17 +425,8 @@ final class INode extends Node {
     // retains it: AntennaPod's settings screen stayed through a text field's view, Dec 29) point at an empty, hidden node
     // from 3 s after the screen closed, so they no longer hold the screen
     private static INode DEAD;
-    static void forget(final INode root) {
-        root.be.post(new Runnable() { public void run() {
-            if (root.parent != null) return;   // back on screen after all
-            if (DEAD == null) { DEAD = new INode(root.be, "view", null); DEAD.visible = false; }
-            cut(root);
-        } }, 3000);
-    }
-    private static void cut(INode n) {
-        if (n.view instanceof Paint) ((Paint) n.view).n = DEAD; else if (n.view instanceof Scroll) ((Scroll) n.view).n = DEAD;
-        for (int i = 0; i < n.kids.size(); i++) cut((INode) n.kids.get(i));
-    }
+    /** what a view draws once its node is gone: nothing */
+    static INode dead() { if (DEAD == null) { DEAD = new INode((IosBackend) Droid.be, "view", null); DEAD.visible = false; } return DEAD; }
     static int releases, rebuilds;   // (Leaks' look)
     /** Leaks' look at a closed screen's views: how many are in a superview, kept by MobiVM, released (main thread) */
     static String probe(Object activity) {
@@ -626,7 +617,7 @@ final class INode extends Node {
         try { h = w.hitTest(touches.getValues().iterator().next().getLocationInView(w), null); }
         finally { for (INode d : DECLINED) d.view.setUserInteractionEnabled(true); }
         for (UIView v = h; v != null; v = v.getSuperview()) {
-            INode n = v instanceof Paint ? ((Paint) v).n : v instanceof Scroll ? ((Scroll) v).n : null;
+            INode n = v instanceof Paint ? ((Paint) v).n() : v instanceof Scroll ? ((Scroll) v).n() : null;
             if (n == null) continue;
             for (Node a = parent; a != null; a = a.parent) if (a == n) return null;   // an ancestor: the parents' turn, below
             return n.wantsTouches() && n.enabled && !DECLINED.contains(n) ? n : null;
@@ -718,20 +709,22 @@ final class INode extends Node {
 
     /** the painted view */
     static final class Paint extends UIView {
-        INode n;   // DEAD once its screen has closed (forget)
-        Paint(INode n) { super(new CGRect(0, 0, 1, 1)); this.n = n; }
-        @Override public void draw(CGRect rect) {
+        // weak: UIKit can keep a closed screen's view, MobiVM then keeps its Java side, and a strong node kept the whole screen
+        private final java.lang.ref.WeakReference<INode> ref;
+        Paint(INode n) { super(new CGRect(0, 0, 1, 1)); ref = new java.lang.ref.WeakReference<INode>(n); }
+        INode n() { INode x = ref.get(); return x != null ? x : dead(); }
+        @Override public void draw(CGRect rect) { INode n = n();
             if (Droid.perf) {
                 long t = System.nanoTime(); draw0(rect); long dt = System.nanoTime() - t; Droid.perfDraw += dt; Droid.perfDraws++;
                 if (dt > 100000000L) Droid.be.log("perf: slow draw " + dt / 1000000 + " ms in " + (n.owner == null ? n.kind : n.owner.getClass().getName() + "#" + Integer.toHexString(n.owner.getId())) + " " + n.w + "x" + n.h);   // lab runs only
             }
             else draw0(rect);
         }
-        private void draw0(CGRect rect) {
+        private void draw0(CGRect rect) { INode n = n();
             // a Java error inside drawRect goes nowhere (UIKit drops it and the rest of the view stays undrawn): report it
             try { draw1(rect); } catch (Throwable t) { Droid.report("drawing " + (n.owner == null ? n.kind : n.owner.getClass().getName()), t); }
         }
-        private void draw1(CGRect rect) {
+        private void draw1(CGRect rect) { INode n = n();
             CGContext g = UIGraphics.getCurrentContext();
             if (g == null || !n.visible) return;
             CgCanvas c = new CgCanvas(g, n.d());
@@ -771,10 +764,10 @@ final class INode extends Node {
             return UIAccessibilityGlobals.convertFrameToScreenCoordinates(r, this);
         }
         @org.robovm.objc.annotation.Method(selector = "isAccessibilityElement")
-        public boolean lab$isAxElement() { return !n.hasVirtualTree(this) && n.visible && ((n.text != null && !n.text.isEmpty()) || (n.hint != null && n.field == null && n.area == null) || n.isToggle() || n.onTap != null && (n.kids.isEmpty() || n.described())) && n.field == null && n.area == null; }
+        public boolean lab$isAxElement() { INode n = n(); return !n.hasVirtualTree(this) && n.visible && ((n.text != null && !n.text.isEmpty()) || (n.hint != null && n.field == null && n.area == null) || n.isToggle() || n.onTap != null && (n.kids.isEmpty() || n.described())) && n.field == null && n.area == null; }
         // flat children's text as elements of this view; null keeps UIKit's own answer (its subviews)
         @org.robovm.objc.annotation.Method(selector = "accessibilityElements")
-        public NSArray<NSObject> lab$axElements() {
+        public NSArray<NSObject> lab$axElements() { INode n = n();
             try { NSArray<NSObject> v = n.virtualAx(this); if (v != null) return v; } catch (Throwable t) { axFailed(t); }
             if (!FLAT || AXOFF) return null;
             try {
@@ -784,30 +777,30 @@ final class INode extends Node {
             } catch (Throwable t) { axFailed(t); return null; }
         }
         @org.robovm.objc.annotation.Method(selector = "accessibilityLabel")
-        public String lab$axLabel() {
+        public String lab$axLabel() { INode n = n();
             String t = n.text != null && !n.text.isEmpty() ? n.text : n.hint;
             if (t == null && n.owner != null && n.owner.getContentDescription() != null) t = n.owner.getContentDescription().toString();
             return t;
         }
         @org.robovm.objc.annotation.Method(selector = "accessibilityValue")
-        public String lab$axValue() { return n.isToggle() ? (n.checked ? "1" : "0") : n.kind.equals("seek") ? String.valueOf(n.progress) : null; }
+        public String lab$axValue() { INode n = n(); return n.isToggle() ? (n.checked ? "1" : "0") : n.kind.equals("seek") ? String.valueOf(n.progress) : null; }
         @org.robovm.objc.annotation.Method(selector = "accessibilityTraits")
-        public long lab$axTraits() {
+        public long lab$axTraits() { INode n = n();
             long t = (n.onTap != null || n.isToggle() ? UIAccessibilityTraits.Button.value() : UIAccessibilityTraits.StaticText.value());
             if (n.isToggle() && n.checked) t |= UIAccessibilityTraits.Selected.value();
             if (!n.enabled) t |= UIAccessibilityTraits.NotEnabled.value();
             return t;
         }
-        @Override public UIView hitTest(CGPoint p, UIEvent e) {
+        @Override public UIView hitTest(CGPoint p, UIEvent e) { INode n = n();
             UIView v = super.hitTest(p, e);
             // views with nothing to do with touches let them through to whatever handles them underneath (Android bubbling)
             if (v == this && !n.wantsTouches() && n.field == null && n.area == null) return null;
             return v;
         }
-        @Override public void touchesBegan(NSSet<UITouch> t, UIEvent e) { if (n.wantsTouches()) n.began(t, e); else super.touchesBegan(t, e); }
-        @Override public void touchesMoved(NSSet<UITouch> t, UIEvent e) { lab.droid.Widgets.touchedAt = System.nanoTime(); if (n.wantsTouches()) n.moved(t); else super.touchesMoved(t, e); }
-        @Override public void touchesEnded(NSSet<UITouch> t, UIEvent e) { lab.droid.Widgets.touchedAt = System.nanoTime(); if (n.wantsTouches()) n.ended(t, false); else super.touchesEnded(t, e); }
-        @Override public void touchesCancelled(NSSet<UITouch> t, UIEvent e) { if (n.wantsTouches()) n.ended(t, true); else super.touchesCancelled(t, e); }
+        @Override public void touchesBegan(NSSet<UITouch> t, UIEvent e) { INode n = n(); if (n.wantsTouches()) n.began(t, e); else super.touchesBegan(t, e); }
+        @Override public void touchesMoved(NSSet<UITouch> t, UIEvent e) { INode n = n(); lab.droid.Widgets.touchedAt = System.nanoTime(); if (n.wantsTouches()) n.moved(t); else super.touchesMoved(t, e); }
+        @Override public void touchesEnded(NSSet<UITouch> t, UIEvent e) { INode n = n(); lab.droid.Widgets.touchedAt = System.nanoTime(); if (n.wantsTouches()) n.ended(t, false); else super.touchesEnded(t, e); }
+        @Override public void touchesCancelled(NSSet<UITouch> t, UIEvent e) { INode n = n(); if (n.wantsTouches()) n.ended(t, true); else super.touchesCancelled(t, e); }
     }
 
     // UIKit delegates and control targets made in Java are kept by MobiVM for as long as the object they serve lives,
@@ -847,9 +840,10 @@ final class INode extends Node {
     }
     /** ScrollView / HorizontalScrollView: UIKit scrolling, position reported back to the Android view */
     static final class Scroll extends UIScrollView {
-        INode n; boolean userScrolling;   // n: DEAD once its screen has closed (forget)
+        private final java.lang.ref.WeakReference<INode> ref; boolean userScrolling;   // weak, as for Paint
+        INode n() { INode x = ref.get(); return x != null ? x : dead(); }
         Scroll(final INode n) {
-            super(new CGRect(0, 0, 1, 1)); this.n = n;
+            super(new CGRect(0, 0, 1, 1)); ref = new java.lang.ref.WeakReference<INode>(n);
             // the runtime mirrors right-to-left screens itself; left to UIKit, a Hebrew or Arabic phone also moved the
             // scroll bar, to just off the screen's left edge (Fossify Notes, Read Me in Hebrew, iOS 27), so it never showed
             setSemanticContentAttribute(org.robovm.apple.uikit.UISemanticContentAttribute.ForceLeftToRight);
