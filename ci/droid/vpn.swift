@@ -211,6 +211,7 @@ final class Tunnel {
     var nextId = 0
     let lock = NSLock()
     var inPackets = 0, outPackets = 0, inBytes = 0, outBytes = 0, dropped = 0
+    var toldDrop = false   // the first drop is logged, with why
     var started = Date()
 
     func finishStart(_ e: Error?) {
@@ -328,7 +329,7 @@ final class Tunnel {
             if let p = p, p.open {
                 for d in pkts {
                     let r = d.withUnsafeBytes { send(p.mine, $0.baseAddress, d.count, MSG_DONTWAIT) }
-                    if r < 0 { drop += 1 } else { ok += 1; bytes += d.count }
+                    if r < 0 { drop += 1; if !s.toldDrop { s.toldDrop = true; vlog("dropping packets for the app (errno \(errno))") } } else { ok += 1; bytes += d.count }
                 }
             } else { drop = pkts.count }
             s.lock.lock(); s.inPackets += ok; s.inBytes += bytes; s.dropped += drop; s.lock.unlock()

@@ -94,7 +94,10 @@ public final class Vpn {
         long t0 = System.nanoTime();
         int fd = h.establish(json);
         Droid.log("droid-vpn: tunnel " + (fd >= 0 ? "up" : "not up") + " in " + (System.nanoTime() - t0) / 1000000 + " ms");
-        return fd < 0 ? null : ParcelFileDescriptor.lab$socket(fd, settings.blocking);
+        if (fd < 0) return null;
+        String a = settings.addresses.get(0); int cut = a.indexOf('/');
+        System.setProperty("lab.vpn.tun", cut > 0 ? a.substring(0, cut) : a);   // the app sees a tun0 interface (rtadd's LabNetworkInterface)
+        return ParcelFileDescriptor.lab$socket(fd, settings.blocking);
     }
 
     /** startService / stopService for one of the app's services: true when it is the VPN service and went to the extension */
@@ -115,7 +118,11 @@ public final class Vpn {
         try { return VpnService.class.isAssignableFrom(Class.forName(cls)); } catch (Throwable t) { return false; }
     }
     /** a service stopped (stopSelf, stopService): when it is the VPN service in the extension, the VPN goes off */
-    static void stopped(Service s) { Host h = host; if (h != null && !h.remote() && s instanceof VpnService) h.stopped(); }
+    static void stopped(Service s) {
+        if (!(s instanceof VpnService)) return;
+        System.clearProperty("lab.vpn.tun");
+        Host h = host; if (h != null && !h.remote()) h.stopped();
+    }
 
     // ---- in the extension: what iOS asks of the tunnel ----
 
