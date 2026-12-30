@@ -662,7 +662,8 @@ sealed class ShareForm : Form
         var open = new Btn("Open on GitHub", Btn.Kinds.Primary); var later = new Btn("Not now", Btn.Kinds.Secondary);
         open.Click += (_, _) => { Process.Start(new ProcessStartInfo(Link(this.text)) { UseShellExecute = true }); Close(); };
         later.Click += (_, _) => Close();
-        var row = new Row(open, later) { Dock = DockStyle.Bottom, Height = 56, Padding = new Padding(16, 10, 16, 0), BackColor = Theme.Bg };
+        var row = new Row(open, later) { Dock = DockStyle.Bottom, Height = 76, Padding = new Padding(16, 12, 16, 8), BackColor = Theme.Bg };
+        Shown += (_, _) => { box.SelectionLength = 0; open.Focus(); };   // a read-only box still selects all when it gets focus
         var mid = new Panel { Dock = DockStyle.Fill, Padding = new Padding(16, 8, 16, 0) }; mid.Controls.Add(field);
         Controls.Add(mid); Controls.Add(row); Controls.Add(note);
     }
