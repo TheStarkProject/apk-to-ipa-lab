@@ -20,6 +20,8 @@ public final class Posix {
         FileDescriptor dup(FileDescriptor fd) throws ErrnoException;
         int fcntl(FileDescriptor fd, int cmd, int arg) throws ErrnoException;
         int poll(android.system.StructPollfd[] fds, int timeoutMs) throws ErrnoException;
+        /** a java.net.Socket's or DatagramSocket's own descriptor (libcore's getFileDescriptor$) */
+        FileDescriptor socketFd(Object socket);
     }
     public static volatile Impl impl;
     public static Impl get(String what) throws ErrnoException {

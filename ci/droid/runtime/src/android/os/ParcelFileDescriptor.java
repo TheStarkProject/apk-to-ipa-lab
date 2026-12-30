@@ -32,8 +32,8 @@ public class ParcelFileDescriptor implements Parcelable, Closeable {
     public static ParcelFileDescriptor fromSocket(java.net.Socket s) { return dupOf(s); }
     public static ParcelFileDescriptor fromDatagramSocket(java.net.DatagramSocket s) { return dupOf(s); }
     private static ParcelFileDescriptor dupOf(Object socket) {
-        FileDescriptor d = null;   // (libcore's getFileDescriptor$, by name: the headless bench's JDK has none)
-        try { d = (FileDescriptor) socket.getClass().getMethod("getFileDescriptor$").invoke(socket); } catch (Throwable t) { lab.droid.Droid.log("droid: no descriptor for " + socket + ": " + t); }
+        FileDescriptor d = null;
+        try { d = lab.droid.Posix.get("a socket's descriptor").socketFd(socket); } catch (Throwable t) { lab.droid.Droid.log("droid: no descriptor for " + socket + ": " + t); }
         if (d == null || !d.valid()) return null;
         try { return sock(lab.droid.Posix.get("dup").dup(d)); } catch (android.system.ErrnoException e) { return null; }
     }

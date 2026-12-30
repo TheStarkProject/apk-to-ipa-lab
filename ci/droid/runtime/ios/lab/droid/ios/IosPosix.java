@@ -46,6 +46,12 @@ final class IosPosix implements lab.droid.Posix.Impl {
             return Libcore.os.fcntlLong(fd, cmd, arg);
         } catch (libcore.io.ErrnoException e) { throw err("fcntl", e); }
     }
+    // called by name here, so MobiVM's tree shaker keeps them (by reflection they were gone: NoSuchMethodException, Dec 30)
+    public FileDescriptor socketFd(Object s) {
+        if (s instanceof java.net.DatagramSocket) return ((java.net.DatagramSocket) s).getFileDescriptor$();
+        if (s instanceof java.net.Socket) return ((java.net.Socket) s).getFileDescriptor$();
+        return null;
+    }
     public int poll(android.system.StructPollfd[] fds, int timeoutMs) throws ErrnoException {
         libcore.io.StructPollfd[] p = new libcore.io.StructPollfd[fds.length];
         for (int i = 0; i < fds.length; i++) { p[i] = new libcore.io.StructPollfd(); p[i].fd = fds[i].fd; p[i].events = fds[i].events; }   // (POLLIN... are the same numbers)
