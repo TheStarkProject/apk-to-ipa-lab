@@ -44,6 +44,8 @@ public final class Vpn {
     public static volatile Host host;
     /** this process is the VPN extension, which runs the service */
     public static volatile boolean inTunnel;
+    /** the VPN is on (this process made the tunnel, or iOS says the app's VPN is connected): apps see a VPN network */
+    public static volatile boolean up;
 
     /** the phone's DNS servers (LinkProperties.getDnsServers): DNS-blocking VPN apps forward their queries to them */
     public static List<java.net.InetAddress> systemDns() {
@@ -97,6 +99,7 @@ public final class Vpn {
         if (fd < 0) return null;
         String a = settings.addresses.get(0); int cut = a.indexOf('/');
         System.setProperty("lab.vpn.tun", cut > 0 ? a.substring(0, cut) : a);   // the app sees a tun0 interface (rtadd's LabNetworkInterface)
+        up = true;
         return ParcelFileDescriptor.lab$socket(fd, settings.blocking);
     }
 
@@ -120,7 +123,7 @@ public final class Vpn {
     /** a service stopped (stopSelf, stopService): when it is the VPN service in the extension, the VPN goes off */
     static void stopped(Service s) {
         if (!(s instanceof VpnService)) return;
-        System.clearProperty("lab.vpn.tun");
+        System.clearProperty("lab.vpn.tun"); up = false;
         Host h = host; if (h != null && !h.remote()) h.stopped();
     }
 

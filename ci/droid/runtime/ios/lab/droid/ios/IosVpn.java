@@ -158,7 +158,7 @@ public final class IosVpn {
         try {
             switch (event) {
                 case 10: prepared = s.equals("prepared"); Foundation.log("droid-vpn: VPN " + (s.equals("prepared") ? "added already" : s)); return;
-                case 11: Foundation.log("droid-vpn: VPN state " + state(s)); return;
+                case 11: Vpn.up = s.equals("3"); Foundation.log("droid-vpn: VPN state " + state(s)); return;   // (the app's side: iOS's VPN status)
                 case 12: {
                     boolean ok = s.equals("ok"); if (ok) prepared = true;
                     Vpn.Done d = asking; asking = null;

@@ -4,6 +4,7 @@ package android.net;
 public class Network {
     public static final android.os.Parcelable.Creator<Network> CREATOR = new android.os.Parcel.lab$Ref<Network>(Network.class);
     static final Network DEFAULT = new Network(100);
+    static final Network VPN = new Network(101);   // while the app's VPN is on (lab.droid.Vpn.up), as Android lists it
     private final int mId;
     Network(int id) { mId = id; }
     public long getNetworkHandle() { return mId; }
