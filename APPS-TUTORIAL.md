@@ -13,7 +13,7 @@ Each one gives you an **unsigned IPA**. You install it the same way as any sidel
 LiveContainer or TrollStore.
 
 **What converts:** Android apps written in Java or Kotlin with normal Android screens, and web apps (Cordova,
-Capacitor, HTML5). Godot, GameMaker and LÖVE games are converted online. Apps that need Google's anti-cheat or
+Capacitor, HTML5). Unity, Unreal, Godot, GameMaker and LÖVE games are converted online. Apps that need Google's anti-cheat or
 copy protection (Play Integrity, DRM) can't work. Every conversion comes with a **missing-parts report** that says
 what (if anything) didn't translate.
 
@@ -91,7 +91,7 @@ The app follows your PC's light or dark mode (Settings, Personalisation, Colours
 Send the IPA to your iPhone (AirDrop from a Mac, a cloud drive, a cable, or email it to yourself), then install it
 with SideStore, AltStore, LiveContainer or TrollStore.
 
-**If the app says it can't convert this one on the PC** (a Godot, GameMaker or LÖVE game, for example), it offers to
+**If the app says it can't convert this one on the PC** (a Unity, Unreal, Godot, GameMaker or LÖVE game, for example), it offers to
 send it to your lab on GitHub instead. Say yes, after signing in once (see [Your own lab](#your-own-lab-on-github)).
 
 ---

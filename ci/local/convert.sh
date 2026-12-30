@@ -103,7 +103,7 @@ web() {
 case "$ENGINE" in
   native|native-compose) droid ;;
   web-cordova|web-capacitor|web-html5) web ;;
-  godot|gamemaker|love) online "$ENGINE games are not converted on this PC yet" ;;
+  godot|gamemaker|love|unity|unreal) online "$ENGINE games are not converted on this PC yet" ;;
   *) online "apps built with $ENGINE need a route that only runs online or by hand" ;;
 esac
 persist

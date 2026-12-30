@@ -15,14 +15,14 @@ one tap: no porting, no Mac needed, and no AI in the conversion.
 ## Status
 
 <!-- status:start -->
-_Last updated 2026-12-29. Not yet confirmed on a real iPhone: every number here comes from the iPhone Simulator or the lab's Linux test bench._
+_Last updated 2026-12-30. Not yet confirmed on a real iPhone: every number here comes from the iPhone Simulator or the lab's Linux test bench._
 
 - **Android apps (Java/Kotlin):** of 210 open-source apps tried on the Linux test bench, 196 show their first screen (93%) and 186 run with no error logged (89%). Median tap response 2 ms, 60 fps (the bench's own timing, not an iPhone's).
 - Flutter: 8 of 9 test apps run in the iPhone Simulator. React Native: 5 of 5.
-- Unity: 8 of 9 test games reach gameplay in the iPhone Simulator, including one 32-bit game (Flappy Bird). Not in the one-tap converter yet.
-- Unreal Engine 5: Horse Poker plays a full hand in the iPhone Simulator, and USPSA Match plays on the Linux test bench. Not in the one-tap converter yet.
+- Unity: converted by the one-tap converter (Dec 30). All 7 test games start in the iPhone Simulator from it: Pendulum, Jump Ball and Capybara Adventure play, the 32-bit Flappy Bird reaches its Get Ready screen, and Charades and Sandwired were only watched starting. Capybara quits after about 5 minutes when its ads keep failing.
+- Unreal Engine 5: converted by the one-tap converter (Dec 30). Horse Poker plays a full hand in the iPhone Simulator from it; USPSA Match starts there and plays on the Linux test bench.
 - Godot: Dice Roller and Merge 2048 play in the iPhone Simulator. Godot, GameMaker and LÖVE games are converted by the one-tap converter.
-- Games draw only a few frames a second in the Simulator, which uses Apple's software graphics; real speed needs a real iPhone.
+- Unity games now draw through Metal in the Simulator: 26 to 55 fps there (Pendulum 26, Charades and Sandwired about 53, Flappy Bird 51). Godot and other engines still draw only a few frames a second in the Simulator; real speed needs a real iPhone.
 
 The full app-by-app results are on the `r-droid-wide` branch (droid wide 35).
 <!-- status:end -->
@@ -51,7 +51,7 @@ LiveContainer, TrollStore and so on).
 | Godot games | the game's data goes in a prebuilt Godot iPhone build | yes |
 | GameMaker games | the game's data runs on the open-source Butterscotch runner | yes |
 | LÖVE games | `game.love` runs on LÖVE's own iPhone build | yes |
-| Unity and Unreal games | the Android native code is translated for iPhone | not yet (in testing) |
+| Unity and Unreal games | the game's own code and its engine's native code are translated (32-bit Unity games are recompiled to 64-bit), on the same runtime | yes |
 | Flutter, React Native and libGDX apps | the app's own code and its engine's native code are translated, on the same runtime | yes |
 | Anything else | detected; the run names the route that handles it | no |
 
