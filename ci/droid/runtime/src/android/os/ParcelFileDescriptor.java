@@ -28,6 +28,15 @@ public class ParcelFileDescriptor implements Parcelable, Closeable {
     public static ParcelFileDescriptor fromFd(int fd) throws IOException {
         try { return sock(lab.droid.Posix.get("dup").dup(lab.droid.Posix.fd(fd))); } catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e); }
     }
+    /** a copy of a socket's descriptor, as Android's (DNS blockers poll their forwarding sockets with it: AdAway's DnsQuery) */
+    public static ParcelFileDescriptor fromSocket(java.net.Socket s) { return dupOf(s); }
+    public static ParcelFileDescriptor fromDatagramSocket(java.net.DatagramSocket s) { return dupOf(s); }
+    private static ParcelFileDescriptor dupOf(Object socket) {
+        FileDescriptor d = null;   // (libcore's getFileDescriptor$, by name: the headless bench's JDK has none)
+        try { d = (FileDescriptor) socket.getClass().getMethod("getFileDescriptor$").invoke(socket); } catch (Throwable t) { lab.droid.Droid.log("droid: no descriptor for " + socket + ": " + t); }
+        if (d == null || !d.valid()) return null;
+        try { return sock(lab.droid.Posix.get("dup").dup(d)); } catch (android.system.ErrnoException e) { return null; }
+    }
     public static ParcelFileDescriptor[] createPipe() throws IOException {
         try { FileDescriptor[] p = lab.droid.Posix.get("pipe").pipe(); return new ParcelFileDescriptor[] { sock(p[0]), sock(p[1]) }; }
         catch (android.system.ErrnoException e) { throw new IOException(e.getMessage(), e); }
